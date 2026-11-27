@@ -1427,8 +1427,9 @@
     @apply inline-flex shrink-0 items-center;
   }
 
+  /* Keep trigger aligned without flex-centering the absolute panel (static position quirk). */
   .hero-topbar-profile-menu > .relative {
-    @apply inline-flex items-center;
+    @apply inline-block align-middle;
   }
 
   .hero-topbar-user-avatar {
