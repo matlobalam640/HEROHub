@@ -86,7 +86,9 @@
                             @endphp
                             <tr class="align-top">
                                 <td class="px-4 py-3">
-                                    <div class="font-medium text-slate-900">{{ $mem ? $mem->first_name.' '.$mem->last_name : '—' }}</div>
+                                    <a href="{{ route('business.employees.edit', $m) }}" class="font-medium text-slate-900 hover:text-hero-primary hover:underline">
+                                        {{ $mem ? $mem->first_name.' '.$mem->last_name : '—' }}
+                                    </a>
                                     <div class="text-xs text-slate-500">{{ $mem?->email ?? '—' }}</div>
                                     <div class="text-xs text-slate-500">DOB: {{ $mem?->date_of_birth?->format('Y-m-d') ?? '—' }}</div>
                                     <div class="font-mono text-xs text-slate-400">{{ $m->membership_number }}</div>

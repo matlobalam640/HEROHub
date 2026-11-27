@@ -1,0 +1,36 @@
+name: Verify employee edit on Lightsail
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check files, routes, clear caches
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -e
+            cd /var/www/herohub
+            echo "=== files ==="
+            ls -la resources/views/business/employees/edit.blade.php
+            grep -n "Edit details" resources/views/business/employees/index.blade.php | head -5
+            grep -n "function edit" app/Http/Controllers/Business/EmployeeController.php | head -5
+            echo "=== routes ==="
+            php artisan route:list --name=business.employees.edit
+            echo "=== clear caches ==="
+            php artisan view:clear
+            php artisan route:clear
+            php artisan config:clear
+            php artisan cache:clear
+            php artisan route:cache
+            php artisan view:cache
+            php artisan config:cache
+            echo "DONE"
