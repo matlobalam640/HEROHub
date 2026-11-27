@@ -193,17 +193,9 @@
                         </a>
                     </li>
                     <li class="sidebar-menu-item">
-                        <a href="{{ route('business.payments.index') }}"
-                           class="sidebar-link group {{ request()->routeIs('business.payments.*') ? 'sidebar-link-active' : '' }}"
-                           @if(request()->routeIs('business.payments.*')) aria-current="page" data-nav-active @endif>
-                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-file-invoice fa-fw" aria-hidden="true"></i></span>
-                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Payment history &amp; invoices</span>
-                        </a>
-                    </li>
-                    <li class="sidebar-menu-item">
                         <a href="{{ route('business.employees.index') }}"
-                           class="sidebar-link group {{ request()->routeIs('business.employees.index') ? 'sidebar-link-active' : '' }}"
-                           @if(request()->routeIs('business.employees.index')) aria-current="page" data-nav-active @endif>
+                           class="sidebar-link group {{ request()->routeIs('business.employees.index') || request()->routeIs('business.employees.edit') || request()->routeIs('business.employees.update') || request()->routeIs('business.employees.status') || request()->routeIs('business.employees.destroy') || request()->routeIs('business.employees.card-pdf') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('business.employees.index') || request()->routeIs('business.employees.edit') || request()->routeIs('business.employees.card-pdf')) aria-current="page" data-nav-active @endif>
                             <span class="sidebar-icon shrink-0"><i class="fa-solid fa-users fa-fw" aria-hidden="true"></i></span>
                             <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Employees</span>
                         </a>
@@ -222,6 +214,14 @@
                            @if(request()->routeIs('business.billing.*')) aria-current="page" data-nav-active @endif>
                             <span class="sidebar-icon shrink-0"><i class="fa-solid fa-file-invoice-dollar fa-fw" aria-hidden="true"></i></span>
                             <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Company billing</span>
+                        </a>
+                    </li>
+                    <li class="sidebar-menu-item">
+                        <a href="{{ route('business.payments.index') }}"
+                           class="sidebar-link group {{ request()->routeIs('business.payments.*') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('business.payments.*')) aria-current="page" data-nav-active @endif>
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-file-invoice fa-fw" aria-hidden="true"></i></span>
+                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Payment history &amp; invoices</span>
                         </a>
                     </li>
                 </ul>
