@@ -77,7 +77,9 @@ jobs:
             --exclude='.env.*' \
             --exclude='storage/logs/' \
             --exclude='storage/app/public/' \
-            --exclude='storage/framework/cache/data/' \
+            --exclude='storage/framework/cache/' \
+            --exclude='storage/framework/sessions/' \
+            --exclude='storage/framework/views/' \
             --exclude='.phpunit.result.cache' \
             --exclude='_template_cache/' \
             -e "ssh -i ~/.ssh/lightsail.pem -o StrictHostKeyChecking=no" \

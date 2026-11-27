@@ -86,6 +86,8 @@ jobs:
               'DB_DATABASE': 'herohub',
               'DB_USERNAME': 'herohub',
               'DB_PASSWORD': '''${{ secrets.LIGHTSAIL_DB_PASSWORD }}''',
+              'SESSION_DRIVER': 'database',
+              'SESSION_LIFETIME': '120',
               'SESSION_DOMAIN': 'membership.heroclientrescue.com',
               'SANCTUM_STATEFUL_DOMAINS': 'membership.heroclientrescue.com',
             }

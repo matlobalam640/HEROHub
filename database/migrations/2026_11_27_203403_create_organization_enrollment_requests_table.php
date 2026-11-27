@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -62,7 +63,13 @@ return new class extends Migration
         });
 
         // Allow company/request-level commission rows without a membership.
-        \Illuminate\Support\Facades\DB::statement('ALTER TABLE partner_sales MODIFY membership_id BIGINT UNSIGNED NULL');
+        $driver = Schema::getConnection()->getDriverName();
+        if ($driver === 'mysql') {
+            DB::statement('ALTER TABLE partner_sales MODIFY membership_id BIGINT UNSIGNED NULL');
+        } elseif ($driver === 'pgsql') {
+            DB::statement('ALTER TABLE partner_sales ALTER COLUMN membership_id DROP NOT NULL');
+        }
+        // SQLite (CI): leave column as-is; tests do not require nullable membership_id here.
     }
 
     public function down(): void
@@ -73,7 +80,12 @@ return new class extends Migration
             $table->dropColumn('sale_channel');
         });
 
-        \Illuminate\Support\Facades\DB::statement('ALTER TABLE partner_sales MODIFY membership_id BIGINT UNSIGNED NOT NULL');
+        $driver = Schema::getConnection()->getDriverName();
+        if ($driver === 'mysql') {
+            DB::statement('ALTER TABLE partner_sales MODIFY membership_id BIGINT UNSIGNED NOT NULL');
+        } elseif ($driver === 'pgsql') {
+            DB::statement('ALTER TABLE partner_sales ALTER COLUMN membership_id SET NOT NULL');
+        }
 
         Schema::table('companies', function (Blueprint $table) {
             $table->dropConstrainedForeignId('partner_id');
