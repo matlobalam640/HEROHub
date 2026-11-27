@@ -68,6 +68,8 @@ class CompanyEmployeeProvisionService
                 'date_of_birth' => $draft->date_of_birth?->toDateString(),
                 'phone' => $draft->phone,
                 'email' => $email !== '' ? $email : null,
+                'position' => $draft->position,
+                'duty_station' => $draft->duty_station,
                 'qr_token' => (string) Str::uuid(),
             ]);
 

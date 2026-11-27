@@ -216,7 +216,7 @@
                     <p class="mt-1 text-xs text-slate-500">
                         Required columns: <span class="font-mono">first_name, last_name, plan_code, billing_interval</span>
                         (<span class="font-mono">yearly</span>, <span class="font-mono">monthly</span>, or <span class="font-mono">onetime</span>).
-                        Optional: <span class="font-mono">email, date_of_birth, arrival_date, phone</span>.
+                        Optional: <span class="font-mono">email, date_of_birth, arrival_date, phone, position, duty_station</span>.
                         Business employees do not get portal logins. All rows must share the same billing interval.
                     </p>
                 </div>
@@ -367,6 +367,14 @@
                                 <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
                                     Phone
                                     <input type="text" :name="`employees[${index}][phone]`" x-model="row.phone" class="mt-1 w-full rounded-lg border-slate-200 text-sm">
+                                </label>
+                                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                    Position
+                                    <input type="text" :name="`employees[${index}][position]`" x-model="row.position" class="mt-1 w-full rounded-lg border-slate-200 text-sm" placeholder="Optional">
+                                </label>
+                                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                    Duty station
+                                    <input type="text" :name="`employees[${index}][duty_station]`" x-model="row.duty_station" class="mt-1 w-full rounded-lg border-slate-200 text-sm" placeholder="Optional">
                                 </label>
                                 <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
                                     Arrival date
@@ -618,6 +626,8 @@
                 date_of_birth: '',
                 arrival_date: '',
                 phone: '',
+                position: '',
+                duty_station: '',
                 plan_id: '',
                 billing_interval: interval || 'yearly',
             });

@@ -17,6 +17,8 @@ class Member extends Model
         'last_name',
         'date_of_birth',
         'gender',
+        'position',
+        'duty_station',
         'phone',
         'email',
         'id_number',

@@ -19,11 +19,11 @@ class CompanyEmployeeDraftCsvService
 
     public function sampleCsvContents(): string
     {
-        $headers = implode(',', ['first_name', 'last_name', 'email', 'date_of_birth', 'arrival_date', 'phone', 'plan_code', 'billing_interval']);
+        $headers = implode(',', ['first_name', 'last_name', 'email', 'date_of_birth', 'arrival_date', 'phone', 'position', 'duty_station', 'plan_code', 'billing_interval']);
 
         return $headers."\n"
-            ."John,Smith,,1990-05-15,2026-12-01,+1 555 010 1001,HB-01,yearly\n"
-            ."Jane,Doe,,1988-11-02,2026-12-15,+1 555 010 1002,HB-02,yearly\n";
+            ."John,Smith,,1990-05-15,2026-12-01,+1 555 010 1001,Staff,Port-au-Prince,HB-01,yearly\n"
+            ."Jane,Doe,,1988-11-02,2026-12-15,+1 555 010 1002,Manager,Tabarre,HB-02,yearly\n";
     }
 
     /**
@@ -78,6 +78,12 @@ class CompanyEmployeeDraftCsvService
                 ? trim((string) ($csvRow[$map['arrival_date']] ?? ''))
                 : (isset($map['plan_start_date']) ? trim((string) ($csvRow[$map['plan_start_date']] ?? '')) : '');
             $phone = isset($map['phone']) ? trim((string) ($csvRow[$map['phone']] ?? '')) : '';
+            $position = isset($map['position'])
+                ? trim((string) ($csvRow[$map['position']] ?? ''))
+                : (isset($map['contract_type']) ? trim((string) ($csvRow[$map['contract_type']] ?? '')) : '');
+            $dutyStation = isset($map['duty_station'])
+                ? trim((string) ($csvRow[$map['duty_station']] ?? ''))
+                : (isset($map['duty station']) ? trim((string) ($csvRow[$map['duty station']] ?? '')) : '');
 
             $issues = [];
             $level = 'valid';
@@ -157,6 +163,8 @@ class CompanyEmployeeDraftCsvService
                 'last_name' => $last,
                 'email' => $email,
                 'phone' => $phone !== '' ? $phone : null,
+                'position' => $position !== '' ? $position : null,
+                'duty_station' => $dutyStation !== '' ? $dutyStation : null,
                 'date_of_birth' => $dob !== '' ? $dob : null,
                 'arrival_date' => $arrival !== '' ? $arrival : null,
                 'plan_code' => $planCode,

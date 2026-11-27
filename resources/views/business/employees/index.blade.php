@@ -91,6 +91,12 @@
                                     </a>
                                     <div class="text-xs text-slate-500">{{ $mem?->email ?? '—' }}</div>
                                     <div class="text-xs text-slate-500">DOB: {{ $mem?->date_of_birth?->format('Y-m-d') ?? '—' }}</div>
+                                    @if ($mem?->position)
+                                        <div class="text-xs text-slate-500">Position: {{ $mem->position }}</div>
+                                    @endif
+                                    @if ($mem?->duty_station)
+                                        <div class="text-xs text-slate-500">Duty station: {{ $mem->duty_station }}</div>
+                                    @endif
                                     <div class="font-mono text-xs text-slate-400">{{ $m->membership_number }}</div>
                                 </td>
                                 <td class="px-4 py-3 text-slate-700">

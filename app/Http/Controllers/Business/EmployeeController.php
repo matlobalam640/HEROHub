@@ -109,6 +109,8 @@ class EmployeeController extends Controller
             'arrival_date' => ['nullable', 'date'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'position' => ['nullable', 'string', 'max:120'],
+            'duty_station' => ['nullable', 'string', 'max:160'],
             'plan_id' => ['required', 'exists:plans,id'],
             'billing_interval' => ['required', 'in:yearly,monthly,onetime'],
         ]);
@@ -150,6 +152,8 @@ class EmployeeController extends Controller
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'position' => ['nullable', 'string', 'max:120'],
+            'duty_station' => ['nullable', 'string', 'max:160'],
             'plan_id' => ['required', 'exists:plans,id'],
             'billing_interval' => ['nullable', 'in:yearly,monthly,onetime'],
         ]);
@@ -187,6 +191,8 @@ class EmployeeController extends Controller
             'date_of_birth' => $validated['date_of_birth'] ?? null,
             'phone' => $validated['phone'] ?? null,
             'email' => $email !== '' ? $email : null,
+            'position' => isset($validated['position']) ? (trim((string) $validated['position']) ?: null) : null,
+            'duty_station' => isset($validated['duty_station']) ? (trim((string) $validated['duty_station']) ?: null) : null,
             'qr_token' => (string) Str::uuid(),
         ]);
 
@@ -241,6 +247,8 @@ class EmployeeController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
             'gender' => ['nullable', 'string', 'max:30'],
+            'position' => ['nullable', 'string', 'max:120'],
+            'duty_station' => ['nullable', 'string', 'max:160'],
         ]);
 
         $email = strtolower(trim((string) ($validated['email'] ?? '')));
@@ -252,6 +260,8 @@ class EmployeeController extends Controller
             'email' => $email !== '' ? $email : null,
             'phone' => isset($validated['phone']) ? (trim((string) $validated['phone']) ?: null) : null,
             'gender' => isset($validated['gender']) ? (trim((string) $validated['gender']) ?: null) : null,
+            'position' => isset($validated['position']) ? (trim((string) $validated['position']) ?: null) : null,
+            'duty_station' => isset($validated['duty_station']) ? (trim((string) $validated['duty_station']) ?: null) : null,
         ])->save();
 
         return redirect()

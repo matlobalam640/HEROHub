@@ -25,6 +25,8 @@ class CompanyEmployeeDraft extends Model
         'last_name',
         'email',
         'phone',
+        'position',
+        'duty_station',
         'date_of_birth',
         'arrival_date',
         'payment_decision',

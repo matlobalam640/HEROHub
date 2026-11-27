@@ -101,6 +101,30 @@
                     </select>
                 </label>
 
+                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Position (optional)
+                    <input
+                        type="text"
+                        name="position"
+                        maxlength="120"
+                        value="{{ old('position', $member->position) }}"
+                        placeholder="e.g. National PAHO Staff"
+                        class="mt-1 w-full rounded-lg border-slate-300 text-sm normal-case tracking-normal focus:border-hero-primary focus:ring-hero-primary"
+                    >
+                </label>
+
+                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Duty station (optional)
+                    <input
+                        type="text"
+                        name="duty_station"
+                        maxlength="160"
+                        value="{{ old('duty_station', $member->duty_station) }}"
+                        placeholder="e.g. Bourdon Port-au-Prince"
+                        class="mt-1 w-full rounded-lg border-slate-300 text-sm normal-case tracking-normal focus:border-hero-primary focus:ring-hero-primary"
+                    >
+                </label>
+
                 <div class="sm:col-span-2 flex flex-wrap items-center justify-end gap-3 pt-2">
                     <a href="{{ route('business.employees.index') }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</a>
                     <button type="submit" class="rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover">

@@ -43,6 +43,8 @@
                     </div>
                     <input name="email" type="email" value="{{ old('email') }}" placeholder="Email (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary sm:col-span-2">
                     <input name="phone" value="{{ old('phone') }}" placeholder="Phone (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary sm:col-span-2">
+                    <input name="position" value="{{ old('position') }}" placeholder="Position (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary">
+                    <input name="duty_station" value="{{ old('duty_station') }}" placeholder="Duty station (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary">
                     <div class="sm:col-span-2">
                         <label class="text-xs font-medium text-slate-600">Arrival date / plan start (optional)</label>
                         <x-hero-date-input
