@@ -178,7 +178,9 @@ class MigratePahoEmployeesCommand extends Command
                 ->where('status', 'active')
                 ->count();
 
-            $invoiceSubtotal = round($employeeCountAfter * $rate, 2);
+            // Legacy Zoho invoices were billed for 130 seats; roster may include later adds.
+            $legacyInvoiceCount = 130;
+            $invoiceSubtotal = round($legacyInvoiceCount * $rate, 2);
 
             foreach ($invoiceDates as $date) {
                 $invoiceNumber = 'PAHO-'.Carbon::parse($date)->format('Y-m');
@@ -188,6 +190,14 @@ class MigratePahoEmployeesCommand extends Command
                     ->first();
 
                 if ($existing) {
+                    $existing->forceFill([
+                        'description' => 'PAHO monthly membership — '.$legacyInvoiceCount.' employees × $'.$rate.' (Zoho migration)',
+                        'employee_count' => $legacyInvoiceCount,
+                        'subtotal' => $invoiceSubtotal,
+                        'tax' => 0,
+                        'amount' => $invoiceSubtotal,
+                    ])->save();
+
                     continue;
                 }
 
@@ -195,8 +205,8 @@ class MigratePahoEmployeesCommand extends Command
                 $payment = new CompanyPayment([
                     'company_id' => $company->id,
                     'invoice_number' => $invoiceNumber,
-                    'description' => 'PAHO monthly membership — '.$employeeCountAfter.' employees × $'.$rate.' (Zoho migration)',
-                    'employee_count' => $employeeCountAfter,
+                    'description' => 'PAHO monthly membership — '.$legacyInvoiceCount.' employees × $'.$rate.' (Zoho migration)',
+                    'employee_count' => $legacyInvoiceCount,
                     'billing_interval' => 'monthly',
                     'subtotal' => $invoiceSubtotal,
                     'tax' => 0,

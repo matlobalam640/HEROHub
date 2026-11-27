@@ -1,0 +1,67 @@
+name: Fix PAHO legacy invoice headcount
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update PAHO-2026 invoices to 130 employees
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -e
+            cd /var/www/herohub
+            php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+            $company = App\Models\Company::query()
+                ->where(function ($q) {
+                    $q->whereRaw('LOWER(name) = ?', ['paho'])
+                        ->orWhere('name', 'like', 'PAHO%');
+                })
+                ->orderBy('id')
+                ->first();
+
+            if (! $company) {
+                fwrite(STDERR, "PAHO not found\n");
+                exit(1);
+            }
+
+            $rate = 23.95;
+            $legacyCount = 130;
+            $subtotal = round($legacyCount * $rate, 2);
+
+            $payments = App\Models\CompanyPayment::query()
+                ->where('company_id', $company->id)
+                ->where('invoice_number', 'like', 'PAHO-2026-%')
+                ->orderBy('invoice_number')
+                ->get();
+
+            echo "Company #{$company->id} {$company->name}\n";
+            echo "Updating {$payments->count()} legacy invoices to {$legacyCount} x {$rate} = {$subtotal}\n";
+
+            foreach ($payments as $payment) {
+                $before = (float) $payment->amount;
+                $payment->forceFill([
+                    'employee_count' => $legacyCount,
+                    'subtotal' => $subtotal,
+                    'tax' => 0,
+                    'amount' => $subtotal,
+                    'description' => 'PAHO monthly membership — '.$legacyCount.' employees × $'.$rate.' (Zoho migration)',
+                ])->save();
+                echo $payment->invoice_number.' : '.$before.' -> '.$payment->amount."\n";
+            }
+
+            echo "DONE\n";
+            PHP
