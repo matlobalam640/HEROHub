@@ -55,6 +55,17 @@ jobs:
           chmod 600 ~/.ssh/lightsail.pem
           ssh-keyscan -H "${{ secrets.LIGHTSAIL_SSH_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
 
+      - name: Fix deploy directory ownership for rsync
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            sudo mkdir -p ${{ env.DEPLOY_PATH }}
+            sudo chown -R ${{ secrets.LIGHTSAIL_SSH_USERNAME }}:${{ secrets.LIGHTSAIL_SSH_USERNAME }} ${{ env.DEPLOY_PATH }}
+
       - name: Sync files to Lightsail
         run: |
           rsync -avz --delete \

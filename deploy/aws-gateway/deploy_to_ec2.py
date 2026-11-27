@@ -20,6 +20,8 @@ FILES = [
     "app/Services/HeroPortal/HeroPortalWebhookService.php",
     "app/Services/HeroPortal/HeroPortalPlanMapper.php",
     "config/heroportal.php",
+    "resources/views/success.blade.php",
+    "resources/views/subscribe.blade.php",
 ]
 
 
