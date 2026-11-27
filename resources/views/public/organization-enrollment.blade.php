@@ -68,16 +68,17 @@
         .enroll-label .req { color: var(--enroll-red); }
         .enroll-field { position: relative; }
         .enroll-field > i {
-            position: absolute; left: 0.95rem; top: 50%; transform: translateY(-50%);
-            color: #94a3b8; font-size: 0.9rem; pointer-events: none;
+            position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%);
+            color: #94a3b8; font-size: 0.8rem; pointer-events: none;
         }
         .enroll-input, .enroll-select, .enroll-textarea {
             width: 100%; border: 1px solid var(--enroll-border); background: var(--enroll-input);
-            border-radius: 0.85rem; padding: 0.78rem 0.95rem 0.78rem 2.55rem;
-            font-size: 0.9rem; color: #0f172a;
+            border-radius: 0.75rem; padding: 0.52rem 0.85rem 0.52rem 2.35rem;
+            font-size: 0.875rem; color: #0f172a; line-height: 1.35;
+            min-height: 2.5rem;
             transition: border-color .15s, box-shadow .15s, background .15s;
         }
-        .enroll-textarea { padding-left: 0.95rem; min-height: 6rem; resize: vertical; }
+        .enroll-textarea { padding: 0.65rem 0.85rem; min-height: 5rem; resize: vertical; }
         .enroll-input:focus, .enroll-select:focus, .enroll-textarea:focus {
             outline: none; background: #fff; border-color: rgba(11, 42, 143, 0.45);
             box-shadow: 0 0 0 3px rgba(11, 42, 143, 0.12);
@@ -96,12 +97,14 @@
         }
         .enroll-btn-secondary:hover { background: #f5f7ff; }
         .enroll-billing {
-            display: inline-flex; gap: 0.4rem; padding: 0.3rem;
-            border: 1px solid var(--enroll-border); border-radius: 0.85rem; background: #fff;
+            display: flex; width: 100%; gap: 0.4rem; padding: 0.25rem;
+            border: 1px solid var(--enroll-border); border-radius: 0.75rem; background: #fff;
+            min-height: 2.5rem; box-sizing: border-box;
         }
         .enroll-billing button {
-            border-radius: 0.65rem; padding: 0.55rem 1rem; font-size: 0.85rem; font-weight: 700;
+            flex: 1 1 0; border-radius: 0.55rem; padding: 0.4rem 0.75rem; font-size: 0.82rem; font-weight: 700;
             border: 1px solid transparent; color: var(--enroll-navy); background: transparent;
+            min-height: 2rem;
         }
         .enroll-billing button.is-active { background: var(--enroll-navy); color: #fff; }
         .enroll-billing button:not(.is-active) { border-color: rgba(11, 42, 143, 0.25); }
@@ -471,7 +474,7 @@
                         <span class="enroll-label">Preferred Billing Cycle</span>
                         <div class="enroll-billing">
                             <button type="button" @click="billingCycle = 'monthly'" :class="{ 'is-active': billingCycle === 'monthly' }">Monthly</button>
-                            <button type="button" @click="billingCycle = 'yearly'" :class="{ 'is-active': billingCycle === 'yearly' }">Yearly</button>
+                            <button type="button" @click="billingCycle = 'yearly'" :class="{ 'is-active': billingCycle === 'yearly' }">Annual</button>
                         </div>
                     </div>
 
