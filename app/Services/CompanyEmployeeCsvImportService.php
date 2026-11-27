@@ -32,6 +32,9 @@ class CompanyEmployeeCsvImportService
         'coverage_end',
     ];
 
+    /** At least one of these plan columns must be present in the CSV header. */
+    public const PLAN_COLUMNS = ['plan_code', 'plan_id'];
+
     public function __construct(
         private readonly MembershipNumberGenerator $membershipNumberGenerator = new MembershipNumberGenerator(),
         private readonly CompanyBillingService $billingService = new CompanyBillingService(),
@@ -42,8 +45,8 @@ class CompanyEmployeeCsvImportService
         $headers = implode(',', ['first_name', 'last_name', 'email', 'date_of_birth', 'phone', 'plan_code']);
 
         return $headers."\n"
-            .'John,Smith,john.smith@company.test,1990-05-15,+1 555 010 1001,'."\n"
-            .'Jane,Doe,jane.doe@company.test,1988-11-02,+1 555 010 1002,'."\n";
+            .'John,Smith,john.smith@company.test,1990-05-15,+1 555 010 1001,HB-03A'."\n"
+            .'Jane,Doe,jane.doe@company.test,1988-11-02,+1 555 010 1002,HB-03A'."\n";
     }
 
     /**
@@ -82,11 +85,15 @@ class CompanyEmployeeCsvImportService
             }
         }
 
-        $defaultPlanId = $company->default_plan_id;
-        if (! $defaultPlanId) {
+        if (! isset($map['plan_code']) && ! isset($map['plan_id'])) {
             fclose($handle);
 
-            return ['added' => 0, 'skipped' => 0, 'invited' => 0, 'messages' => ['Set a default enrollment plan under Company billing before importing.']];
+            return [
+                'added' => 0,
+                'skipped' => 0,
+                'invited' => 0,
+                'messages' => ['Missing required plan column: include plan_code (or plan_id) on every employee row. Companies do not have a default plan.'],
+            ];
         }
 
         $rows = [];
@@ -166,10 +173,10 @@ class CompanyEmployeeCsvImportService
                 continue;
             }
 
-            $planId = $this->resolvePlanId($map, $csvRow, (int) $defaultPlanId);
-            if (! Plan::query()->whereKey($planId)->exists()) {
+            $planId = $this->resolvePlanId($map, $csvRow);
+            if ($planId === null || ! Plan::query()->whereKey($planId)->exists()) {
                 $skipped++;
-                $messages[] = "Line {$line}: skipped — invalid plan.";
+                $messages[] = "Line {$line}: skipped — missing or invalid plan_code/plan_id.";
 
                 continue;
             }
@@ -211,26 +218,24 @@ class CompanyEmployeeCsvImportService
                 'qr_token' => (string) Str::uuid(),
             ]);
 
-            if ($userCreated) {
-                $setupUrl = PortalInvite::passwordSetupUrl($user);
-                PortalInvite::sendUserInvite(
-                    user: $user,
-                    subject: 'Your HERO member portal invitation',
-                    headline: 'You have been enrolled by '.$company->name.'.',
-                    detailLines: [
-                        'Company: '.$company->name,
-                        'Membership #: '.$membershipNumber,
-                        'Create your password to open your member portal and view coverage.',
-                    ],
-                    actionUrl: $setupUrl,
-                    actionLabel: 'Create your portal password',
-                );
-                $invited++;
-            }
+            PortalInvite::sendCredentialsInvite(
+                user: $user,
+                subject: 'Your HERO member portal invitation',
+                headline: 'You have been enrolled by '.$company->name.'.',
+                detailLines: [
+                    'Company: '.$company->name,
+                    'Membership #: '.$membershipNumber,
+                ],
+                issueNewPassword: true,
+                actionLabel: 'Sign in to the portal',
+            );
+            $invited++;
 
             $added++;
             $messages[] = "Line {$line}: added {$membershipNumber} for {$first} {$last}"
-                .($userCreated ? ' (invite sent).' : ' (existing portal user linked).');
+                .' (invite emailed with temporary password'
+                .($userCreated ? '' : '; existing portal user')
+                .').';
         }
 
         $this->billingService->recalculate($company->fresh());
@@ -273,9 +278,9 @@ class CompanyEmployeeCsvImportService
      * @param  array<string, int>  $map
      * @param  list<string|null>  $csvRow
      */
-    private function resolvePlanId(array $map, array $csvRow, int $defaultPlanId): int
+    private function resolvePlanId(array $map, array $csvRow): ?int
     {
-        if (isset($map['plan_id']) && ($csvRow[$map['plan_id']] ?? '') !== '') {
+        if (isset($map['plan_id']) && trim((string) ($csvRow[$map['plan_id']] ?? '')) !== '') {
             return (int) $csvRow[$map['plan_id']];
         }
 
@@ -289,7 +294,7 @@ class CompanyEmployeeCsvImportService
             }
         }
 
-        return $defaultPlanId;
+        return null;
     }
 
     /**

@@ -111,8 +111,12 @@ class MembershipUsaPaymentsCheckoutController extends Controller
 
         $redirectRoute = $token !== '' ? 'customer.membership.plan' : 'customer.membership';
 
-        return redirect()->route($redirectRoute)
-            ->with('status', 'Payment successful. Your membership has been renewed and is now active.');
+        $fresh = $membership->fresh();
+        $message = $fresh?->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT
+            ? 'Payment successful. Complete your enrollment form to start the 120-hour waiting period — payment alone does not activate coverage.'
+            : 'Payment successful. Your membership billing was updated.';
+
+        return redirect()->route($redirectRoute)->with('status', $message);
     }
 
     private function renderCheckout(
@@ -126,7 +130,8 @@ class MembershipUsaPaymentsCheckoutController extends Controller
         $membership->loadMissing('members');
         $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
         $checkoutService = app(UsaPaymentsMembershipCheckoutService::class);
-        $amounts = $checkoutService->checkoutAmounts($plan, $interval);
+        $membership->loadMissing('company');
+        $amounts = $checkoutService->checkoutAmounts($plan, $interval, $membership);
 
         abort_unless($amounts !== null, 422);
 
@@ -136,6 +141,8 @@ class MembershipUsaPaymentsCheckoutController extends Controller
             'interval' => $interval,
             'intervalLabel' => $interval === 'monthly' ? 'Monthly' : ($plan->billing_interval === 'one_time' ? 'One-time' : 'Annual'),
             'amounts' => $amounts,
+            'taxLabel' => \App\Support\TcaTax::taxLineLabel($membership->company, $membership),
+            'taxExempt' => (bool) ($amounts['exempt'] ?? false),
             'token' => $token,
             'purpose' => $purpose,
             'primary' => $primary,

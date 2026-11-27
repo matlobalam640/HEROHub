@@ -77,7 +77,7 @@
                 </div>
                 <div class="space-y-4 p-6 text-sm text-slate-700">
                     <p>Use the sample CSV with the exact column headers the importer expects. Required columns: <strong>record_type, first_name, last_name, plan_code</strong>.</p>
-                    <p>Set <strong>record_type</strong> to <span class="font-mono">b2c</span> (individual customer), <span class="font-mono">b2b_company</span> (creates company + HR owner), or <span class="font-mono">b2b_employee</span> (employee under a company). Email is required for <span class="font-mono">b2c</span> and <span class="font-mono">b2b_company</span>; <strong>company_name</strong> is required for both business types.</p>
+                    <p>Set <strong>record_type</strong> to <span class="font-mono">b2c</span> (individual customer) or <span class="font-mono">b2b_employee</span> (employee under an existing company). Companies are not imported — enroll them under <a href="{{ route('admin.business-enrollment.index') }}" class="font-semibold text-hero-primary hover:underline">Business enroll</a> first. Email is required for <span class="font-mono">b2c</span>; <strong>company_name</strong> and <strong>plan_code</strong> are required for employees.</p>
                     <p>Leave <strong>membership_number</strong> blank to auto-generate <span class="font-mono">HERO-IMP-{{ date('Y') }}-000001</span> style IDs. Provide a value only when preserving a legacy membership ID.</p>
                     <p>B2B companies appear under <a href="{{ route('admin.companies.index') }}" class="font-semibold text-hero-primary hover:underline">Companies</a>. HR users can import employees from the company portal using the same employee CSV layout.</p>
                     <a href="{{ route('admin.migration.template') }}"
@@ -221,12 +221,12 @@
             </div>
             <ul class="list-disc space-y-2 p-6 pl-10 text-sm text-slate-700">
                 <li><strong>b2c</strong> — creates a customer account and individual membership (retail plans only).</li>
-                <li><strong>b2b_company</strong> — creates a company record and HR portal owner (business/corporate plans).</li>
-                <li><strong>b2b_employee</strong> — creates an employee membership under an existing company (import company rows first).</li>
-                <li>Duplicate <strong>email</strong> in the same file is rejected for b2c and b2b_company rows.</li>
+                <li><strong>b2b_company</strong> — rejected. Enroll companies under Business enroll only.</li>
+                <li><strong>b2b_employee</strong> — creates an employee membership under an existing enrolled company (each row needs plan_code).</li>
+                <li>Duplicate <strong>email</strong> in the same file is rejected for b2c rows.</li>
                 <li>Duplicate <strong>membership_number</strong> in the same file is rejected.</li>
                 <li>Rows with an existing <strong>billing_subscription_id</strong> (AWS gateway) are skipped for b2c imports.</li>
-                <li><strong>B2B</strong> (<span class="font-mono">b2b_company</span>, <span class="font-mono">b2b_employee</span>) is CSV-only — not synced from AWS. <strong>Walk-in member</strong> supports retail, small business, and corporate plans.</li>
+                <li><strong>B2B employees</strong> are CSV-importable only after the company exists; B2B companies are not synced from AWS.</li>
             </ul>
         </div>
     </div>

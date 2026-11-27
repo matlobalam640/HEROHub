@@ -46,9 +46,9 @@ class UsaPaymentsMembershipCheckoutService
     }
 
     /**
-     * @return array{base: float, tax: float, total: float}|null
+     * @return array{base: float, tax: float, total: float, rate: float, exempt: bool}|null
      */
-    public function checkoutAmounts(Plan $plan, string $interval): ?array
+    public function checkoutAmounts(Plan $plan, string $interval, ?Membership $membership = null): ?array
     {
         $base = $plan->unitAmountUsdForStripePlanChange($interval);
         if ($base === null && $plan->billing_interval === 'one_time') {
@@ -60,24 +60,17 @@ class UsaPaymentsMembershipCheckoutService
             return null;
         }
 
-        $taxRate = (float) config('usa_payments.tax_rate', 0.10);
-        $tax = round($base * $taxRate, 2);
-
-        return [
-            'base' => $base,
-            'tax' => $tax,
-            'total' => round($base + $tax, 2),
-        ];
+        return \App\Support\TcaTax::split((float) $base, $membership?->company, $membership);
     }
 
-    public function canCheckoutPlan(Plan $plan, string $interval): bool
+    public function canCheckoutPlan(Plan $plan, string $interval, ?Membership $membership = null): bool
     {
         if (! self::isEnabled()) {
             return false;
         }
 
         return $this->usaPaymentsPlanId($plan, $interval) !== null
-            && $this->checkoutAmounts($plan, $interval) !== null;
+            && $this->checkoutAmounts($plan, $interval, $membership) !== null;
     }
 
     /**
@@ -92,7 +85,7 @@ class UsaPaymentsMembershipCheckoutService
         array $billingAddress,
     ): Membership {
         $usaPlanId = $this->usaPaymentsPlanId($plan, $interval);
-        $amounts = $this->checkoutAmounts($plan, $interval);
+        $amounts = $this->checkoutAmounts($plan, $interval, $membership);
 
         if ($usaPlanId === null || $amounts === null) {
             throw ValidationException::withMessages([
@@ -145,6 +138,9 @@ class UsaPaymentsMembershipCheckoutService
         }
 
         [$coverageStart, $coverageEnd, $nextBillingAt] = $this->resolveCoverageWindow($membership, $plan, $interval);
+        $lifecycle = app(MembershipLifecycleService::class);
+        $isRenewal = $lifecycle->hasStartedEnrollmentLifecycle($membership)
+            || $membership->status === Membership::STATUS_ACTIVE;
 
         return DB::transaction(function () use (
             $membership,
@@ -153,22 +149,47 @@ class UsaPaymentsMembershipCheckoutService
             $coverageStart,
             $coverageEnd,
             $nextBillingAt,
+            $lifecycle,
+            $isRenewal,
         ) {
+            if ($isRenewal) {
+                $membership->update([
+                    'plan_id' => $plan->id,
+                    'status' => $membership->status === Membership::STATUS_EXPIRED
+                        ? Membership::STATUS_PENDING_ENROLLMENT
+                        : ($membership->status ?: Membership::STATUS_ACTIVE),
+                    'auto_renew' => true,
+                    'billing_provider' => 'usa_payments',
+                    'billing_subscription_id' => $subscriptionId,
+                    'coverage_starts_on' => $membership->coverage_starts_on ?? $coverageStart,
+                    'coverage_ends_on' => $coverageEnd,
+                    'billing_subscription_created_at' => $membership->billing_subscription_created_at ?? now(),
+                    'billing_last_billing_at' => now()->toDateString(),
+                    'billing_next_billing_at' => $nextBillingAt,
+                    'billing_auto_collect' => true,
+                    'paid_at' => $membership->paid_at ?? now(),
+                ]);
+
+                // Expired renewals need re-enrollment before benefits resume.
+                if ($membership->fresh()->status === Membership::STATUS_PENDING_ENROLLMENT) {
+                    return $lifecycle->markPaid($membership->fresh(['plan', 'members']));
+                }
+
+                return $membership->fresh(['plan', 'members']);
+            }
+
             $membership->update([
                 'plan_id' => $plan->id,
-                'status' => 'active',
                 'auto_renew' => true,
                 'billing_provider' => 'usa_payments',
                 'billing_subscription_id' => $subscriptionId,
-                'coverage_starts_on' => $coverageStart,
-                'coverage_ends_on' => $coverageEnd,
                 'billing_subscription_created_at' => $membership->billing_subscription_created_at ?? now(),
                 'billing_last_billing_at' => now()->toDateString(),
                 'billing_next_billing_at' => $nextBillingAt,
                 'billing_auto_collect' => true,
             ]);
 
-            return $membership->fresh(['plan', 'members']);
+            return $lifecycle->markPaid($membership->fresh(['plan', 'members']));
         });
     }
 

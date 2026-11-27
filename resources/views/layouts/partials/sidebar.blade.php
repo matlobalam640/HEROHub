@@ -5,9 +5,14 @@
     $isPartnerNav = auth()->check() && \App\Providers\RouteServiceProvider::isPartnerPortalPrimary(auth()->user());
     $hasPersonalMembership = auth()->check()
         && \App\Models\Membership::query()->where('account_user_id', auth()->id())->exists();
+    // Business/HR logins only see "My membership" when they personally have a plan.
+    // Pure customers keep the membership menu even while awaiting first coverage.
     $showMyMembershipNav = auth()->check() && (
-        auth()->user()->hasRole('customer')
-        || ($isBusinessNav && $hasPersonalMembership)
+        $hasPersonalMembership
+        || (
+            auth()->user()->hasRole('customer')
+            && ! $isBusinessNav
+        )
     );
     $allowsFamilyDependentsNav = false;
     if ($showMyMembershipNav && auth()->check()) {
@@ -40,7 +45,7 @@
 <div class="flex h-full min-h-0 flex-col">
     <a
         href="{{ $sidebarHomeUrl }}"
-        class="sidebar-brand flex shrink-0 items-center gap-3 px-5 py-4 outline-none transition-opacity hover:opacity-95 focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-[color:var(--hero-primary)]/25 focus-visible:ring-offset-2"
+        class="sidebar-brand flex h-16 shrink-0 items-center gap-3 px-5 outline-none transition-opacity hover:opacity-95 focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-[color:var(--hero-primary)]/25 focus-visible:ring-offset-2"
     >
         <img
             src="{{ asset('brand/hero-logo.png') }}"
@@ -59,12 +64,8 @@
         </div>
     </a>
 
-    <div class="px-5" aria-hidden="true">
-        <div class="h-px bg-[color:var(--sidebar-border)]"></div>
-    </div>
-
     <nav
-        class="sidebar-menu min-h-0 flex-1 overflow-y-auto px-3 py-8 sm:px-4"
+        class="sidebar-menu min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4"
         aria-label="{{ __('Main navigation') }}"
     >
         <ul class="sidebar-menu-root" role="list">
@@ -192,35 +193,27 @@
                         </a>
                     </li>
                     <li class="sidebar-menu-item">
-                        <a href="{{ route('business.plan-checkout.show') }}"
-                           class="sidebar-link group {{ request()->routeIs('business.plan-checkout.*') ? 'sidebar-link-active' : '' }}"
-                           @if(request()->routeIs('business.plan-checkout.*')) aria-current="page" data-nav-active @endif>
-                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-credit-card fa-fw" aria-hidden="true"></i></span>
-                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Plan &amp; payment</span>
+                        <a href="{{ route('business.payments.index') }}"
+                           class="sidebar-link group {{ request()->routeIs('business.payments.*') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('business.payments.*')) aria-current="page" data-nav-active @endif>
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-file-invoice fa-fw" aria-hidden="true"></i></span>
+                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Payment history &amp; invoices</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item">
                         <a href="{{ route('business.employees.index') }}"
-                           class="sidebar-link group {{ request()->routeIs('business.employees.*') || request()->routeIs('business.visitors.*') ? 'sidebar-link-active' : '' }}"
-                           @if(request()->routeIs('business.employees.*') || request()->routeIs('business.visitors.*')) aria-current="page" data-nav-active @endif>
+                           class="sidebar-link group {{ request()->routeIs('business.employees.index') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('business.employees.index')) aria-current="page" data-nav-active @endif>
                             <span class="sidebar-icon shrink-0"><i class="fa-solid fa-users fa-fw" aria-hidden="true"></i></span>
-                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Employees &amp; coverage</span>
+                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Employees</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item">
-                        <a href="{{ route('business.small-business.enrollment') }}"
-                           class="sidebar-link group {{ request()->routeIs('business.small-business.enrollment*') ? 'sidebar-link-active' : '' }}"
-                           @if(request()->routeIs('business.small-business.enrollment*')) aria-current="page" data-nav-active @endif>
-                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-store fa-fw" aria-hidden="true"></i></span>
-                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Small business enrollment</span>
-                        </a>
-                    </li>
-                    <li class="sidebar-menu-item">
-                        <a href="{{ route('business.enrollment') }}"
-                           class="sidebar-link group {{ request()->routeIs('business.enrollment*') ? 'sidebar-link-active' : '' }}"
-                           @if(request()->routeIs('business.enrollment*')) aria-current="page" data-nav-active @endif>
-                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-file-signature fa-fw" aria-hidden="true"></i></span>
-                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Corporate enrollment</span>
+                        <a href="{{ route('business.employees.create') }}"
+                           class="sidebar-link group {{ request()->routeIs('business.employees.create') || request()->routeIs('business.employees.drafts.*') || request()->routeIs('business.plan-checkout.*') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('business.employees.create') || request()->routeIs('business.employees.drafts.*') || request()->routeIs('business.plan-checkout.*')) aria-current="page" data-nav-active @endif>
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-user-plus fa-fw" aria-hidden="true"></i></span>
+                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Add Employee</span>
                         </a>
                     </li>
                     <li class="sidebar-menu-item">
@@ -312,6 +305,15 @@
                            title="Enroll a business and invite HR to the company portal">
                             <span class="sidebar-icon shrink-0"><i class="fa-solid fa-building fa-fw" aria-hidden="true"></i></span>
                             <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Business enroll</span>
+                        </a>
+                    </li>
+                    <li class="sidebar-menu-item">
+                        <a href="{{ route('admin.organization-enrollment-requests.index') }}"
+                           class="sidebar-link group {{ request()->routeIs('admin.organization-enrollment-requests.*') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('admin.organization-enrollment-requests.*')) aria-current="page" data-nav-active @endif
+                           title="Website Small Business / Corporate enrollment leads">
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-building-user fa-fw" aria-hidden="true"></i></span>
+                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Org enrollment leads</span>
                         </a>
                     </li>
                     @endif

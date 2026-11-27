@@ -7,6 +7,7 @@ use App\Models\Member;
 use App\Models\MemberDependent;
 use App\Models\Membership;
 use App\Models\MembershipCoverageProfile;
+use App\Services\MembershipLifecycleService;
 use App\Support\CoverageFormTranslations;
 use App\Support\CoverageProfileRequirement;
 use Illuminate\Http\RedirectResponse;
@@ -86,9 +87,7 @@ class CoverageInformationController extends Controller
 
         $this->savePrimaryMember($membership, $request, $validated, includeAddress: false);
 
-        return redirect()
-            ->route('customer.membership.coverage')
-            ->with('status', 'Coverage information saved. Thank you — your profile is now complete.');
+        return $this->afterEnrollmentSaved($membership->fresh(['plan', 'members', 'dependents', 'coverageProfile']));
     }
 
     private function updateFamilyForm(Request $request, Membership $membership): RedirectResponse
@@ -127,11 +126,17 @@ class CoverageInformationController extends Controller
             'emergency_contact_last_name' => ['required', 'string', 'max:80'],
             'emergency_contact_phone' => ['required', 'string', 'max:30'],
             'notes' => ['nullable', 'string', 'max:5000'],
-            'dependents' => ['required', 'array', 'min:1'],
+            'dependents' => [
+                'required',
+                'array',
+                'min:'.CoverageProfileRequirement::minimumRequiredDependents($membership->plan),
+                'max:'.max(CoverageProfileRequirement::minimumRequiredDependents($membership->plan), $membership->plan?->householdDependentLimit() ?? 5),
+            ],
             'dependents.*.first_name' => ['required', 'string', 'max:80'],
             'dependents.*.last_name' => ['required', 'string', 'max:80'],
             'dependents.*.date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01'],
             'dependents.*.gender' => ['required', 'string', 'in:female,male,other,prefer_not_to_say'],
+            'dependents.*.phone' => ['required', 'string', 'max:30'],
             'dependents.*.relationship' => ['required', 'string', 'max:40'],
             'insurance_company' => ['required', 'string', 'max:120'],
             'insurance_policy_number' => ['required', 'string', 'max:80'],
@@ -146,8 +151,8 @@ class CoverageInformationController extends Controller
             'insurance_plan_type' => ['nullable', 'string', 'max:80'],
             'medevac_max_benefit' => ['nullable', 'string', 'max:40'],
             'medevac_policy_number' => ['nullable', 'string', 'max:80'],
-            'blood_type' => ['required', 'string', 'max:20'],
-            'allergies' => ['required', 'string', 'max:500'],
+            'blood_type' => ['nullable', 'string', 'max:20'],
+            'allergies' => ['nullable', 'string', 'max:500'],
             'chronic_conditions' => ['nullable', 'string', 'max:5000'],
             'medical_condition_flags' => ['nullable', 'array'],
             'medical_condition_flags.*' => ['string', 'in:'.implode(',', CoverageProfileRequirement::medicalConditionKeys())],
@@ -198,8 +203,8 @@ class CoverageInformationController extends Controller
                     'insurance_plan_type' => $validated['insurance_plan_type'] ?? null,
                     'medevac_max_benefit' => $validated['medevac_max_benefit'] ?? null,
                     'medevac_policy_number' => $validated['medevac_policy_number'] ?? null,
-                    'blood_type' => $validated['blood_type'],
-                    'allergies' => $validated['allergies'],
+                    'blood_type' => $validated['blood_type'] ?? null,
+                    'allergies' => $validated['allergies'] ?? null,
                     'chronic_conditions' => $validated['chronic_conditions'] ?? null,
                     'medical_condition_flags' => array_values($validated['medical_condition_flags'] ?? []),
                     'other_medical_info' => $validated['other_medical_info'] ?? null,
@@ -218,14 +223,16 @@ class CoverageInformationController extends Controller
                     'last_name' => trim($dependent['last_name']),
                     'date_of_birth' => $dependent['date_of_birth'],
                     'gender' => $dependent['gender'],
+                    'phone' => trim((string) ($dependent['phone'] ?? '')),
                     'relationship' => trim($dependent['relationship']),
                 ]);
             }
         });
 
-        return redirect()
-            ->route('customer.membership.coverage')
-            ->with('status', 'Family coverage application saved. Thank you — your profile is now complete.');
+        return $this->afterEnrollmentSaved(
+            $membership->fresh(['plan', 'members', 'dependents', 'coverageProfile']),
+            $validated['preferred_coverage_start_date'] ?? null,
+        );
     }
 
     private function updateVipIndividualForm(Request $request, Membership $membership): RedirectResponse
@@ -358,9 +365,10 @@ class CoverageInformationController extends Controller
             );
         });
 
-        return redirect()
-            ->route('customer.membership.coverage')
-            ->with('status', 'Individual Plan VIP application saved. Thank you — your profile is now complete.');
+        return $this->afterEnrollmentSaved(
+            $membership->fresh(['plan', 'members', 'dependents', 'coverageProfile']),
+            $validated['preferred_coverage_start_date'] ?? null,
+        );
     }
 
     private function updateIndividualPlanForm(Request $request, Membership $membership): RedirectResponse
@@ -436,9 +444,7 @@ class CoverageInformationController extends Controller
             );
         });
 
-        return redirect()
-            ->route('customer.membership.coverage')
-            ->with('status', 'Individual Plan application saved. Thank you — your profile is now complete.');
+        return $this->afterEnrollmentSaved($membership->fresh(['plan', 'members', 'dependents', 'coverageProfile']));
     }
 
     private function updateVip10DayForm(Request $request, Membership $membership): RedirectResponse
@@ -521,9 +527,26 @@ class CoverageInformationController extends Controller
             );
         });
 
+        return $this->afterEnrollmentSaved($membership->fresh(['plan', 'members', 'dependents', 'coverageProfile']));
+    }
+
+    private function afterEnrollmentSaved(Membership $membership, ?string $preferredStart = null): RedirectResponse
+    {
+        $lifecycle = app(MembershipLifecycleService::class);
+        $updated = $lifecycle->markEnrollmentSubmitted($membership, $preferredStart);
+
+        $message = match ($updated->status) {
+            Membership::STATUS_PENDING_ACTIVATION => 'Enrollment successfully completed! Status: Pending Activation. Coverage begins 120 hours after enrollment'
+                .($updated->activation_scheduled_at ? ' (scheduled '.$updated->activation_scheduled_at->format('M j, Y g:i A').').' : '.'),
+            Membership::STATUS_SCHEDULED => 'Enrollment successfully completed! Status: Scheduled. Coverage starts on '
+                .($updated->coverage_starts_on?->format('M j, Y') ?? 'your selected date').'.',
+            Membership::STATUS_ACTIVE => 'Enrollment successfully completed! Your membership coverage is now ACTIVE.',
+            default => 'Coverage information saved. Thank you — your profile is now complete.',
+        };
+
         return redirect()
             ->route('customer.membership.coverage')
-            ->with('status', 'HERO 10 Day VIP Plan enrollment saved. Thank you — your profile is now complete.');
+            ->with('status', $message);
     }
 
     /**

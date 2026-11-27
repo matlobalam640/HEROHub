@@ -9,9 +9,10 @@
                 'last_name' => $dep->last_name,
                 'date_of_birth' => optional($dep->date_of_birth)?->format('Y-m-d'),
                 'gender' => $dep->gender,
+                'phone' => $dep->phone,
                 'relationship' => $dep->relationship,
             ])->all()
-            : [['first_name' => '', 'last_name' => '', 'date_of_birth' => '', 'gender' => '', 'relationship' => '']]);
+            : [['first_name' => '', 'last_name' => '', 'date_of_birth' => '', 'gender' => '', 'phone' => '', 'relationship' => '']]);
     $selectedFlags = old('medical_condition_flags', $profile?->medical_condition_flags ?? []);
 @endphp
 
@@ -119,7 +120,7 @@
                             {{ \App\Support\CoverageFormTranslations::en('remove') }}
                         </button>
                     </div>
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <div>
                             <x-coverage-bilingual-label key="first_name" class="mb-1" />
                             <input type="text" class="{{ $inputClass }}" x-model="row.first_name" :name="`dependents[${index}][first_name]`" required>
@@ -140,6 +141,10 @@
                                     <option value="{{ $value }}">{{ \App\Support\CoverageFormTranslations::en($labelKey) }}</option>
                                 @endforeach
                             </select>
+                        </div>
+                        <div>
+                            <x-coverage-bilingual-label key="phone" class="mb-1" />
+                            <input type="text" class="{{ $inputClass }}" x-model="row.phone" :name="`dependents[${index}][phone]`" required>
                         </div>
                         <div>
                             <x-coverage-bilingual-label key="relationship" class="mb-1" />
@@ -255,7 +260,7 @@
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                     <x-coverage-bilingual-label key="blood_type" class="mb-1" />
-                    <select name="blood_type" required class="{{ $inputClass }}">
+                    <select name="blood_type" class="{{ $inputClass }}">
                         <option value="">{{ \App\Support\CoverageFormTranslations::en('select') }}</option>
                         @foreach ($bloodTypeOptions as $value => $label)
                             <option value="{{ $value }}" @selected(old('blood_type', $profile?->blood_type) === $value)>{{ $label }}</option>
@@ -264,7 +269,7 @@
                 </div>
                 <div>
                     <x-coverage-bilingual-label key="allergies" class="mb-1" />
-                    <input type="text" name="allergies" required value="{{ old('allergies', $profile?->allergies) }}" class="{{ $inputClass }}"
+                    <input type="text" name="allergies" value="{{ old('allergies', $profile?->allergies) }}" class="{{ $inputClass }}"
                            placeholder="{{ \App\Support\CoverageFormTranslations::en('allergies_placeholder') }}">
                 </div>
             </div>
@@ -323,6 +328,7 @@
                     last_name: '',
                     date_of_birth: '',
                     gender: '',
+                    phone: '',
                     relationship: '',
                 });
                 this.$nextTick(() => window.initHeroDatePickers?.(this.$root));

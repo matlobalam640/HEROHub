@@ -26,7 +26,6 @@ class PortalController extends Controller
         if ($company) {
             $this->billingService->recalculate($company);
             $company->refresh();
-            $company->load('defaultPlan');
         }
 
         $stats = [

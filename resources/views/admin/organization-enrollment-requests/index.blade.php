@@ -1,0 +1,56 @@
+<x-portal-layout>
+    <div class="space-y-6">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Org enrollment leads</h1>
+            <p class="mt-1 text-sm text-slate-600">Website Small Business / Corporate enrollments. Assign a salesperson for commissions.</p>
+        </div>
+
+        <div class="hero-portal-panel overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                        <tr>
+                            <th class="px-4 py-3">Reference</th>
+                            <th class="px-4 py-3">Company</th>
+                            <th class="px-4 py-3">Segment</th>
+                            <th class="px-4 py-3">Contact</th>
+                            <th class="px-4 py-3">Payment</th>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Salesperson</th>
+                            <th class="px-4 py-3"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        @forelse($rows as $row)
+                            <tr>
+                                <td class="px-4 py-3 font-mono text-xs">{{ $row->reference }}</td>
+                                <td class="px-4 py-3 font-medium text-slate-900">{{ $row->company_name }}</td>
+                                <td class="px-4 py-3 capitalize">{{ str_replace('_', ' ', $row->segment) }}</td>
+                                <td class="px-4 py-3">
+                                    <div>{{ $row->contact_name }}</div>
+                                    <div class="text-xs text-slate-500">{{ $row->contact_email }}</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="capitalize">{{ $row->payment_status }}</div>
+                                    <div class="text-xs text-slate-500">${{ number_format((float) $row->total_amount, 2) }}</div>
+                                </td>
+                                <td class="px-4 py-3 capitalize">{{ str_replace('_', ' ', $row->status) }}</td>
+                                <td class="px-4 py-3">{{ $row->partner?->name ?? '—' }}</td>
+                                <td class="px-4 py-3 text-right">
+                                    <a href="{{ route('admin.organization-enrollment-requests.show', $row) }}" class="font-semibold text-[color:var(--hero-primary)] hover:underline">Open</a>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="8" class="px-4 py-8 text-center text-slate-500">No organization enrollment leads yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            @if($rows->hasPages())
+                <div class="border-t border-slate-100 px-4 py-3">{{ $rows->links() }}</div>
+            @endif
+        </div>
+    </div>
+</x-portal-layout>

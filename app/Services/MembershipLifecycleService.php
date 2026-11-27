@@ -1,0 +1,444 @@
+<?php
+
+namespace App\Services;
+
+use App\Mail\Membership\UserMembershipEventMail;
+use App\Models\Membership;
+use App\Models\User;
+use App\Support\CoverageProfileRequirement;
+use App\Support\PortalInvite;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Mail;
+
+class MembershipLifecycleService
+{
+    public const WAITING_HOURS = 120;
+
+    public const DISPATCH_NATCOM = '+509 3333 4376';
+
+    public const DISPATCH_DIGICEL = '+509 4922 4376';
+
+    public const DISPATCH_SHORT_CODE = '*476';
+
+    /**
+     * Mark a membership paid without activating coverage.
+     * Renewals of already-enrolled / active memberships keep their lifecycle status.
+     */
+    public function markPaid(Membership $membership, ?CarbonInterface $paidAt = null): Membership
+    {
+        $paidAt ??= now();
+        $membership->loadMissing('plan');
+
+        if ($this->hasStartedEnrollmentLifecycle($membership)) {
+            $membership->forceFill([
+                'paid_at' => $membership->paid_at ?? $paidAt,
+            ])->save();
+
+            return $membership->fresh(['plan']);
+        }
+
+        $membership->forceFill([
+            'status' => Membership::STATUS_PENDING_ENROLLMENT,
+            'paid_at' => $membership->paid_at ?? $paidAt,
+            'coverage_starts_on' => null,
+            'coverage_ends_on' => null,
+            'activated_at' => null,
+            'activation_scheduled_at' => null,
+            'enrollment_submitted_at' => null,
+        ])->save();
+
+        return $membership->fresh(['plan']);
+    }
+
+    /**
+     * Called after coverage/enrollment form is complete.
+     */
+    public function markEnrollmentSubmitted(Membership $membership, ?CarbonInterface $preferredStart = null): Membership
+    {
+        $membership->loadMissing(['plan', 'accountUser', 'members', 'dependents', 'coverageProfile']);
+
+        if (! CoverageProfileRequirement::isComplete($membership)) {
+            return $membership;
+        }
+
+        // Do not re-open an already active membership's wait clock on later profile edits.
+        if (in_array($membership->status, [
+            Membership::STATUS_ACTIVE,
+            Membership::STATUS_EXPIRED,
+            Membership::STATUS_CANCELLED,
+        ], true) && $membership->enrollment_submitted_at) {
+            return $membership;
+        }
+
+        $enrolledAt = $membership->enrollment_submitted_at ?? now();
+        $waitEndsAt = Carbon::parse($enrolledAt)->copy()->addHours(self::WAITING_HOURS);
+
+        $preferred = $preferredStart
+            ? Carbon::parse($preferredStart)->startOfDay()
+            : $this->preferredStartFromProfile($membership);
+
+        $coverageStart = $waitEndsAt->copy();
+        if ($preferred && $preferred->greaterThan($coverageStart)) {
+            $coverageStart = $preferred->copy()->startOfDay();
+        }
+
+        $plan = $membership->plan;
+        $interval = (string) ($membership->payment_billing_interval ?: $plan?->billing_interval ?: 'yearly');
+        $coverageEnd = $plan
+            ? $plan->coverageEndDateFrom($coverageStart, $interval)
+            : $coverageStart->copy()->addYear();
+
+        $now = now();
+        if ($coverageStart->lessThanOrEqualTo($now)) {
+            $status = Membership::STATUS_ACTIVE;
+            $activatedAt = $now;
+        } elseif ($waitEndsAt->lessThanOrEqualTo($now) && $preferred && $preferred->greaterThan($now)) {
+            $status = Membership::STATUS_SCHEDULED;
+            $activatedAt = null;
+        } else {
+            $status = Membership::STATUS_PENDING_ACTIVATION;
+            $activatedAt = null;
+        }
+
+        $wasFirstSubmission = $membership->enrollment_submitted_at === null;
+
+        $membership->forceFill([
+            'status' => $status,
+            'enrollment_submitted_at' => $enrolledAt,
+            'activation_scheduled_at' => $coverageStart,
+            'coverage_starts_on' => $coverageStart->toDateString(),
+            'coverage_ends_on' => Carbon::parse($coverageEnd)->toDateString(),
+            'activated_at' => $status === Membership::STATUS_ACTIVE
+                ? ($membership->activated_at ?? $activatedAt)
+                : null,
+        ])->save();
+
+        $fresh = $membership->fresh(['plan', 'accountUser', 'members', 'dependents']);
+
+        if ($wasFirstSubmission) {
+            $this->sendEnrollmentConfirmationEmail($fresh);
+        }
+
+        if ($fresh->status === Membership::STATUS_ACTIVE && ! $fresh->activation_email_sent_at) {
+            $this->sendActivationEmail($fresh);
+        }
+
+        return $fresh;
+    }
+
+    /**
+     * Promote pending_activation / scheduled memberships whose start time has arrived.
+     *
+     * @return int Number activated
+     */
+    public function activateDueMemberships(): int
+    {
+        $now = now();
+        $count = 0;
+
+        Membership::query()
+            ->with(['plan', 'accountUser', 'members', 'dependents'])
+            ->whereIn('status', [
+                Membership::STATUS_PENDING_ACTIVATION,
+                Membership::STATUS_SCHEDULED,
+            ])
+            ->whereNotNull('activation_scheduled_at')
+            ->where('activation_scheduled_at', '<=', $now)
+            ->orderBy('id')
+            ->chunkById(100, function ($rows) use (&$count, $now) {
+                foreach ($rows as $membership) {
+                    $membership->forceFill([
+                        'status' => Membership::STATUS_ACTIVE,
+                        'activated_at' => $membership->activated_at ?? $now,
+                        'coverage_starts_on' => $membership->coverage_starts_on
+                            ?? $membership->activation_scheduled_at?->toDateString(),
+                    ])->save();
+
+                    $fresh = $membership->fresh(['plan', 'accountUser', 'members', 'dependents']);
+                    if (! $fresh->activation_email_sent_at) {
+                        $this->sendActivationEmail($fresh);
+                    }
+                    $count++;
+                }
+            });
+
+        return $count;
+    }
+
+    /**
+     * Move scheduled memberships that finished the 120h wait but still wait on a future start date.
+     */
+    public function promotePendingActivationToScheduled(): int
+    {
+        $now = now();
+        $count = 0;
+
+        Membership::query()
+            ->where('status', Membership::STATUS_PENDING_ACTIVATION)
+            ->whereNotNull('enrollment_submitted_at')
+            ->whereNotNull('activation_scheduled_at')
+            ->where('activation_scheduled_at', '>', $now)
+            ->whereRaw('DATE_ADD(enrollment_submitted_at, INTERVAL ? HOUR) <= ?', [self::WAITING_HOURS, $now])
+            ->orderBy('id')
+            ->chunkById(100, function ($rows) use (&$count) {
+                foreach ($rows as $membership) {
+                    $waitEnds = Carbon::parse($membership->enrollment_submitted_at)->addHours(self::WAITING_HOURS);
+                    if ($waitEnds->lessThanOrEqualTo(now())
+                        && $membership->activation_scheduled_at
+                        && $membership->activation_scheduled_at->greaterThan(now())
+                    ) {
+                        $membership->forceFill([
+                            'status' => Membership::STATUS_SCHEDULED,
+                        ])->save();
+                        $count++;
+                    }
+                }
+            });
+
+        return $count;
+    }
+
+    /**
+     * Reminder cadence for paid-but-not-enrolled members.
+     *
+     * @return int Emails sent
+     */
+    public function sendIncompleteEnrollmentReminders(): int
+    {
+        $sent = 0;
+        $now = now();
+
+        Membership::query()
+            ->with(['plan', 'accountUser'])
+            ->where('status', Membership::STATUS_PENDING_ENROLLMENT)
+            ->whereNotNull('paid_at')
+            ->whereNotNull('account_user_id')
+            ->orderBy('id')
+            ->chunkById(100, function ($rows) use (&$sent, $now) {
+                foreach ($rows as $membership) {
+                    $user = $membership->accountUser;
+                    if (! $user?->email) {
+                        continue;
+                    }
+
+                    $hoursSincePaid = Carbon::parse($membership->paid_at)->diffInHours($now);
+                    $count = (int) $membership->enrollment_reminder_count;
+                    $shouldSend = false;
+
+                    if ($count === 0 && $hoursSincePaid >= 0) {
+                        // Immediate / first reminder on next cron after pay (invite already sent).
+                        // Use 1h grace so invite and reminder are not back-to-back in the same minute.
+                        $shouldSend = $hoursSincePaid >= 1;
+                    } elseif ($count === 1 && $hoursSincePaid >= 24) {
+                        $shouldSend = true;
+                    } elseif ($count === 2 && $hoursSincePaid >= 72) {
+                        $shouldSend = true;
+                    } elseif ($count >= 3) {
+                        $last = $membership->enrollment_reminder_sent_at;
+                        $shouldSend = ! $last || Carbon::parse($last)->diffInHours($now) >= 168;
+                    }
+
+                    if (! $shouldSend) {
+                        continue;
+                    }
+
+                    $this->sendIncompleteEnrollmentReminder($membership, $user);
+                    $membership->forceFill([
+                        'enrollment_reminder_count' => $count + 1,
+                        'enrollment_reminder_sent_at' => $now,
+                    ])->save();
+                    $sent++;
+                }
+            });
+
+        return $sent;
+    }
+
+    public function isBenefitEligible(Membership $membership): bool
+    {
+        if ($membership->status !== Membership::STATUS_ACTIVE) {
+            return false;
+        }
+
+        $today = now()->startOfDay();
+        if ($membership->coverage_starts_on && $membership->coverage_starts_on->greaterThan($today)) {
+            return false;
+        }
+        if ($membership->coverage_ends_on && $membership->coverage_ends_on->lessThan($today)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function statusLabel(string $status): string
+    {
+        return match ($status) {
+            Membership::STATUS_PENDING_ENROLLMENT => 'Pending Enrollment',
+            Membership::STATUS_PENDING_ACTIVATION => 'Pending Activation',
+            Membership::STATUS_SCHEDULED => 'Scheduled',
+            Membership::STATUS_ACTIVE => 'Active',
+            Membership::STATUS_EXPIRED => 'Expired',
+            Membership::STATUS_CANCELLED => 'Cancelled',
+            Membership::STATUS_INACTIVE => 'Inactive',
+            default => ucfirst(str_replace('_', ' ', $status)),
+        };
+    }
+
+    public function hasStartedEnrollmentLifecycle(Membership $membership): bool
+    {
+        if ($membership->enrollment_submitted_at) {
+            return true;
+        }
+
+        return in_array($membership->status, [
+            Membership::STATUS_PENDING_ACTIVATION,
+            Membership::STATUS_SCHEDULED,
+            Membership::STATUS_ACTIVE,
+        ], true);
+    }
+
+    public function coverageFormUrl(): string
+    {
+        return route('customer.membership.coverage', [], true);
+    }
+
+    /**
+     * Invite copy for post-payment (not yet enrolled).
+     */
+    public function sendPaidPendingEnrollmentInvite(User $user, Membership $membership, bool $issueNewPassword = true): void
+    {
+        $membership->loadMissing('plan');
+
+        PortalInvite::sendCredentialsInvite(
+            user: $user,
+            subject: 'Payment received — complete your HERO enrollment',
+            headline: 'Payment successful! Complete your membership enrollment now.',
+            detailLines: [
+                'Membership #: '.$membership->membership_number,
+                'Plan: '.($membership->plan?->name ?? '—'),
+                'Status: '.$this->statusLabel(Membership::STATUS_PENDING_ENROLLMENT),
+                'IMPORTANT: Payment alone does not activate coverage.',
+                'Your 5-day (120-hour) waiting period starts only after you complete the enrollment form.',
+                'Emergency services and medical evacuations are not covered until coverage is ACTIVE.',
+            ],
+            issueNewPassword: $issueNewPassword,
+            actionLabel: 'Complete enrollment',
+            footerNote: 'After signing in, open Coverage information and submit the form for every covered person.',
+        );
+    }
+
+    private function preferredStartFromProfile(Membership $membership): ?Carbon
+    {
+        $membership->loadMissing('coverageProfile');
+        $date = $membership->coverageProfile?->preferred_coverage_start_date;
+        if (! $date) {
+            return null;
+        }
+
+        return Carbon::parse($date)->startOfDay();
+    }
+
+    private function sendEnrollmentConfirmationEmail(Membership $membership): void
+    {
+        $user = $membership->accountUser;
+        if (! $user?->email) {
+            return;
+        }
+
+        $enrolled = $membership->enrollment_submitted_at;
+        $start = $membership->activation_scheduled_at ?? $membership->coverage_starts_on;
+
+        Mail::to($user->email)->queue(new UserMembershipEventMail(
+            user: $user,
+            subjectLine: 'Enrollment successfully completed — coverage pending activation',
+            headline: 'Enrollment Successfully Completed!',
+            membershipNumber: $membership->membership_number,
+            planName: $membership->plan?->name,
+            detailLines: [
+                'Enrollment Date: '.($enrolled?->format('M j, Y g:i A') ?? '—'),
+                'Coverage Start Date: '.($start?->format('M j, Y g:i A') ?? '—'),
+                'Membership Status: '.$this->statusLabel((string) $membership->status),
+                'Waiting Period: '.self::WAITING_HOURS.' Hours',
+                'Payment alone did not activate coverage. Coverage begins after the waiting period'
+                    .(
+                        $membership->status === Membership::STATUS_SCHEDULED
+                            ? ' and your selected future start date.'
+                            : '.'
+                    ),
+            ],
+            actionUrl: route('customer.membership', [], true),
+            actionLabel: 'View my membership',
+            footerNote: 'HERO Client Rescue — 24/7 Emergency DISPATCH: Natcom '.self::DISPATCH_NATCOM
+                .' · Digicel '.self::DISPATCH_DIGICEL
+                .' · Short code '.self::DISPATCH_SHORT_CODE,
+        ));
+    }
+
+    public function sendActivationEmail(Membership $membership): void
+    {
+        $user = $membership->accountUser;
+        if (! $user?->email) {
+            return;
+        }
+
+        $membership->loadMissing(['plan', 'members', 'dependents']);
+        $covered = $membership->members
+            ->map(fn ($m) => trim($m->first_name.' '.$m->last_name))
+            ->filter()
+            ->values()
+            ->all();
+        foreach ($membership->dependents as $dep) {
+            if (($dep->relationship ?? '') === 'visitor') {
+                continue;
+            }
+            $covered[] = trim($dep->first_name.' '.$dep->last_name);
+        }
+
+        Mail::to($user->email)->queue(new UserMembershipEventMail(
+            user: $user,
+            subjectLine: 'Your HERO Client Rescue Membership Is Now ACTIVE!',
+            headline: 'Your membership coverage is now officially ACTIVE!',
+            membershipNumber: $membership->membership_number,
+            planName: $membership->plan?->name,
+            detailLines: [
+                'Coverage Start Date: '.($membership->coverage_starts_on?->format('M j, Y') ?? '—'),
+                'Coverage Expiration Date: '.($membership->coverage_ends_on?->format('M j, Y') ?? '—'),
+                'Covered Members: '.(count($covered) ? implode(', ', $covered) : '—'),
+                'HERO 24/7 EMERGENCY DISPATCH',
+                'Natcom: '.self::DISPATCH_NATCOM,
+                'Digicel: '.self::DISPATCH_DIGICEL,
+                'Emergency Short Code: '.self::DISPATCH_SHORT_CODE,
+                'Please save these numbers and share them with all covered family members.',
+            ],
+            actionUrl: route('customer.membership', [], true),
+            actionLabel: 'Open membership portal',
+            footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately.',
+        ));
+
+        $membership->forceFill([
+            'activation_email_sent_at' => now(),
+        ])->save();
+    }
+
+    private function sendIncompleteEnrollmentReminder(Membership $membership, User $user): void
+    {
+        Mail::to($user->email)->queue(new UserMembershipEventMail(
+            user: $user,
+            subjectLine: 'Reminder: complete your HERO membership enrollment',
+            headline: 'Your membership is not activated yet — complete enrollment',
+            membershipNumber: $membership->membership_number,
+            planName: $membership->plan?->name,
+            detailLines: [
+                'Status: '.$this->statusLabel(Membership::STATUS_PENDING_ENROLLMENT),
+                'You have paid, but enrollment is incomplete.',
+                'The mandatory 120-hour waiting period will NOT begin until enrollment is successfully completed.',
+                'Payment alone does not activate coverage.',
+            ],
+            actionUrl: $this->coverageFormUrl(),
+            actionLabel: 'Complete enrollment now',
+            footerNote: 'Questions? Contact HERO Client Rescue support.',
+        ));
+    }
+}

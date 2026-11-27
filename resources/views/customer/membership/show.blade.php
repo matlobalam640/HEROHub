@@ -1,8 +1,13 @@
 <x-portal-layout>
     <div class="w-full max-w-none space-y-6">
-        <div>
-            @include('customer.membership.partials.portal-eyebrow')
-            <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">My Membership</h1>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                @include('customer.membership.partials.portal-eyebrow')
+                <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">My Membership</h1>
+            </div>
+            @if ($membership?->tax_exempt)
+                <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">Tax exempt (TCA waived)</span>
+            @endif
         </div>
 
         @if (session('status'))
@@ -71,14 +76,7 @@
                                 </div>
                                 <div class="text-right">
                                     <div class="text-sm text-slate-600">Status</div>
-                                    <div class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold
-                                        @class([
-                                            'bg-green-50 text-green-700' => $membership->status === 'active',
-                                            'bg-slate-100 text-slate-700' => $membership->status !== 'active',
-                                        ])
-                                    ">
-                                        {{ ucfirst($membership->status) }}
-                                    </div>
+                                    @include('portal.partials.membership-status-badge', ['status' => $membership->status])
                                 </div>
                             </div>
 
@@ -95,6 +93,18 @@
                                         {{ $membership->coverage_ends_on?->format('Y-m-d') ?? '—' }}
                                     </div>
                                 </div>
+                                @if($membership->enrollment_submitted_at)
+                                    <div>
+                                        <div class="text-sm text-slate-600">Enrollment completed</div>
+                                        <div class="font-medium">{{ $membership->enrollment_submitted_at->format('M j, Y g:i A') }}</div>
+                                    </div>
+                                @endif
+                                @if($membership->activation_scheduled_at && $membership->status !== 'active')
+                                    <div>
+                                        <div class="text-sm text-slate-600">Coverage activates</div>
+                                        <div class="font-medium">{{ $membership->activation_scheduled_at->format('M j, Y g:i A') }}</div>
+                                    </div>
+                                @endif
                             </div>
 
                             <div class="mt-6">
@@ -106,6 +116,25 @@
                                     <div class="text-sm text-slate-600">{{ $primary->phone }}</div>
                                 @endif
                             </div>
+
+                            @if($membership->status === 'pending_enrollment')
+                                <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                                    <p class="font-semibold">Complete enrollment to start your waiting period</p>
+                                    <p class="mt-1">Payment alone does not activate coverage. The 120-hour wait begins only after you submit the coverage form.</p>
+                                    <a href="{{ route('customer.membership.coverage') }}" class="mt-2 inline-flex font-semibold text-[color:var(--hero-primary)] underline">Open coverage form</a>
+                                </div>
+                            @endif
+
+                            @if($membership->isBenefitEligible())
+                                <div class="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800">
+                                    <div class="font-semibold uppercase tracking-wide text-[color:var(--hero-primary)]">HERO 24/7 Emergency DISPATCH</div>
+                                    <ul class="mt-2 space-y-1">
+                                        <li>Natcom: <a class="font-semibold underline" href="tel:+50933334376">+509 3333 4376</a></li>
+                                        <li>Digicel: <a class="font-semibold underline" href="tel:+50949224376">+509 4922 4376</a></li>
+                                        <li>Emergency Short Code: <span class="font-semibold">*476</span></li>
+                                    </ul>
+                                </div>
+                            @endif
 
                             @include('customer.membership.partials.auto-renew-panel')
                         </div>

@@ -86,7 +86,7 @@ class SubscriptionWebhookTest extends TestCase
             'billing_subscription_id' => '6304056000000755001',
             'plan_id' => $plan->id,
             'billing_provider' => 'manual',
-            'status' => 'active',
+            'status' => 'pending_enrollment',
             'billing_auto_collect' => 1,
         ]);
 
@@ -95,6 +95,8 @@ class SubscriptionWebhookTest extends TestCase
         $this->assertSame('2027-04-24', $membership->billing_next_billing_at?->toDateString());
         $this->assertSame('2026-04-24', $membership->billing_last_billing_at?->toDateString());
         $this->assertNotNull($membership->billing_subscription_created_at);
+        $this->assertNotNull($membership->paid_at);
+        $this->assertNull($membership->coverage_starts_on);
 
         $user = User::where('email', 'webhook-test@example.com')->first();
         $this->assertNotNull($user);
@@ -102,7 +104,7 @@ class SubscriptionWebhookTest extends TestCase
 
         Mail::assertQueued(UserMembershipEventMail::class, function (UserMembershipEventMail $mail): bool {
             return $mail->user->email === 'webhook-test@example.com'
-                && $mail->subjectLine === 'Your HERO membership is active'
+                && $mail->subjectLine === 'Payment received — complete your HERO enrollment'
                 && $mail->actionUrl !== null;
         });
     }

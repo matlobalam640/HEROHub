@@ -1,0 +1,484 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Company;
+use App\Models\CompanyPayment;
+use App\Models\OrganizationEnrollmentRequest;
+use App\Models\Partner;
+use App\Models\PartnerSale;
+use App\Models\Plan;
+use App\Models\User;
+use App\Services\UsaPayments\UsaPaymentsSubscriptionService;
+use App\Support\PortalInvite;
+use App\Support\TcaTax;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class OrganizationEnrollmentRequestService
+{
+    /**
+     * @param  array{
+     *     segment?: string,
+     *     company_name: string,
+     *     industry?: ?string,
+     *     contact_name: string,
+     *     contact_position?: ?string,
+     *     contact_email: string,
+     *     contact_phone?: ?string,
+     *     address?: ?string,
+     *     employee_count?: ?int,
+     *     billing_cycle?: string,
+     *     notes?: ?string,
+     *     plan_quantities: array<int, array{plan_id:int, qty:int}>,
+     *     authorized: bool,
+     *     source?: ?string,
+     *     ip_address?: ?string,
+     *     user_agent?: ?string,
+     * }  $data
+     */
+    public function submit(array $data): OrganizationEnrollmentRequest
+    {
+        $employeeCount = isset($data['employee_count']) ? (int) $data['employee_count'] : null;
+        $segment = $this->resolveSegment($data['segment'] ?? null, $employeeCount);
+        $category = $segment === OrganizationEnrollmentRequest::SEGMENT_CORPORATE ? 'corporate' : 'business';
+        $billingCycle = ($data['billing_cycle'] ?? 'yearly') === 'monthly' ? 'monthly' : 'yearly';
+
+        $quantities = collect($data['plan_quantities'] ?? [])
+            ->filter(fn ($row) => (int) ($row['qty'] ?? 0) > 0)
+            ->values();
+
+        if ($quantities->isEmpty()) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'Select at least one plan with a quantity greater than zero.',
+            ]);
+        }
+
+        $planIds = $quantities->pluck('plan_id')->map(fn ($id) => (int) $id)->unique()->all();
+        $plans = Plan::query()
+            ->whereIn('id', $planIds)
+            ->where('category', $category)
+            ->where('active', true)
+            ->get()
+            ->keyBy('id');
+
+        if ($plans->count() !== count($planIds)) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'One or more selected plans are invalid for this enrollment type.',
+            ]);
+        }
+
+        $lines = [];
+        $subtotal = 0.0;
+        foreach ($quantities as $row) {
+            $plan = $plans->get((int) $row['plan_id']);
+            $qty = (int) $row['qty'];
+            $unit = $billingCycle === 'monthly'
+                ? (float) ($plan->price_monthly ?: $plan->price)
+                : (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12));
+            $lineTotal = round($unit * $qty, 2);
+            $subtotal += $lineTotal;
+            $lines[] = [
+                'plan_id' => $plan->id,
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'qty' => $qty,
+                'unit_price' => round($unit, 2),
+                'line_total' => $lineTotal,
+            ];
+        }
+
+        $taxSplit = TcaTax::split($subtotal);
+
+        return OrganizationEnrollmentRequest::create([
+            'reference' => 'OER-'.strtoupper(Str::random(10)),
+            'segment' => $segment,
+            'status' => OrganizationEnrollmentRequest::STATUS_SUBMITTED,
+            'company_name' => trim($data['company_name']),
+            'industry' => isset($data['industry']) ? trim((string) $data['industry']) ?: null : null,
+            'contact_name' => trim($data['contact_name']),
+            'contact_position' => isset($data['contact_position']) ? trim((string) $data['contact_position']) ?: null : null,
+            'contact_email' => strtolower(trim($data['contact_email'])),
+            'contact_phone' => isset($data['contact_phone']) ? trim((string) $data['contact_phone']) ?: null : null,
+            'address' => isset($data['address']) ? trim((string) $data['address']) ?: null : null,
+            'employee_count' => $employeeCount,
+            'billing_cycle' => $billingCycle,
+            'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
+            'plan_quantities' => $lines,
+            'subtotal' => $taxSplit['base'],
+            'tax_amount' => $taxSplit['tax'],
+            'total_amount' => $taxSplit['total'],
+            'authorized' => (bool) ($data['authorized'] ?? false),
+            'payment_token' => Str::random(48),
+            'payment_status' => 'unpaid',
+            'source' => $data['source'] ?? 'website',
+            'ip_address' => $data['ip_address'] ?? null,
+            'user_agent' => isset($data['user_agent']) ? Str::limit((string) $data['user_agent'], 500, '') : null,
+        ]);
+    }
+
+    public function findPayableByToken(string $token): ?OrganizationEnrollmentRequest
+    {
+        $token = trim($token);
+        if ($token === '') {
+            return null;
+        }
+
+        return OrganizationEnrollmentRequest::query()
+            ->where('payment_token', $token)
+            ->where('payment_status', 'unpaid')
+            ->first();
+    }
+
+    /**
+     * Charge USA Payments, create company portal, send HR invite, generate invoice record.
+     *
+     * @param  array<string, mixed>  $billingAddress
+     * @return array{request: OrganizationEnrollmentRequest, company: Company, owner: User}
+     */
+    public function completePayment(OrganizationEnrollmentRequest $request, string $paymentToken, array $billingAddress): array
+    {
+        if ($request->isPaid() && $request->converted_company_id) {
+            throw ValidationException::withMessages([
+                'payment' => 'This enrollment is already paid.',
+            ]);
+        }
+
+        if (! UsaPaymentsMembershipCheckoutService::isEnabled()) {
+            throw ValidationException::withMessages([
+                'payment' => 'Online payment is temporarily unavailable.',
+            ]);
+        }
+
+        $gatewayPlanId = $this->resolveGatewayPlanId($request);
+        if ($gatewayPlanId === null) {
+            throw ValidationException::withMessages([
+                'payment' => 'Payment plan is not configured for this enrollment. Contact HERO support.',
+            ]);
+        }
+
+        $firstName = trim((string) ($billingAddress['first_name'] ?? ''));
+        $lastName = trim((string) ($billingAddress['last_name'] ?? ''));
+        $email = strtolower(trim((string) ($billingAddress['email'] ?? $request->contact_email)));
+        if ($firstName === '' || $lastName === '' || $email === '') {
+            throw ValidationException::withMessages([
+                'first_name' => 'Billing name and email are required.',
+            ]);
+        }
+
+        $amounts = [
+            'base' => (float) $request->subtotal,
+            'tax' => (float) $request->tax_amount,
+            'total' => (float) $request->total_amount,
+        ];
+
+        $response = app(UsaPaymentsSubscriptionService::class)->addSubscription(
+            token: $paymentToken,
+            planId: $gatewayPlanId,
+            email: $email,
+            firstName: $firstName,
+            lastName: $lastName,
+            amount: $amounts['total'],
+            tax: $amounts['tax'],
+            description: $request->company_name.' — organization enrollment '.$request->reference,
+        );
+
+        $parsed = $response->getParsedResponse();
+        if (! $response->isApproved()) {
+            Log::warning('Organization enrollment USA Payments declined.', [
+                'reference' => $request->reference,
+                'response_code' => $parsed['response_code'] ?? null,
+            ]);
+            $request->forceFill(['payment_status' => 'failed'])->save();
+
+            throw ValidationException::withMessages([
+                'payment' => $parsed['response_code_text'] ?: 'Payment was declined. Please check your card details and try again.',
+            ]);
+        }
+
+        $subscriptionId = trim((string) ($parsed['subscription_id'] ?? $parsed['transactionid'] ?? ''));
+        if ($subscriptionId === '') {
+            $subscriptionId = 'usa-org-'.Str::uuid()->toString();
+        }
+
+        return DB::transaction(function () use ($request, $subscriptionId, $amounts, $firstName, $lastName, $email, $billingAddress) {
+            $seatCount = collect($request->plan_quantities ?? [])->sum(fn ($line) => (int) ($line['qty'] ?? 0));
+
+            $result = app(BusinessEnrollmentService::class)->enrollPendingCompany([
+                'company_name' => $request->company_name,
+                'billing_email' => $email,
+                'company_phone' => $request->contact_phone,
+                'address_line1' => $request->address,
+                'hr_first_name' => $firstName,
+                'hr_last_name' => $lastName,
+                'hr_email' => $request->contact_email,
+                'hr_phone' => $request->contact_phone,
+                'employees' => [],
+            ]);
+
+            /** @var Company $company */
+            $company = $result['company'];
+            $company->forceFill([
+                'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
+                'activated_at' => now(),
+                'seat_limit' => max(1, (int) $seatCount),
+                'billing_provider' => 'usa_payments',
+                'billing_subscription_id' => $subscriptionId,
+                'subscribed_interval' => $request->billing_cycle,
+                'partner_id' => $request->partner_id,
+                'partner_assigned_at' => $request->partner_id ? now() : null,
+            ])->save();
+
+            $invoiceNumber = sprintf('ORG-%d-%s', $company->id, now()->format('YmdHis'));
+            $paidAt = now();
+
+            CompanyPayment::create([
+                'company_id' => $company->id,
+                'invoice_number' => $invoiceNumber,
+                'description' => 'Organization enrollment '.$request->reference.' ('.$seatCount.' seat'.($seatCount === 1 ? '' : 's').')',
+                'employee_count' => max(1, (int) $seatCount),
+                'billing_interval' => $request->billing_cycle,
+                'subtotal' => $amounts['base'],
+                'tax' => $amounts['tax'],
+                'amount' => $amounts['total'],
+                'currency' => 'USD',
+                'status' => 'paid',
+                'provider' => 'usa_payments',
+                'provider_reference' => $subscriptionId,
+                'paid_at' => $paidAt,
+            ]);
+
+            $request->forceFill([
+                'payment_status' => 'paid',
+                'payment_provider' => 'usa_payments',
+                'payment_reference' => $subscriptionId,
+                'paid_at' => $paidAt,
+                'invoice_number' => $invoiceNumber,
+                'status' => OrganizationEnrollmentRequest::STATUS_CONVERTED,
+                'converted_company_id' => $company->id,
+                'converted_at' => $paidAt,
+            ])->save();
+
+            if ($request->partner_id) {
+                $this->recordLeadCommission($request->fresh(), $company);
+            }
+
+            PortalInvite::notifyAdmins(
+                subject: 'Admin alert: organization enrollment paid — '.$company->name,
+                headline: 'A website organization enrollment was paid and the company portal was created.',
+                detailLines: [
+                    'Company: '.$company->name,
+                    'Reference: '.$request->reference,
+                    'Segment: '.$request->segmentLabel(),
+                    'Invoice #: '.$invoiceNumber,
+                    'Payment: $'.number_format($amounts['total'], 2).' USD',
+                    'HR: '.$result['owner']->name.' <'.$result['owner']->email.'>',
+                    'Billing cycle: '.$request->billing_cycle,
+                ],
+                actionUrl: route('admin.companies.show', $company, true),
+                actionLabel: 'Open company in admin',
+            );
+
+            return [
+                'request' => $request->fresh(),
+                'company' => $company->fresh(['ownerUser']),
+                'owner' => $result['owner'],
+            ];
+        });
+    }
+
+    public function assignPartner(OrganizationEnrollmentRequest $request, ?Partner $partner, User $actor): OrganizationEnrollmentRequest
+    {
+        $request->forceFill([
+            'partner_id' => $partner?->id,
+            'assigned_by' => $actor->id,
+            'partner_assigned_at' => $partner ? now() : null,
+            'status' => $request->status === OrganizationEnrollmentRequest::STATUS_SUBMITTED
+                ? OrganizationEnrollmentRequest::STATUS_IN_REVIEW
+                : $request->status,
+        ])->save();
+
+        if ($request->converted_company_id) {
+            Company::query()->whereKey($request->converted_company_id)->update([
+                'partner_id' => $partner?->id,
+                'partner_assigned_at' => $partner ? now() : null,
+            ]);
+        }
+
+        if ($partner && $request->isPaid() && $request->converted_company_id) {
+            $this->recordLeadCommission($request->fresh(), Company::query()->find($request->converted_company_id));
+        }
+
+        return $request->fresh(['partner']);
+    }
+
+    public function convertToCompany(OrganizationEnrollmentRequest $request, User $actor): array
+    {
+        if ($request->status === OrganizationEnrollmentRequest::STATUS_CONVERTED && $request->converted_company_id) {
+            throw ValidationException::withMessages([
+                'status' => 'This request was already converted.',
+            ]);
+        }
+
+        if (! $request->isPaid()) {
+            throw ValidationException::withMessages([
+                'payment' => 'Convert only after payment, or ask the customer to complete /enroll/organization/pay/'.$request->payment_token,
+            ]);
+        }
+
+        $nameParts = preg_split('/\s+/', trim($request->contact_name), 2) ?: [];
+        $first = $nameParts[0] ?? 'HR';
+        $last = $nameParts[1] ?? 'Contact';
+
+        $result = app(BusinessEnrollmentService::class)->enrollPendingCompany([
+            'company_name' => $request->company_name,
+            'billing_email' => $request->contact_email,
+            'company_phone' => $request->contact_phone,
+            'address_line1' => $request->address,
+            'hr_first_name' => $first,
+            'hr_last_name' => $last,
+            'hr_email' => $request->contact_email,
+            'hr_phone' => $request->contact_phone,
+            'employees' => [],
+        ], $actor);
+
+        /** @var Company $company */
+        $company = $result['company'];
+        $company->forceFill([
+            'partner_id' => $request->partner_id,
+            'partner_assigned_at' => $request->partner_id ? ($request->partner_assigned_at ?? now()) : null,
+        ])->save();
+
+        $request->forceFill([
+            'status' => OrganizationEnrollmentRequest::STATUS_CONVERTED,
+            'converted_company_id' => $company->id,
+            'converted_by' => $actor->id,
+            'converted_at' => now(),
+        ])->save();
+
+        if ($request->partner_id) {
+            $this->recordLeadCommission($request->fresh(['partner']), $company);
+        }
+
+        return $result + ['request' => $request->fresh()];
+    }
+
+    public function recordLeadCommission(OrganizationEnrollmentRequest $request, ?Company $company): ?PartnerSale
+    {
+        if (! $request->partner_id || ! $company) {
+            return null;
+        }
+
+        $existing = PartnerSale::query()
+            ->where('organization_enrollment_request_id', $request->id)
+            ->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $partner = Partner::query()->find($request->partner_id);
+        if (! $partner) {
+            return null;
+        }
+
+        $planId = (int) (($request->plan_quantities[0]['plan_id'] ?? 0));
+        if ($planId <= 0) {
+            $planId = (int) Plan::query()->where('active', true)->value('id');
+        }
+        if ($planId <= 0) {
+            return null;
+        }
+
+        $percent = (float) ($partner->commission_percent ?? 8.0);
+        $saleAmount = (float) $request->subtotal;
+
+        return PartnerSale::create([
+            'partner_id' => $partner->id,
+            'sale_channel' => $request->segment === OrganizationEnrollmentRequest::SEGMENT_CORPORATE
+                ? 'corporate'
+                : 'small_business',
+            'membership_id' => null,
+            'company_id' => $company->id,
+            'organization_enrollment_request_id' => $request->id,
+            'plan_id' => $planId,
+            'sale_amount' => $saleAmount,
+            'commission_percent' => $percent,
+            'commission_amount' => round($saleAmount * ($percent / 100), 2),
+            'sold_at' => now(),
+        ]);
+    }
+
+    public function assignMembershipPartner(int $membershipId, ?Partner $partner, User $actor): void
+    {
+        $membership = \App\Models\Membership::query()->findOrFail($membershipId);
+        $membership->forceFill([
+            'partner_id' => $partner?->id,
+        ])->save();
+
+        if (! $partner) {
+            return;
+        }
+
+        $exists = PartnerSale::query()
+            ->where('membership_id', $membership->id)
+            ->where('partner_id', $partner->id)
+            ->exists();
+        if ($exists) {
+            return;
+        }
+
+        $membership->loadMissing('plan');
+        $saleAmount = (float) ($membership->plan?->price ?? 0);
+        $percent = (float) ($partner->commission_percent ?? 8.0);
+
+        PartnerSale::create([
+            'partner_id' => $partner->id,
+            'sale_channel' => 'website',
+            'membership_id' => $membership->id,
+            'company_id' => $membership->company_id,
+            'plan_id' => $membership->plan_id,
+            'sale_amount' => $saleAmount,
+            'commission_percent' => $percent,
+            'commission_amount' => round($saleAmount * ($percent / 100), 2),
+            'sold_at' => now(),
+        ]);
+    }
+
+    private function resolveSegment(?string $segment, ?int $employeeCount): string
+    {
+        if ($employeeCount !== null) {
+            return $employeeCount >= 400
+                ? OrganizationEnrollmentRequest::SEGMENT_CORPORATE
+                : OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS;
+        }
+
+        return $segment === OrganizationEnrollmentRequest::SEGMENT_CORPORATE
+            ? OrganizationEnrollmentRequest::SEGMENT_CORPORATE
+            : OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS;
+    }
+
+    private function resolveGatewayPlanId(OrganizationEnrollmentRequest $request): ?string
+    {
+        $configured = trim((string) config('usa_payments.b2b_cart_plan_id', ''));
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        $lines = $request->plan_quantities ?? [];
+        $firstPlanId = (int) ($lines[0]['plan_id'] ?? 0);
+        if ($firstPlanId <= 0) {
+            return null;
+        }
+
+        $plan = Plan::query()->find($firstPlanId);
+        if (! $plan) {
+            return null;
+        }
+
+        return app(UsaPaymentsMembershipCheckoutService::class)
+            ->usaPaymentsPlanId($plan, $request->billing_cycle)
+            ?: trim((string) $plan->code) ?: null;
+    }
+}

@@ -48,7 +48,15 @@ class UsaPaymentsPlanMappingTest extends TestCase
             'family local yearly' => ['HR-03', 'yearly', 'HR-03-Y'],
             'family local monthly' => ['HR-03', 'monthly', 'HR-03-M'],
             'family VIP yearly' => ['HR-03C', 'yearly', 'HR-03CY'],
-            'family VIP monthly' => ['HR-03C', 'monthly', 'HR-03CM-5'],
+            'family VIP monthly' => ['HR-03C', 'monthly', 'HR-03CM'],
+            'family local of 5 yearly' => ['HR-03-5', 'yearly', 'HR-04Y'],
+            'family local of 5 monthly' => ['HR-03-5', 'monthly', 'HR-04M'],
+            'family VIP of 5 yearly' => ['HR-03C-5', 'yearly', 'HR-03CY-5'],
+            'family VIP of 5 monthly' => ['HR-03C-5', 'monthly', 'HR-03CM-5'],
+            'family local of 6 yearly' => ['HR-03-6', 'yearly', 'HR-03-6Y'],
+            'family local of 6 monthly' => ['HR-03-6', 'monthly', 'HR-03-6M'],
+            'family VIP of 6 yearly' => ['HR-03C-6', 'yearly', 'HR-03CY-6'],
+            'family VIP of 6 monthly' => ['HR-03C-6', 'monthly', 'HR-03CM-6'],
         ];
     }
 

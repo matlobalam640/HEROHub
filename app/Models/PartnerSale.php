@@ -12,7 +12,10 @@ class PartnerSale extends Model
 
     protected $fillable = [
         'partner_id',
+        'sale_channel',
         'membership_id',
+        'company_id',
+        'organization_enrollment_request_id',
         'plan_id',
         'sale_amount',
         'commission_percent',
@@ -35,6 +38,16 @@ class PartnerSale extends Model
     public function membership(): BelongsTo
     {
         return $this->belongsTo(Membership::class);
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    public function organizationEnrollmentRequest(): BelongsTo
+    {
+        return $this->belongsTo(OrganizationEnrollmentRequest::class);
     }
 
     public function plan(): BelongsTo

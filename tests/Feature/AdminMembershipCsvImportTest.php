@@ -96,24 +96,43 @@ class AdminMembershipCsvImportTest extends TestCase
         $this->assertMatchesRegularExpression('/^HERO-IMP-\d{4}-\d{6}$/', $membership->membership_number);
     }
 
-    public function test_b2b_company_and_employee_import_creates_company_and_employee_membership(): void
+    public function test_b2b_company_import_is_rejected_and_employee_requires_existing_company(): void
     {
         $this->createBusinessPlan();
 
+        $owner = User::factory()->create(['email' => 'hr@acme.test']);
+        $company = Company::create([
+            'name' => 'Acme Logistics',
+            'billing_email' => 'billing@acme.test',
+            'owner_user_id' => $owner->id,
+            'enrollment_status' => 'active',
+            'activated_at' => now(),
+        ]);
+
         $service = app(MembershipCsvImportService::class);
-        $rows = [
+
+        $companyRows = [
             [
                 'line' => 2,
                 'record_type' => 'b2b_company',
-                'email' => 'hr@acme.test',
+                'email' => 'newhr@acme.test',
                 'first_name' => 'Alice',
                 'last_name' => 'Owner',
                 'plan_code' => 'SMB_TEAM',
-                'company_name' => 'Acme Logistics',
-                'company_billing_email' => 'billing@acme.test',
+                'company_name' => 'Brand New Co',
+                'company_billing_email' => 'billing@newco.test',
             ],
+        ];
+
+        $companyAnalysis = $service->analyzeRows($companyRows);
+        $this->assertSame(1, $companyAnalysis['summary']['error']);
+        $companyResult = $service->importRows($companyRows);
+        $this->assertSame(0, $companyResult['created_companies']);
+        $this->assertNull(Company::query()->where('name', 'Brand New Co')->first());
+
+        $employeeRows = [
             [
-                'line' => 3,
+                'line' => 2,
                 'record_type' => 'b2b_employee',
                 'email' => '',
                 'first_name' => 'Bob',
@@ -123,15 +142,10 @@ class AdminMembershipCsvImportTest extends TestCase
             ],
         ];
 
-        $result = $service->importRows($rows);
+        $result = $service->importRows($employeeRows);
 
-        $this->assertSame(1, $result['created_companies']);
-        $this->assertSame(1, $result['created_users']);
+        $this->assertSame(0, $result['created_companies']);
         $this->assertSame(1, $result['created_memberships']);
-
-        $company = Company::query()->where('name', 'Acme Logistics')->first();
-        $this->assertNotNull($company);
-        $this->assertSame('hr@acme.test', $company->ownerUser?->email);
 
         $employeeMembership = Membership::query()->where('company_id', $company->id)->first();
         $this->assertNotNull($employeeMembership);

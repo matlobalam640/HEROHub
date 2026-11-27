@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Plan;
 use App\Services\BusinessEnrollmentService;
+use App\Services\BusinessPlanCheckoutService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -18,8 +20,16 @@ class BusinessEnrollmentController extends Controller
     {
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
+        $plans = Plan::query()
+            ->where('active', true)
+            ->whereIn('category', BusinessPlanCheckoutService::ALLOWED_CATEGORIES)
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+
         return view('admin.business-enrollment.index', [
             'result' => $request->session()->get('business_enrollment_result'),
+            'plans' => $plans,
         ]);
     }
 
@@ -39,9 +49,59 @@ class BusinessEnrollmentController extends Controller
             'hr_last_name' => ['required', 'string', 'max:80'],
             'hr_email' => ['required', 'email', 'max:255'],
             'hr_phone' => ['nullable', 'string', 'max:30'],
+            'employees' => ['nullable', 'array'],
+            'employees.*.first_name' => ['nullable', 'string', 'max:80'],
+            'employees.*.last_name' => ['nullable', 'string', 'max:80'],
+            'employees.*.email' => ['nullable', 'email', 'max:255'],
+            'employees.*.phone' => ['nullable', 'string', 'max:30'],
+            'employees.*.date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
+            'employees.*.plan_id' => ['nullable', 'integer', 'exists:plans,id'],
+            'employees.*.billing_interval' => ['nullable', 'in:yearly,monthly,onetime'],
+            'tax_exempt' => ['sometimes', 'boolean'],
         ]);
 
-        $created = $this->enrollmentService->enrollPendingCompany($validated);
+        // Default taxed. Only admins may grant the rare company-level tax exemption.
+        $validated['tax_exempt'] = $request->user()?->hasRole('admin') && $request->boolean('tax_exempt');
+
+        $employeeRows = [];
+        foreach ($validated['employees'] ?? [] as $row) {
+            $first = trim((string) ($row['first_name'] ?? ''));
+            $last = trim((string) ($row['last_name'] ?? ''));
+            $email = trim((string) ($row['email'] ?? ''));
+            if ($first === '' && $last === '' && $email === '') {
+                continue;
+            }
+
+            if ($first === '' || $last === '' || $email === '' || empty($row['plan_id'])) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['employees' => 'Each employee row needs first name, last name, email, and plan.']);
+            }
+
+            $employeeRows[] = [
+                'first_name' => $first,
+                'last_name' => $last,
+                'email' => $email,
+                'phone' => $row['phone'] ?? null,
+                'date_of_birth' => $row['date_of_birth'] ?? null,
+                'plan_id' => (int) $row['plan_id'],
+                'billing_interval' => $row['billing_interval'] ?? 'yearly',
+            ];
+        }
+
+        $validated['employees'] = $employeeRows;
+
+        $created = $this->enrollmentService->enrollPendingCompany($validated, $request->user());
+
+        $status = 'Business enrolled as an active company portal. Invite sent to the HR person.';
+        if ($validated['tax_exempt']) {
+            $status .= ' Tax exempt enabled — TCA waived for this company and its employees.';
+        }
+        if (($created['employees_provisioned'] ?? 0) > 0) {
+            $status .= ' '.$created['employees_provisioned'].' employee(s) enrolled with plans.';
+        } else {
+            $status .= ' HR can add or import employees (each with their own plan).';
+        }
 
         return redirect()
             ->route('admin.business-enrollment.index')
@@ -51,7 +111,10 @@ class BusinessEnrollmentController extends Controller
                 'hr_name' => $created['owner']->name,
                 'hr_email' => $created['owner']->email,
                 'owner_created' => $created['owner_created'],
+                'drafts_created' => $created['drafts_created'],
+                'employees_provisioned' => $created['employees_provisioned'] ?? 0,
+                'tax_exempt' => (bool) $created['company']->tax_exempt,
             ])
-            ->with('status', 'Business enrolled. Portal invite sent to HR. Awaiting plan selection and USA Payments checkout.');
+            ->with('status', $status);
     }
 }

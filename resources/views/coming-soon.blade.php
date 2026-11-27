@@ -5,6 +5,11 @@
                 {{ session('status') }}
             </div>
         @endif
+        @if ($errors->any())
+            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                {{ $errors->first() }}
+            </div>
+        @endif
 
         @include('portal.partials.module-page-header', [
             'title' => str_replace('-', ' ', $page),
@@ -44,6 +49,7 @@
                                             <th class="px-6 py-3">Membership</th>
                                             <th class="px-6 py-3 min-w-[10rem]">Primary member</th>
                                             <th class="px-6 py-3 min-w-[9rem]">Account</th>
+                                            <th class="px-6 py-3 whitespace-nowrap">Invite</th>
                                             <th class="px-6 py-3 min-w-[8rem]">Plan</th>
                                             <th class="px-6 py-3">Status</th>
                                             <th class="px-6 py-3">Company</th>
@@ -109,6 +115,18 @@
                                                         <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ $row->accountUser->email }}</div>
                                                     @else
                                                         <span class="text-slate-400">—</span>
+                                                    @endif
+                                                </td>
+                                                <td class="px-6 py-3 whitespace-nowrap">
+                                                    @if($row->accountUser?->email)
+                                                        <form method="POST" action="{{ route('portal.membership.resend-invite', $row) }}" class="inline">
+                                                            @csrf
+                                                            <button type="submit" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50" title="Resend portal invite email to {{ $row->accountUser->email }}">
+                                                                Resend invite
+                                                            </button>
+                                                        </form>
+                                                    @else
+                                                        <span class="text-xs text-slate-400">No account</span>
                                                     @endif
                                                 </td>
                                                 <td class="px-6 py-3 text-slate-700 dark:text-slate-300">{{ $row->plan?->name ?? '—' }}</td>

@@ -13,6 +13,20 @@ class Membership extends Model
 {
     use HasFactory;
 
+    public const STATUS_INACTIVE = 'inactive';
+
+    public const STATUS_PENDING_ENROLLMENT = 'pending_enrollment';
+
+    public const STATUS_PENDING_ACTIVATION = 'pending_activation';
+
+    public const STATUS_SCHEDULED = 'scheduled';
+
+    public const STATUS_ACTIVE = 'active';
+
+    public const STATUS_EXPIRED = 'expired';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
     protected $fillable = [
         'membership_number',
         'plan_id',
@@ -23,6 +37,14 @@ class Membership extends Model
         'coverage_ends_on',
         'auto_renew',
         'status',
+        'paid_at',
+        'enrollment_submitted_at',
+        'activation_scheduled_at',
+        'activated_at',
+        'enrollment_reminder_sent_at',
+        'enrollment_reminder_count',
+        'activation_email_sent_at',
+        // tax_exempt* is admin-only — set via forceFill, never mass-assigned from customer forms
         'billing_provider',
         'billing_customer_id',
         'billing_subscription_id',
@@ -30,17 +52,46 @@ class Membership extends Model
         'billing_next_billing_at',
         'billing_last_billing_at',
         'billing_auto_collect',
+        'enrollment_payment_method',
+        'payment_base_amount',
+        'payment_tax_amount',
+        'payment_total_amount',
+        'payment_billing_interval',
+        'payment_link_token',
+        'payment_link_expires_at',
     ];
 
     protected $casts = [
         'coverage_starts_on' => 'date',
         'coverage_ends_on' => 'date',
         'auto_renew' => 'boolean',
+        'tax_exempt' => 'boolean',
+        'tax_exempt_set_at' => 'datetime',
         'billing_subscription_created_at' => 'datetime',
         'billing_next_billing_at' => 'date',
         'billing_last_billing_at' => 'date',
         'billing_auto_collect' => 'boolean',
+        'payment_base_amount' => 'decimal:2',
+        'payment_tax_amount' => 'decimal:2',
+        'payment_total_amount' => 'decimal:2',
+        'payment_link_expires_at' => 'datetime',
+        'paid_at' => 'datetime',
+        'enrollment_submitted_at' => 'datetime',
+        'activation_scheduled_at' => 'datetime',
+        'activated_at' => 'datetime',
+        'enrollment_reminder_sent_at' => 'datetime',
+        'activation_email_sent_at' => 'datetime',
     ];
+
+    public function isBenefitEligible(): bool
+    {
+        return app(\App\Services\MembershipLifecycleService::class)->isBenefitEligible($this);
+    }
+
+    public function statusLabel(): string
+    {
+        return app(\App\Services\MembershipLifecycleService::class)->statusLabel((string) $this->status);
+    }
 
     protected function membershipNumber(): Attribute
     {

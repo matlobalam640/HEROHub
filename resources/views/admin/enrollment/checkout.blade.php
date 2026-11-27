@@ -134,9 +134,12 @@
                         <span class="font-medium text-slate-900">{{ $intervalLabel }}</span>
                     </div>
                     <div class="flex justify-between gap-3">
-                        <span>Tax ({{ number_format((float) config('usa_payments.tax_rate', 0.10) * 100, 0) }}%)</span>
+                        <span>{{ $taxLabel ?? ('Tax ('.number_format((float) config('usa_payments.tax_rate', 0.10) * 100, 0).'%)') }}</span>
                         <span class="font-semibold tabular-nums text-slate-900">${{ number_format($amounts['tax'], 2) }}</span>
                     </div>
+                    @if (! empty($taxExempt))
+                        <p class="text-xs font-semibold text-emerald-700">TCA waived — tax-exempt membership</p>
+                    @endif
                     <div class="flex justify-between gap-3 border-t border-slate-200 pt-4 text-base font-bold text-slate-900">
                         <span>Total</span>
                         <span class="tabular-nums text-hero-primary">${{ number_format($amounts['total'], 2) }}</span>

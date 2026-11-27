@@ -10,48 +10,39 @@ class CompanyBillingService
 {
     /**
      * Recalculate cached headcount and estimated monthly total from active employee memberships.
+     * Totals use each employee's own plan (companies do not carry a default plan).
      */
     public function recalculate(Company $company): void
     {
-        $company->loadMissing('defaultPlan');
-
-        $activeCount = Membership::query()
+        $memberships = Membership::query()
             ->where('company_id', $company->id)
             ->where('status', 'active')
-            ->count();
+            ->with('plan')
+            ->get();
 
-        $perSeat = $this->perSeatMonthlyAmount($company);
+        $activeCount = $memberships->count();
 
-        $total = round($activeCount * $perSeat, 2);
+        if ($company->billing_per_employee_override !== null) {
+            $total = round($activeCount * (float) $company->billing_per_employee_override, 2);
+        } else {
+            $total = round(
+                $memberships->sum(function (Membership $membership) {
+                    $plan = $membership->plan;
+                    if (! $plan) {
+                        return 0.0;
+                    }
+
+                    return $this->planMonthlyAmount($plan);
+                }),
+                2
+            );
+        }
 
         $company->forceFill([
             'billing_cached_active_employees' => $activeCount,
             'billing_cached_monthly_total' => $total,
             'billing_calculated_at' => now(),
         ])->save();
-    }
-
-    public function perSeatMonthlyAmount(Company $company): float
-    {
-        if ($company->billing_per_employee_override !== null) {
-            return (float) $company->billing_per_employee_override;
-        }
-
-        $plan = $company->defaultPlan;
-        if (! $plan) {
-            $plan = Plan::query()
-                ->where('active', true)
-                ->whereIn('category', ['business', 'corporate'])
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->first();
-        }
-
-        if (! $plan) {
-            return 0.0;
-        }
-
-        return $this->planMonthlyAmount($plan);
     }
 
     public function planMonthlyAmount(Plan $plan): float

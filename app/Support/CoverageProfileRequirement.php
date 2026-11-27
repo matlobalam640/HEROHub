@@ -305,9 +305,7 @@ class CoverageProfileRequirement
                         $missing[] = CoverageFormTranslations::t('health_questionnaire_section');
                     }
                 }
-                if (blank($profile->blood_type) || blank($profile->allergies)) {
-                    $missing[] = CoverageFormTranslations::t('medical_section');
-                }
+                // Medical fields are optional per enrollment instructions.
                 if (blank($profile->photo_id_path)) {
                     $missing[] = CoverageFormTranslations::t('photo_id_document');
                 }
@@ -324,9 +322,12 @@ class CoverageProfileRequirement
             $completeDependents = collect(self::householdDependents($membership))
                 ->filter(fn (MemberDependent $dep) => self::dependentIsComplete($dep))
                 ->count();
+            $required = self::minimumRequiredDependents($plan);
 
-            if ($completeDependents < 1) {
-                $missing[] = CoverageFormTranslations::t('at_least_one_dependent');
+            if ($completeDependents < $required) {
+                $missing[] = $required <= 1
+                    ? CoverageFormTranslations::t('at_least_one_dependent')
+                    : "All {$required} covered family members must be enrolled";
             }
         }
 
@@ -416,12 +417,32 @@ class CoverageProfileRequirement
         return ! self::isComplete($membership);
     }
 
+    /**
+     * Family – Up to 4: at least 1 dependent (2 people total).
+     * Family of 5/6: all included slots besides primary must be filled.
+     */
+    public static function minimumRequiredDependents(?Plan $plan): int
+    {
+        if (! $plan || ! self::usesFamilyForm($plan)) {
+            return 0;
+        }
+
+        $included = (int) ($plan->included_members ?? 0);
+        if ($included >= 5) {
+            return max($included - 1, 0);
+        }
+
+        // Family up to 4 (or family form without explicit included count).
+        return 1;
+    }
+
     public static function dependentIsComplete(MemberDependent $dependent): bool
     {
         return ! blank($dependent->first_name)
             && ! blank($dependent->last_name)
             && $dependent->date_of_birth !== null
             && ! blank($dependent->gender)
+            && ! blank($dependent->phone)
             && ! blank($dependent->relationship);
     }
 

@@ -7,6 +7,7 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Services\WalkInEnrollmentService;
+use App\Support\TcaTax;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -40,10 +41,25 @@ class WalkInEnrollmentController extends Controller
             ))
             ->values();
 
+        $checkoutService = $this->checkoutService;
+        $planPricing = $plans->mapWithKeys(function (Plan $plan) use ($checkoutService) {
+            $byInterval = [];
+            foreach (['yearly', 'monthly', 'onetime'] as $interval) {
+                $amounts = $checkoutService->checkoutAmounts($plan, $interval);
+                if ($amounts !== null) {
+                    $byInterval[$interval] = $amounts;
+                }
+            }
+
+            return [(string) $plan->id => $byInterval];
+        })->all();
+
         return view('admin.enrollment.index', [
             'plans' => $plans,
             'usaPaymentsEnabled' => UsaPaymentsMembershipCheckoutService::isEnabled(),
             'enrollmentResult' => $request->session()->get('walk_in_enrollment_result'),
+            'taxRate' => TcaTax::configuredRate(),
+            'planPricing' => $planPricing,
         ]);
     }
 
@@ -54,12 +70,19 @@ class WalkInEnrollmentController extends Controller
         $validated = $request->validate([
             'plan_id' => ['required', 'integer', 'exists:plans,id'],
             'interval' => ['nullable', 'in:onetime,monthly,yearly'],
-            'payment_method' => ['required', 'in:usa_payments,manual'],
+            'payment_method' => ['required', 'in:usa_payments,manual,email_link'],
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'tax_exempt' => ['sometimes', 'boolean'],
         ]);
+
+        // Default taxed. Only admins may grant the rare tax-exempt exception.
+        $validated['tax_exempt'] = $request->user()?->hasRole('admin') && $request->boolean('tax_exempt');
+        if ($validated['tax_exempt']) {
+            $validated['tax_exempt_set_by'] = (int) $request->user()->id;
+        }
 
         $plan = Plan::query()
             ->whereKey($validated['plan_id'])
@@ -68,6 +91,36 @@ class WalkInEnrollmentController extends Controller
             ->firstOrFail();
 
         $interval = $this->resolveInterval($plan, (string) ($validated['interval'] ?? ''));
+        $amounts = $this->enrollmentService->requireAmounts($plan, $interval, $validated['tax_exempt']);
+        $taxNote = $validated['tax_exempt']
+            ? 'tax exempt — TCA waived'
+            : 'includes '.TcaTax::configuredPercentLabel().'% TCA tax';
+
+        if ($validated['payment_method'] === 'email_link') {
+            abort_unless(UsaPaymentsMembershipCheckoutService::isEnabled(), 422, 'USA Payments is not configured.');
+
+            if (! $this->checkoutService->canCheckoutPlan($plan, $interval)) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['plan_id' => 'This plan is not available for online payment. Choose another option or plan.']);
+            }
+
+            $created = $this->enrollmentService->enrollWithEmailPaymentLink($validated, $interval);
+
+            return redirect()
+                ->route('admin.enrollment.index')
+                ->with('walk_in_enrollment_result', [
+                    'membership_id' => $created['membership']->id,
+                    'membership_number' => $created['membership']->membership_number,
+                    'member_name' => trim($validated['first_name'].' '.$validated['last_name']),
+                    'email' => $validated['email'],
+                    'payment_method' => 'email_link',
+                    'amounts' => $created['amounts'],
+                    'payment_url' => $created['payment_url'],
+                    'tax_exempt' => $validated['tax_exempt'],
+                ])
+                ->with('status', 'Payment request emailed. Portal invite will send after the member pays online ('.$taxNote.').');
+        }
 
         if ($validated['payment_method'] === 'usa_payments') {
             abort_unless(UsaPaymentsMembershipCheckoutService::isEnabled(), 422, 'USA Payments is not configured.');
@@ -75,35 +128,83 @@ class WalkInEnrollmentController extends Controller
             if (! $this->checkoutService->canCheckoutPlan($plan, $interval)) {
                 return back()
                     ->withInput()
-                    ->withErrors(['plan_id' => 'This plan is not available for USA Payments checkout. Choose manual payment or another plan.']);
+                    ->withErrors(['plan_id' => 'This plan is not available for USA Payments checkout. Choose manual payment, email link, or another plan.']);
             }
 
-            $created = $this->enrollmentService->createPendingRetailEnrollment($validated);
+            $created = $this->enrollmentService->createPendingRetailEnrollment($validated, $interval, 'usa_payments');
 
             $token = $this->createCheckoutToken(
                 membership: $created['membership'],
                 plan: $created['plan'],
                 interval: $interval,
                 adminUserId: (int) $request->user()->id,
+                userCreated: (bool) ($created['user_created'] ?? false),
             );
 
             return redirect()
                 ->route('admin.enrollment.checkout', ['token' => $token])
-                ->with('status', 'Member record created — collect payment to activate coverage.');
+                ->with('status', 'Member record created — collect card payment on this device ('.$taxNote.').');
         }
 
-        $membership = $this->enrollmentService->enrollRetailWithManualPayment($validated, $interval);
+        $enrolled = $this->enrollmentService->enrollRetailWithManualPayment($validated, $interval);
 
         return redirect()
             ->route('admin.enrollment.index')
             ->with('walk_in_enrollment_result', [
-                'membership_id' => $membership->id,
-                'membership_number' => $membership->membership_number,
+                'membership_id' => $enrolled['membership']->id,
+                'membership_number' => $enrolled['membership']->membership_number,
                 'member_name' => trim($validated['first_name'].' '.$validated['last_name']),
                 'email' => $validated['email'],
                 'payment_method' => 'manual',
+                'amounts' => $enrolled['amounts'],
+                'tax_exempt' => $validated['tax_exempt'],
             ])
-            ->with('status', 'Walk-in membership created without online payment.');
+            ->with('status', 'Walk-in membership activated for cash/check ('.$taxNote.'). Portal invite email sent.');
+    }
+
+    public function activateManual(Request $request, Membership $membership): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $result = $this->enrollmentService->activatePendingWithManualPayment($membership);
+
+        return redirect()
+            ->route('portal.membership.show', $result['membership'])
+            ->with('status', 'Marked paid (cash/check). Membership is Pending Enrollment; portal credentials were emailed to '.$result['user']->email.'.');
+    }
+
+    public function resendPaymentLink(Request $request, Membership $membership): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+        abort_unless($membership->enrollment_payment_method === 'email_link', 404);
+        abort_unless(in_array($membership->status, ['inactive', 'pending_enrollment'], true), 422);
+
+        $membership->loadMissing(['accountUser', 'plan']);
+        abort_unless($membership->accountUser !== null, 422);
+
+        $interval = (string) ($membership->payment_billing_interval ?: 'yearly');
+        $amounts = [
+            'base' => (float) $membership->payment_base_amount,
+            'tax' => (float) $membership->payment_tax_amount,
+            'total' => (float) $membership->payment_total_amount,
+        ];
+        if ($amounts['total'] <= 0) {
+            $amounts = $this->enrollmentService->requireAmounts(
+                $membership->plan,
+                $interval,
+                (bool) $membership->tax_exempt,
+            );
+        }
+
+        $paymentUrl = $this->enrollmentService->issuePaymentLink($membership);
+        $this->enrollmentService->sendPaymentLinkEmail(
+            $membership->accountUser,
+            $membership,
+            $paymentUrl,
+            $amounts,
+        );
+
+        return back()->with('status', 'Payment link emailed again to '.$membership->accountUser->email.'.');
     }
 
     public function checkout(Request $request, string $token): View|RedirectResponse
@@ -130,7 +231,7 @@ class WalkInEnrollmentController extends Controller
                 ->withErrors(['checkout' => 'This checkout session is no longer valid.']);
         }
 
-        $amounts = $this->checkoutService->checkoutAmounts($plan, $interval);
+        $amounts = $this->checkoutService->checkoutAmounts($plan, $interval, $membership);
         abort_unless($amounts !== null, 422);
 
         $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
@@ -141,6 +242,8 @@ class WalkInEnrollmentController extends Controller
             'interval' => $interval,
             'intervalLabel' => $this->intervalLabel($plan, $interval),
             'amounts' => $amounts,
+            'taxLabel' => TcaTax::taxLineLabel(membership: $membership),
+            'taxExempt' => (bool) $membership->tax_exempt,
             'token' => $token,
             'primary' => $primary,
             'prefillEmail' => $primary?->email,
@@ -183,6 +286,8 @@ class WalkInEnrollmentController extends Controller
 
         abort_unless($user !== null, 422, 'The enrollment is missing a linked portal user.');
 
+        $amounts = $this->checkoutService->checkoutAmounts($plan, $interval, $membership);
+
         $membership = $this->checkoutService->processCheckout(
             membership: $membership,
             plan: $plan,
@@ -192,6 +297,18 @@ class WalkInEnrollmentController extends Controller
             billingAddress: $validated,
         );
 
+        if ($amounts) {
+            $membership->forceFill([
+                'enrollment_payment_method' => 'usa_payments',
+                'payment_base_amount' => $amounts['base'],
+                'payment_tax_amount' => $amounts['tax'],
+                'payment_total_amount' => $amounts['total'],
+                'payment_billing_interval' => $interval,
+            ])->save();
+        }
+
+        $this->enrollmentService->sendWalkInInvite($user, $membership);
+
         return redirect()
             ->route('admin.enrollment.index')
             ->with('walk_in_enrollment_result', [
@@ -200,12 +317,18 @@ class WalkInEnrollmentController extends Controller
                 'member_name' => trim($validated['first_name'].' '.$validated['last_name']),
                 'email' => $validated['email'],
                 'payment_method' => 'usa_payments',
+                'amounts' => $amounts,
             ])
-            ->with('status', 'Payment successful. Walk-in membership is now active.');
+            ->with('status', 'Payment successful. Walk-in membership is Pending Enrollment. Portal invite email sent — member must complete coverage form.');
     }
 
-    private function createCheckoutToken(Membership $membership, Plan $plan, string $interval, int $adminUserId): string
-    {
+    private function createCheckoutToken(
+        Membership $membership,
+        Plan $plan,
+        string $interval,
+        int $adminUserId,
+        bool $userCreated = false,
+    ): string {
         $token = Str::random(64);
         Cache::put(
             self::CHECKOUT_CACHE_PREFIX.$token,
@@ -214,6 +337,7 @@ class WalkInEnrollmentController extends Controller
                 'plan_id' => $plan->id,
                 'interval' => $interval,
                 'admin_user_id' => $adminUserId,
+                'user_created' => $userCreated,
             ],
             now()->addMinutes(30),
         );

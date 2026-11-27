@@ -100,13 +100,6 @@ class DemoDataSeeder extends Seeder
                 ]
             );
 
-            $companyRiver->forceFill([
-                'default_plan_id' => $plans['SMB_TEAM']->id,
-            ])->save();
-            $companyMedical->forceFill([
-                'default_plan_id' => $plans['ENTERPRISE']->id,
-            ])->save();
-
             $partnerSummit = Partner::firstOrCreate(
                 ['name' => 'Summit Brokers LLC'],
                 ['user_id' => $partnerUser->id, 'commission_percent' => 8.00, 'active' => true]

@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\OrganizationEnrollmentRequest;
+use App\Models\Plan;
+use App\Services\OrganizationEnrollmentRequestService;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class PublicOrganizationEnrollmentController extends Controller
+{
+    public function create(Request $request): View
+    {
+        $segment = $request->query('type') === 'corporate'
+            ? OrganizationEnrollmentRequest::SEGMENT_CORPORATE
+            : OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS;
+
+        return view('public.organization-enrollment', [
+            'initialSegment' => $segment,
+            'smallBusinessPlans' => $this->plansFor('business'),
+            'corporatePlans' => $this->plansFor('corporate'),
+            'industries' => $this->industries(),
+        ]);
+    }
+
+    public function store(Request $request, OrganizationEnrollmentRequestService $service)
+    {
+        $validated = $request->validate([
+            'segment' => ['nullable', Rule::in([
+                OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS,
+                OrganizationEnrollmentRequest::SEGMENT_CORPORATE,
+            ])],
+            'company_name' => ['required', 'string', 'max:255'],
+            'industry' => ['nullable', 'string', 'max:255'],
+            'contact_name' => ['required', 'string', 'max:255'],
+            'contact_position' => ['nullable', 'string', 'max:255'],
+            'contact_email' => ['required', 'email', 'max:255'],
+            'contact_phone' => ['required', 'string', 'max:50'],
+            'address' => ['required', 'string', 'max:500'],
+            'employee_count' => ['required', 'integer', 'min:25', 'max:100000'],
+            'billing_cycle' => ['required', Rule::in(['monthly', 'yearly'])],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'plan_quantities' => ['required', 'array', 'min:1'],
+            'plan_quantities.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'plan_quantities.*.qty' => ['required', 'integer', 'min:0', 'max:100000'],
+            'authorized' => ['accepted'],
+        ]);
+
+        $record = $service->submit([
+            ...$validated,
+            'authorized' => true,
+            'source' => 'website',
+            'ip_address' => $request->ip(),
+            'user_agent' => (string) $request->userAgent(),
+        ]);
+
+        return redirect()
+            ->route('public.organization-enrollment.pay.show', ['token' => $record->payment_token])
+            ->with('status', 'Review payment to activate your company portal.');
+    }
+
+    public function thanks(string $reference): View
+    {
+        $request = OrganizationEnrollmentRequest::query()
+            ->where('reference', $reference)
+            ->firstOrFail();
+
+        return view('public.organization-enrollment-thanks', [
+            'request' => $request,
+        ]);
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Plan>
+     */
+    private function plansFor(string $category)
+    {
+        return Plan::query()
+            ->where('category', $category)
+            ->where('active', true)
+            ->orderBy('sort_order')
+            ->orderBy('code')
+            ->get(['id', 'code', 'name', 'tier', 'price', 'price_monthly', 'features', 'min_members']);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function industries(): array
+    {
+        return [
+            'Logistics & Transportation',
+            'Embassy / Diplomatic',
+            'NGO / Nonprofit',
+            'Healthcare',
+            'Hospitality & Tourism',
+            'Construction',
+            'Manufacturing',
+            'Education',
+            'Financial Services',
+            'Technology',
+            'Government',
+            'Other',
+        ];
+    }
+}

@@ -19,14 +19,16 @@
                 <form method="POST" action="{{ route('partner.enroll.store') }}" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     @csrf
                     <div class="sm:col-span-2">
-                        <label class="text-xs font-medium text-slate-600">Retail plan</label>
-                        <select name="plan_id" required class="mt-1 w-full rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary">
-                            @foreach($plans as $plan)
-                                <option value="{{ $plan->id }}" @selected(old('plan_id') == $plan->id)>
-                                    {{ $plan->name }} ({{ $plan->code }}) @if($plan->price !== null) — ${{ number_format((float) $plan->price, 2) }} @endif
-                                </option>
-                            @endforeach
-                        </select>
+                        <x-plan-select
+                            :plans="$plans"
+                            name="plan_id"
+                            label="Retail plan"
+                            :value="old('plan_id')"
+                            required
+                            with-price
+                            placeholder="Select a retail plan"
+                            search-placeholder="Search plans…"
+                        />
                         @error('plan_id')
                             <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                         @enderror

@@ -12,6 +12,7 @@
                 </span>
                 <div class="min-w-0">
                     <p class="hero-coverage-banner__title">{{ \App\Support\CoverageFormTranslations::t('banner_complete') }}</p>
+                    <p class="mt-1 text-sm text-slate-700">Payment alone does not activate coverage. The mandatory 120-hour waiting period starts only after enrollment is completed.</p>
                     @if ($missing !== [])
                         <div class="mt-2 flex flex-wrap gap-1.5">
                             @foreach ($visible as $label)

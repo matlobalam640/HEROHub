@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Company;
+use App\Models\CompanyEmployeeDraft;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Services\BusinessEnrollmentService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -68,7 +70,8 @@ class BusinessEnrollmentFlowTest extends TestCase
 
         $company = Company::query()->where('name', 'Acme Rescue Co')->first();
         $this->assertNotNull($company);
-        $this->assertSame(BusinessEnrollmentService::STATUS_PENDING_PAYMENT, $company->enrollment_status);
+        $this->assertSame(BusinessEnrollmentService::STATUS_ACTIVE, $company->enrollment_status);
+        $this->assertNotNull($company->activated_at);
         $this->assertTrue($company->ownerUser->hasRole('business'));
         $this->assertSame('hr.owner@acme.test', $company->ownerUser->email);
     }
@@ -90,10 +93,18 @@ class BusinessEnrollmentFlowTest extends TestCase
             'enrollment_status' => BusinessEnrollmentService::STATUS_PENDING_PAYMENT,
         ]);
 
+        CompanyEmployeeDraft::create([
+            'company_id' => $company->id,
+            'plan_id' => $plan->id,
+            'first_name' => 'One',
+            'last_name' => 'Worker',
+            'email' => 'one.worker@acme.test',
+            'status' => CompanyEmployeeDraft::STATUS_PENDING,
+            'created_by_user_id' => $owner->id,
+        ]);
+
         $this->actingAs($owner)
             ->post(route('business.plan-checkout.store'), [
-                'plan_id' => $plan->id,
-                'interval' => 'yearly',
                 'payment_token' => 'tok_biz_1',
                 'first_name' => 'Pat',
                 'last_name' => 'Owner',
@@ -110,73 +121,67 @@ class BusinessEnrollmentFlowTest extends TestCase
 
         $company->refresh();
         $this->assertSame(BusinessEnrollmentService::STATUS_ACTIVE, $company->enrollment_status);
-        $this->assertSame($plan->id, $company->default_plan_id);
-        $this->assertSame(25, $company->seat_limit);
+        $this->assertNull($company->default_plan_id);
+        $this->assertSame(1, $company->seat_limit);
         $this->assertSame('usa_payments', $company->billing_provider);
         $this->assertSame('SUB-BIZ-1', $company->billing_subscription_id);
     }
 
-    public function test_employee_csv_import_enforces_seat_limit_and_sends_invites(): void
-    {
-        $plan = $this->createBusinessPlan([
-            'code' => 'HB-LIMIT',
-            'min_members' => 2,
-            'max_members' => 2,
-        ]);
-
-        $owner = User::factory()->create(['email' => 'hr.limit@acme.test']);
-        $owner->assignRole('business');
-
-        $company = Company::create([
-            'name' => 'Limit Co',
-            'billing_email' => 'hr.limit@acme.test',
-            'owner_user_id' => $owner->id,
-            'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
-            'activated_at' => now(),
-            'default_plan_id' => $plan->id,
-            'seat_limit' => 2,
-        ]);
-
-        $csv = "first_name,last_name,email\n"
-            ."One,Worker,one@acme.test\n"
-            ."Two,Worker,two@acme.test\n"
-            ."Three,Worker,three@acme.test\n";
-
-        $file = UploadedFile::fake()->createWithContent('employees.csv', $csv);
-
-        $this->actingAs($owner)
-            ->post(route('business.employees.import'), ['file' => $file])
-            ->assertRedirect(route('business.employees.index'));
-
-        $this->assertSame(0, Membership::query()->where('company_id', $company->id)->count());
-
-        $csvOk = "first_name,last_name,email\n"
-            ."One,Worker,one@acme.test\n"
-            ."Two,Worker,two@acme.test\n";
-        $fileOk = UploadedFile::fake()->createWithContent('employees-ok.csv', $csvOk);
-
-        $this->actingAs($owner)
-            ->post(route('business.employees.import'), ['file' => $fileOk])
-            ->assertRedirect(route('business.employees.index'))
-            ->assertSessionHas('status');
-
-        $this->assertSame(2, Membership::query()->where('company_id', $company->id)->count());
-        $this->assertTrue(User::query()->where('email', 'one@acme.test')->first()?->hasRole('customer'));
-        $this->assertTrue(User::query()->where('email', 'two@acme.test')->first()?->hasRole('customer'));
-    }
-
-    public function test_pending_company_cannot_open_employees_page(): void
+    public function test_active_company_hr_can_open_employees_page(): void
     {
         $owner = User::factory()->create();
         $owner->assignRole('business');
         Company::create([
-            'name' => 'Pending Co',
+            'name' => 'Active Co',
             'owner_user_id' => $owner->id,
-            'enrollment_status' => BusinessEnrollmentService::STATUS_PENDING_PAYMENT,
+            'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
+            'activated_at' => now(),
         ]);
 
         $this->actingAs($owner)
             ->get(route('business.employees.index'))
-            ->assertRedirect(route('business.plan-checkout.show'));
+            ->assertOk()
+            ->assertSee('Listed employees', false);
+
+        $this->actingAs($owner)
+            ->get(route('business.employees.create'))
+            ->assertOk()
+            ->assertSee('Cart summary', false)
+            ->assertSee('Add to cart', false);
+    }
+
+    public function test_admin_can_reset_company_hr_password_and_email_credentials(): void
+    {
+        Mail::fake();
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $owner = User::factory()->create([
+            'email' => 'hr.reset@acme.test',
+            'name' => 'Reset Owner',
+            'password' => Hash::make('old-password-123'),
+        ]);
+        $owner->assignRole('business');
+
+        $company = Company::create([
+            'name' => 'Reset Co',
+            'owner_user_id' => $owner->id,
+            'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
+            'activated_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.companies.reset-password', $company), [
+                'password_mode' => 'custom',
+                'password' => 'NewHeroPass99',
+                'password_confirmation' => 'NewHeroPass99',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $owner->refresh();
+        $this->assertTrue(Hash::check('NewHeroPass99', $owner->password));
+        Mail::assertQueued(\App\Mail\Membership\UserMembershipEventMail::class);
     }
 }

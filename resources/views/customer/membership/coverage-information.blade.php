@@ -19,6 +19,13 @@
             </div>
         @endunless
 
+        @if ($membership->status === 'pending_enrollment' || ! $membership->enrollment_submitted_at)
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                <p class="font-semibold">IMPORTANT – YOUR MEMBERSHIP COVERAGE START DATE</p>
+                <p class="mt-1">Your HERO Client Rescue membership coverage will begin five days (120 hours) after you successfully complete this enrollment form. Payment alone does not activate your coverage. Emergency services and medical evacuations are not covered until your coverage officially becomes active.</p>
+            </div>
+        @endif
+
         @if (session('status'))
             <div class="rounded-xl border px-4 py-3 text-sm {{ $usesVip10DayForm ? 'coverage-vip10-alert border-green-300/40 bg-green-900/30 text-green-100' : 'border-green-200 bg-green-50 text-green-800' }} {{ ($usesVipIndividualForm || $usesIndividualPlanForm) ? 'coverage-vip-alert' : '' }}">
                 {{ session('status') }}

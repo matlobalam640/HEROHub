@@ -6,10 +6,8 @@ use App\Models\Plan;
 use Illuminate\Database\Seeder;
 
 /**
- * Small business catalog from HERO Client Rescue S.A Small Business Plans 2025.
- * USD list prices; tax is handled outside seeded data.
- * For yearly plans, monthly values enforce a 20% annual-prepay discount:
- * yearly = monthly * 12 * 0.80.
+ * Small business catalog from HERO Client Rescue - Small Business Plans 2026.pdf
+ * USD list prices; +10% TCA tax applied at checkout — not stored here.
  */
 class SmallBusinessPlansSeeder extends Seeder
 {
@@ -23,8 +21,8 @@ class SmallBusinessPlansSeeder extends Seeder
                 'tier' => 'workplace',
                 'sort_order' => 10,
                 'billing_interval' => 'yearly',
-                'price' => 32.00,
-                'price_monthly' => 3.33,
+                'price' => 36.00,
+                'price_monthly' => 3.75,
                 'min_members' => 25,
                 'max_members' => null,
                 'features' => [
@@ -45,14 +43,14 @@ class SmallBusinessPlansSeeder extends Seeder
                 'tier' => 'workplace',
                 'sort_order' => 20,
                 'billing_interval' => 'yearly',
-                'price' => 62.50,
-                'price_monthly' => 6.51,
+                'price' => 72.00,
+                'price_monthly' => 7.50,
                 'min_members' => 25,
                 'max_members' => null,
                 'features' => [
                     'ALS Standard EMS stand-by service',
                     'Emergency response plan',
-                    '1 in-country flight transport ($200 co-pay)',
+                    '1 in-country flight transport ($750 co-pay)',
                     '3rd-party injury coverage while on duty',
                     'Access to purchase first-aid kits for vehicles',
                 ],
@@ -67,8 +65,8 @@ class SmallBusinessPlansSeeder extends Seeder
                 'tier' => 'manager',
                 'sort_order' => 30,
                 'billing_interval' => 'yearly',
-                'price' => 118.75,
-                'price_monthly' => 12.37,
+                'price' => 145.00,
+                'price_monthly' => 15.00,
                 'min_members' => null,
                 'max_members' => null,
                 'features' => [
@@ -90,8 +88,8 @@ class SmallBusinessPlansSeeder extends Seeder
                 'tier' => 'manager',
                 'sort_order' => 40,
                 'billing_interval' => 'yearly',
-                'price' => 200.00,
-                'price_monthly' => 20.83,
+                'price' => 250.00,
+                'price_monthly' => 26.00,
                 'min_members' => null,
                 'max_members' => 6,
                 'features' => [
@@ -114,8 +112,8 @@ class SmallBusinessPlansSeeder extends Seeder
                 'tier' => 'executive',
                 'sort_order' => 50,
                 'billing_interval' => 'yearly',
-                'price' => 312.50,
-                'price_monthly' => 32.55,
+                'price' => 385.00,
+                'price_monthly' => 40.00,
                 'min_members' => null,
                 'max_members' => null,
                 'features' => [
@@ -138,8 +136,8 @@ class SmallBusinessPlansSeeder extends Seeder
                 'tier' => 'executive',
                 'sort_order' => 60,
                 'billing_interval' => 'yearly',
-                'price' => 500.00,
-                'price_monthly' => 52.08,
+                'price' => 625.00,
+                'price_monthly' => 65.00,
                 'min_members' => null,
                 'max_members' => 6,
                 'features' => [

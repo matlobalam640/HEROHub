@@ -6,10 +6,12 @@
     $planOptions = $availablePlans->map(function ($p) use ($stripePlanCheckoutEnabled) {
         $stripeMonthly = $p->unitAmountUsdForStripePlanChange('monthly') !== null;
         $stripeYearly = $p->unitAmountUsdForStripePlanChange('yearly') !== null;
+        $option = $p->toPortalSelectOption(false);
 
         return [
             'id' => (int) $p->id,
-            'label' => $p->name.' ('.ucfirst((string) $p->category).')',
+            'label' => $option['label'],
+            'search' => $option['search'],
             'priceLine' => $p->catalogPrimaryPriceLine(),
             'hasMonthly' => $stripeMonthly,
             'hasYearly' => $stripeYearly,
@@ -19,9 +21,9 @@
 
     $currentPlanRow = $availablePlans->firstWhere('id', $membership->plan_id);
     $currentPlanLabel = $currentPlanRow
-        ? $currentPlanRow->name.' ('.ucfirst((string) $currentPlanRow->category).')'
+        ? $currentPlanRow->portalSelectLabel()
         : ($membership->plan
-            ? $membership->plan->name.' ('.ucfirst((string) $membership->plan->category).')'
+            ? $membership->plan->portalSelectLabel()
             : '—');
 
     $currentPriceLine = $currentPlanRow
@@ -77,6 +79,7 @@
                     class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-4 sm:max-w-xl"
                     x-data="{
                         open: false,
+                        query: '',
                         currentPlanId: {{ (int) $membership->plan_id }},
                         selectedId: {{ $selectedId }},
                         selectedLabel: {{ Js::from($currentPlanLabel) }},
@@ -85,6 +88,11 @@
                         plans: {{ Js::from($planOptions) }},
                         planById(id) {
                             return this.plans.find(p => Number(p.id) === Number(id));
+                        },
+                        get filteredPlans() {
+                            const q = (this.query || '').trim().toLowerCase();
+                            if (!q) return this.plans;
+                            return this.plans.filter((p) => (p.search || p.label || '').toLowerCase().includes(q));
                         },
                         hasCheckoutFor(id) {
                             const p = this.planById(id);
@@ -103,16 +111,24 @@
                                 this.selectedInterval = p.hasMonthly ? 'monthly' : 'yearly';
                             }
                         },
+                        openMenu() {
+                            this.open = true;
+                            this.$nextTick(() => this.$refs.planSearch?.focus());
+                        },
+                        closeMenu() {
+                            this.open = false;
+                            this.query = '';
+                        },
                         pick(item) {
                             this.selectedId = item.id;
                             this.selectedLabel = item.label;
                             this.selectedPriceLine = item.priceLine;
-                            this.open = false;
+                            this.closeMenu();
                             this.ensureIntervalFits();
                         },
                     }"
                     x-init="ensureIntervalFits()"
-                    @keydown.escape.window="open = false"
+                    @keydown.escape.window="closeMenu()"
                 >
                     @csrf
                     <input type="hidden" name="interval" x-bind:value="selectedInterval">
@@ -124,7 +140,7 @@
                         <button
                             type="button"
                             class="mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-left shadow-sm ring-hero-primary/0 transition hover:border-slate-400 focus:border-hero-primary focus:outline-none focus:ring-2 focus:ring-hero-primary/25"
-                            @click="open = !open"
+                            @click="open ? closeMenu() : openMenu()"
                             :aria-expanded="open"
                             aria-haspopup="listbox"
                             aria-controls="plan-select-listbox"
@@ -145,30 +161,49 @@
                             x-transition:leave="transition ease-in duration-75"
                             x-transition:leave-start="opacity-100 translate-y-0"
                             x-transition:leave-end="opacity-0 translate-y-0.5"
-                            @click.outside="open = false"
+                            @click.outside="closeMenu()"
                             x-cloak
                             class="absolute left-0 right-0 top-full z-50 mt-1"
                         >
                             <div
                                 id="plan-select-listbox"
-                                class="hero-plan-dropdown-scroll rounded-xl border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5"
+                                class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg ring-1 ring-slate-900/5"
                                 role="listbox"
                                 aria-labelledby="plan-select-label"
-                                style="max-height: 240px; overflow-y: scroll; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;"
                             >
-                                <template x-for="item in plans" :key="item.id">
-                                    <button
-                                        type="button"
-                                        role="option"
-                                        class="flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left text-sm hover:bg-slate-50"
-                                        :class="Number(selectedId) === Number(item.id) ? 'bg-hero-primary-soft font-semibold text-hero-primary' : 'text-slate-800'"
-                                        :aria-selected="Number(selectedId) === Number(item.id)"
-                                        @click="pick(item)"
-                                    >
-                                        <span class="min-w-0 flex-1 font-medium leading-snug" x-text="item.label"></span>
-                                        <span class="shrink-0 text-right text-xs tabular-nums leading-snug" :class="Number(selectedId) === Number(item.id) ? 'text-hero-primary' : 'text-slate-600'" x-text="item.priceLine"></span>
-                                    </button>
-                                </template>
+                                <div class="border-b border-slate-100 p-2">
+                                    <div class="relative">
+                                        <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3.5 top-1/2 z-[1] -translate-y-1/2 text-sm text-slate-400" aria-hidden="true"></i>
+                                        <input
+                                            type="text"
+                                            x-ref="planSearch"
+                                            x-model="query"
+                                            placeholder="Search plans…"
+                                            autocomplete="off"
+                                            class="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-hero-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-hero-primary/20"
+                                            @keydown.enter.prevent="filteredPlans[0] && pick(filteredPlans[0])"
+                                        >
+                                    </div>
+                                </div>
+                                <div
+                                    class="py-1"
+                                    style="max-height: 240px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;"
+                                >
+                                    <p class="px-3 py-3 text-sm text-slate-500" x-show="filteredPlans.length === 0" x-cloak>No plans match your search.</p>
+                                    <template x-for="item in filteredPlans" :key="item.id">
+                                        <button
+                                            type="button"
+                                            role="option"
+                                            class="flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left text-sm hover:bg-slate-50"
+                                            :class="Number(selectedId) === Number(item.id) ? 'bg-hero-primary-soft font-semibold text-hero-primary' : 'text-slate-800'"
+                                            :aria-selected="Number(selectedId) === Number(item.id)"
+                                            @click="pick(item)"
+                                        >
+                                            <span class="min-w-0 flex-1 font-medium leading-snug" x-text="item.label"></span>
+                                            <span class="shrink-0 text-right text-xs tabular-nums leading-snug" :class="Number(selectedId) === Number(item.id) ? 'text-hero-primary' : 'text-slate-600'" x-text="item.priceLine"></span>
+                                        </button>
+                                    </template>
+                                </div>
                             </div>
                         </div>
                     </div>

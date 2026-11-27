@@ -3,16 +3,21 @@
 use App\Http\Controllers\Admin\BusinessEnrollmentController;
 use App\Http\Controllers\Admin\CompanyController;
 use App\Http\Controllers\Admin\MembershipImportController;
+use App\Http\Controllers\Admin\OrganizationEnrollmentRequestController;
+use App\Http\Controllers\Admin\PortalInviteController;
+use App\Http\Controllers\GuestOrganizationEnrollmentPaymentController;
+use App\Http\Controllers\GuestWalkInPaymentController;
+use App\Http\Controllers\PublicOrganizationEnrollmentController;
 use App\Http\Controllers\Admin\WalkInEnrollmentController;
 use App\Http\Controllers\Admin\PlanManageController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Business\BillingController;
 use App\Http\Controllers\Business\CorporateEnrollmentController;
 use App\Http\Controllers\Business\EmployeeController;
+use App\Http\Controllers\Business\PaymentHistoryController;
 use App\Http\Controllers\Business\PlanCheckoutController as BusinessPlanCheckoutController;
 use App\Http\Controllers\Business\SmallBusinessEnrollmentController;
 use App\Http\Controllers\Business\PortalController as BusinessPortalController;
-use App\Http\Controllers\Business\VisitorController as BusinessVisitorController;
 use App\Http\Controllers\ComingSoonController;
 use App\Http\Controllers\StaffMembershipController;
 use App\Http\Controllers\Customer\CoverageInformationController;
@@ -57,6 +62,26 @@ Route::get('/', function () {
     $home = RouteServiceProvider::homeUrlFor(auth()->user());
 
     return redirect()->to($home);
+});
+
+// Guest walk-in payment links (emailed to members)
+Route::prefix('pay/walk-in')->name('walk-in.pay.')->group(function () {
+    Route::get('/success/{membership}', [GuestWalkInPaymentController::class, 'success'])->name('success');
+    Route::get('/{token}', [GuestWalkInPaymentController::class, 'show'])->name('show');
+    Route::post('/{token}', [GuestWalkInPaymentController::class, 'submit'])->name('submit');
+});
+
+// Public Small Business / Corporate enrollment (website CTA)
+Route::prefix('enroll/organization')->name('public.organization-enrollment.')->group(function () {
+    Route::get('/', [PublicOrganizationEnrollmentController::class, 'create'])->name('create');
+    Route::post('/', [PublicOrganizationEnrollmentController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('store');
+    Route::get('/thanks/{reference}', [PublicOrganizationEnrollmentController::class, 'thanks'])->name('thanks');
+    Route::get('/pay/{token}', [GuestOrganizationEnrollmentPaymentController::class, 'show'])->name('pay.show');
+    Route::post('/pay/{token}', [GuestOrganizationEnrollmentPaymentController::class, 'submit'])
+        ->middleware('throttle:20,1')
+        ->name('pay.submit');
 });
 
 Route::get('/dashboard', DashboardController::class)
@@ -146,16 +171,18 @@ Route::middleware('auth')->group(function () {
         Route::get('/plan-checkout', [BusinessPlanCheckoutController::class, 'show'])->name('plan-checkout.show');
         Route::post('/plan-checkout', [BusinessPlanCheckoutController::class, 'store'])->name('plan-checkout.store');
 
-        Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
-        Route::get('/employees/import-template.csv', [EmployeeController::class, 'importTemplate'])->name('employees.import-template');
-        Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
-        Route::post('/employees/import', [EmployeeController::class, 'import'])->name('employees.import');
-        Route::delete('/employees/{membership}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
-        Route::patch('/employees/{membership}/plan', [EmployeeController::class, 'updatePlan'])->name('employees.plan');
-        Route::patch('/employees/{membership}/status', [EmployeeController::class, 'updateStatus'])->name('employees.status');
+        Route::get('/payments', [PaymentHistoryController::class, 'index'])->name('payments.index');
+        Route::get('/payments/invoices/{invoiceNumber}', [PaymentHistoryController::class, 'downloadInvoice'])
+            ->name('payments.invoice');
 
-        Route::post('/employees/{membership}/visitors', [BusinessVisitorController::class, 'store'])->name('visitors.store');
-        Route::delete('/visitors/{memberDependent}', [BusinessVisitorController::class, 'destroy'])->name('visitors.destroy');
+        Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
+        Route::get('/employees/add', [EmployeeController::class, 'create'])->name('employees.create');
+        Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+        Route::post('/employees/drafts', [EmployeeController::class, 'storeDraft'])->name('employees.drafts.store');
+        Route::delete('/employees/drafts/{draft}', [EmployeeController::class, 'destroyDraft'])->name('employees.drafts.destroy');
+        Route::delete('/employees/{membership}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
+        Route::patch('/employees/{membership}/status', [EmployeeController::class, 'updateStatus'])->name('employees.status');
+        Route::post('/employees/{membership}/resend-invite', [EmployeeController::class, 'resendInvite'])->name('employees.resend-invite');
 
         Route::get('/billing', [BillingController::class, 'edit'])->name('billing.edit');
         Route::patch('/billing', [BillingController::class, 'update'])->name('billing.update');
@@ -191,11 +218,36 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(['verified', 'role:admin'])->prefix('admin/companies')->name('admin.companies.')->group(function () {
         Route::get('/', [CompanyController::class, 'index'])->name('index');
+        Route::post('/{company}/tax-exempt', [CompanyController::class, 'updateTaxExempt'])->name('tax-exempt');
     });
+
+    Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/companies')->name('admin.companies.')->group(function () {
+        Route::get('/{company}', [CompanyController::class, 'show'])->name('show');
+        Route::get('/{company}/tax-exempt-confirmation.pdf', [CompanyController::class, 'downloadTaxExemptConfirmation'])->name('tax-exempt-confirmation');
+        Route::post('/{company}/drafts', [CompanyController::class, 'storeDraft'])->name('drafts.store');
+        Route::post('/{company}/drafts/bulk', [CompanyController::class, 'storeDraftsBulk'])->name('drafts.bulk');
+        Route::delete('/{company}/drafts/{draft}', [CompanyController::class, 'destroyDraft'])->name('drafts.destroy');
+        Route::post('/{company}/notify-hr', [CompanyController::class, 'notifyHr'])->name('notify-hr');
+    });
+
+    Route::post('/admin/companies/{company}/resend-invite', [PortalInviteController::class, 'resendCompany'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('admin.companies.resend-invite');
+
+    Route::post('/admin/companies/{company}/reset-password', [PortalInviteController::class, 'resetCompanyPassword'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('admin.companies.reset-password');
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/business-enrollment')->name('admin.business-enrollment.')->group(function () {
         Route::get('/', [BusinessEnrollmentController::class, 'index'])->name('index');
         Route::post('/', [BusinessEnrollmentController::class, 'store'])->name('store');
+    });
+
+    Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/org-enrollment-leads')->name('admin.organization-enrollment-requests.')->group(function () {
+        Route::get('/', [OrganizationEnrollmentRequestController::class, 'index'])->name('index');
+        Route::get('/{organizationEnrollmentRequest}', [OrganizationEnrollmentRequestController::class, 'show'])->name('show');
+        Route::post('/{organizationEnrollmentRequest}/assign-partner', [OrganizationEnrollmentRequestController::class, 'assignPartner'])->name('assign-partner');
+        Route::post('/{organizationEnrollmentRequest}/status', [OrganizationEnrollmentRequestController::class, 'updateStatus'])->name('status');
     });
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/enrollment')->name('admin.enrollment.')->group(function () {
@@ -203,11 +255,21 @@ Route::middleware('auth')->group(function () {
         Route::post('/', [WalkInEnrollmentController::class, 'store'])->name('store');
         Route::get('/checkout/{token}', [WalkInEnrollmentController::class, 'checkout'])->name('checkout');
         Route::post('/checkout', [WalkInEnrollmentController::class, 'submitCheckout'])->name('checkout.submit');
+        Route::post('/{membership}/resend-payment-link', [WalkInEnrollmentController::class, 'resendPaymentLink'])->name('resend-payment-link');
+        Route::post('/{membership}/activate-manual', [WalkInEnrollmentController::class, 'activateManual'])->name('activate-manual');
     });
 
     Route::get('/portal/memberships/{membership}', [StaffMembershipController::class, 'show'])
         ->middleware(['verified', 'role:admin|dispatch'])
         ->name('portal.membership.show');
+
+    Route::post('/portal/memberships/{membership}/resend-invite', [PortalInviteController::class, 'resendMembership'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('portal.membership.resend-invite');
+
+    Route::post('/portal/memberships/{membership}/activate-manual', [WalkInEnrollmentController::class, 'activateManual'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('portal.membership.activate-manual');
 
     // Placeholder routes for upcoming modules (template-like navigation without 404s)
     Route::get('/portal/{page}', ComingSoonController::class)

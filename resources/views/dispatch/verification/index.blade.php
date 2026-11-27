@@ -55,6 +55,7 @@
                                     <th class="px-4 py-3">Membership type</th>
                                     <th class="px-4 py-3">Coverage level</th>
                                     <th class="px-4 py-3">Activation status</th>
+                                    <th class="px-4 py-3">Eligible</th>
                                     <th class="px-4 py-3">Start date</th>
                                     <th class="px-4 py-3">Expiration</th>
                                     <th class="px-4 py-3">Company</th>
@@ -67,13 +68,18 @@
                                         $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
                                         $plan = $membership->plan;
                                         $status = $membership->status;
+                                        $eligible = $membership->isBenefitEligible();
                                         $statusClass = match ($status) {
                                             'active' => 'bg-[color:var(--hero-primary)] text-white ring-[color:var(--hero-primary)]',
+                                            'pending_enrollment' => 'bg-amber-100 text-amber-900 ring-amber-500/20',
+                                            'pending_activation' => 'bg-sky-100 text-sky-900 ring-sky-500/20',
+                                            'scheduled' => 'bg-indigo-100 text-indigo-900 ring-indigo-500/20',
                                             'inactive' => 'bg-[color:var(--hero-secondary-soft)] text-[color:var(--hero-secondary-hover)] ring-[color:var(--hero-secondary-ring)]',
                                             'expired' => 'bg-slate-100 text-slate-700 ring-slate-500/15',
                                             'cancelled' => 'bg-[color:var(--hero-secondary-soft)] text-[color:var(--hero-secondary-hover)] ring-[color:var(--hero-secondary-ring)]',
                                             default => 'bg-slate-100 text-slate-700 ring-slate-500/15',
                                         };
+                                        $statusLabel = $membership->statusLabel();
                                         $deps = $membership->dependents;
                                         $householdParts = $deps->map(function ($d) {
                                             $rel = $d->relationship ? ' ('.$d->relationship.')' : '';
@@ -103,9 +109,16 @@
                                             {{ $plan ? $plan->dispatchCoverageLevelLabel() : '—' }}
                                         </td>
                                         <td class="px-4 py-3">
-                                            <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 {{ $statusClass }}">
-                                                {{ $status }}
+                                            <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 {{ $statusClass }}">
+                                                {{ $statusLabel }}
                                             </span>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            @if($eligible)
+                                                <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">Yes — ACTIVE</span>
+                                            @else
+                                                <span class="inline-flex rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-900">No</span>
+                                            @endif
                                         </td>
                                         <td class="whitespace-nowrap px-4 py-3 text-slate-700">{{ $membership->coverage_starts_on?->format('M j, Y') ?? '—' }}</td>
                                         <td class="whitespace-nowrap px-4 py-3 text-slate-700">{{ $membership->coverage_ends_on?->format('M j, Y') ?? '—' }}</td>

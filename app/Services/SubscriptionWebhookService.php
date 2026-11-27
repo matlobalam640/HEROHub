@@ -8,13 +8,12 @@ use App\Models\Member;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
+use App\Support\PortalInvite;
 use App\Support\UsaPaymentsPlanMapper;
 use Carbon\Carbon;
-use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -67,10 +66,18 @@ class SubscriptionWebhookService
         }
 
         $membershipNumber = $this->resolveMembershipNumber($payload, $subscriptionId);
-        $status = $this->mapStatus((string) ($payload['status'] ?? ''));
+        $existing = Membership::query()->where('billing_subscription_id', $subscriptionId)->first();
+        $status = $this->mapStatus((string) ($payload['status'] ?? ''), $existing);
         [$coverageStart, $coverageEnd] = $this->resolveCoverageDates($payload);
         $billingTimeline = $this->resolveBillingTimeline($payload);
         $billingProvider = $this->resolveBillingProvider($payload);
+        $lifecycle = app(MembershipLifecycleService::class);
+        $isPaidLifecycleStatus = in_array($status, [
+            Membership::STATUS_PENDING_ENROLLMENT,
+            Membership::STATUS_PENDING_ACTIVATION,
+            Membership::STATUS_SCHEDULED,
+            Membership::STATUS_ACTIVE,
+        ], true);
 
         $result = DB::transaction(function () use (
             $payload,
@@ -83,30 +90,51 @@ class SubscriptionWebhookService
             $coverageEnd,
             $customer,
             $billingTimeline,
-            $billingProvider
+            $billingProvider,
+            $existing,
+            $lifecycle,
+            $isPaidLifecycleStatus,
         ) {
             $customerId = (string) ($payload['customer_id'] ?? Arr::get($customer, 'customer_id') ?? '');
 
+            $attributes = [
+                'membership_number' => $membershipNumber,
+                'plan_id' => $plan->id,
+                'account_user_id' => $user->id,
+                'auto_renew' => $this->inferAutoRenew($payload),
+                'status' => $status,
+                'billing_provider' => $billingProvider,
+                'billing_customer_id' => $customerId !== '' ? $customerId : null,
+                'billing_subscription_created_at' => $billingTimeline['billing_subscription_created_at'],
+                'billing_next_billing_at' => $billingTimeline['billing_next_billing_at'],
+                'billing_last_billing_at' => $billingTimeline['billing_last_billing_at'],
+                'billing_auto_collect' => $billingTimeline['billing_auto_collect'],
+            ];
+
+            // New / unpaid→paid: do not set coverage dates from payment — enrollment + 120h decides start.
+            if ($existing && $lifecycle->hasStartedEnrollmentLifecycle($existing)) {
+                $attributes['coverage_starts_on'] = $existing->coverage_starts_on ?? $coverageStart;
+                $attributes['coverage_ends_on'] = $existing->coverage_ends_on ?? $coverageEnd;
+            } elseif ($status === Membership::STATUS_PENDING_ENROLLMENT) {
+                $attributes['coverage_starts_on'] = null;
+                $attributes['coverage_ends_on'] = null;
+                $attributes['paid_at'] = $existing?->paid_at ?? now();
+            } else {
+                $attributes['coverage_starts_on'] = $coverageStart;
+                $attributes['coverage_ends_on'] = $coverageEnd;
+            }
+
             $membership = Membership::query()->updateOrCreate(
                 ['billing_subscription_id' => $subscriptionId],
-                [
-                    'membership_number' => $membershipNumber,
-                    'plan_id' => $plan->id,
-                    'account_user_id' => $user->id,
-                    'coverage_starts_on' => $coverageStart,
-                    'coverage_ends_on' => $coverageEnd,
-                    'auto_renew' => $this->inferAutoRenew($payload),
-                    'status' => $status,
-                    'billing_provider' => $billingProvider,
-                    'billing_customer_id' => $customerId !== '' ? $customerId : null,
-                    'billing_subscription_created_at' => $billingTimeline['billing_subscription_created_at'],
-                    'billing_next_billing_at' => $billingTimeline['billing_next_billing_at'],
-                    'billing_last_billing_at' => $billingTimeline['billing_last_billing_at'],
-                    'billing_auto_collect' => $billingTimeline['billing_auto_collect'],
-                ]
+                $attributes
             );
 
             $created = $membership->wasRecentlyCreated;
+            if ($isPaidLifecycleStatus && $membership->status === Membership::STATUS_PENDING_ENROLLMENT) {
+                $lifecycle->markPaid($membership);
+                $membership = $membership->fresh();
+            }
+
             $this->syncPrimaryMember($membership, $customer, $user);
 
             return ['membership' => $membership, 'created' => $created];
@@ -114,12 +142,13 @@ class SubscriptionWebhookService
 
         $membership = $result['membership']->fresh(['plan']);
 
+        $paymentInfo = $this->extractPaymentInfo($payload);
+
         if (config('heroportal.webhook_new_membership_mail')) {
-            $passwordResetUrl = $this->resolvePasswordResetUrlForNewUser($user, $userCreated);
             if ($result['created']) {
-                $this->notifyMembershipCreated($membership, $user, $userCreated, $passwordResetUrl);
+                $this->notifyMembershipCreated($membership, $user, $userCreated, $paymentInfo);
             } else {
-                $this->notifyMembershipUpdated($membership, $user);
+                $this->notifyMembershipUpdated($membership, $user, $paymentInfo);
             }
         }
 
@@ -130,54 +159,120 @@ class SubscriptionWebhookService
         ];
     }
 
-    private function notifyMembershipCreated(Membership $membership, User $user, bool $userCreated, ?string $passwordResetUrl): void
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{
+     *     amount:?float,
+     *     tax:?float,
+     *     currency:string,
+     *     transaction_id:?string,
+     *     gateway:string
+     * }
+     */
+    private function extractPaymentInfo(array $payload): array
     {
-        $membershipUrl = route('customer.membership', [], true);
-        $actionUrl = $membershipUrl;
-        $actionLabel = 'Open My membership';
-        $detailLines = [
-            'Your membership has been activated in the HERO portal.',
-            'Status: '.ucfirst((string) $membership->status),
-        ];
+        $payment = $this->decodeJsonMaybe($payload['payment'] ?? null);
+        $payment = is_array($payment) ? $payment : [];
 
-        if ($userCreated && $passwordResetUrl) {
-            $actionUrl = $passwordResetUrl;
-            $actionLabel = 'Create your portal password';
-            $detailLines[] = 'A portal account was created for this email from your subscription.';
-            $detailLines[] = 'Use the button to set your password, then sign in to access your membership.';
-        } elseif ($userCreated) {
-            $detailLines[] = 'A portal account was created for this email. Use "Forgot password" on sign in if needed.';
-        } else {
-            $detailLines[] = 'Your existing portal account has been linked to this subscription.';
-        }
-
-        Mail::to($user->email)->queue(new UserMembershipEventMail(
-            user: $user,
-            subjectLine: 'Your HERO membership is active',
-            headline: 'Your membership is now active in the portal.',
-            membershipNumber: $membership->membership_number,
-            planName: $membership->plan?->name,
-            detailLines: $detailLines,
-            actionUrl: $actionUrl,
-            actionLabel: $actionLabel,
-            footerNote: 'If you did not request this, contact HERO support immediately.',
+        $amount = Arr::get($payment, 'amount', Arr::get($payload, 'amount'));
+        $tax = Arr::get($payment, 'tax', Arr::get($payload, 'tax'));
+        $transactionId = trim((string) (
+            Arr::get($payment, 'transaction_id')
+            ?? Arr::get($payment, 'transactionid')
+            ?? Arr::get($payload, 'transaction_id')
+            ?? ''
         ));
 
+        return [
+            'amount' => is_numeric($amount) ? (float) $amount : null,
+            'tax' => is_numeric($tax) ? (float) $tax : null,
+            'currency' => strtoupper(trim((string) (Arr::get($payment, 'currency') ?? 'USD'))) ?: 'USD',
+            'transaction_id' => $transactionId !== '' ? $transactionId : null,
+            'gateway' => $this->resolveBillingProvider($payload) === 'usa_payments' ? 'USA Payments' : ucfirst((string) ($payload['billing_provider'] ?? 'billing gateway')),
+        ];
+    }
+
+    /**
+     * @param  array{amount:?float,tax:?float,currency:string,transaction_id:?string,gateway:string}  $paymentInfo
+     * @return list<string>
+     */
+    private function paymentDetailLines(array $paymentInfo): array
+    {
+        $lines = [];
+        if ($paymentInfo['amount'] !== null) {
+            $lines[] = 'Payment received: $'.number_format($paymentInfo['amount'], 2).' '.$paymentInfo['currency'];
+        }
+        if ($paymentInfo['tax'] !== null) {
+            $lines[] = 'Tax: $'.number_format($paymentInfo['tax'], 2).' '.$paymentInfo['currency'];
+        }
+        $lines[] = 'Gateway: '.$paymentInfo['gateway'];
+        if ($paymentInfo['transaction_id']) {
+            $lines[] = 'Gateway transaction ID: '.$paymentInfo['transaction_id'];
+        }
+        $lines[] = 'Date: '.now()->format('m.d.Y');
+
+        return $lines;
+    }
+
+    /**
+     * @param  array{amount:?float,tax:?float,currency:string,transaction_id:?string,gateway:string}  $paymentInfo
+     */
+    private function notifyMembershipCreated(Membership $membership, User $user, bool $userCreated, array $paymentInfo = []): void
+    {
+        $lifecycle = app(MembershipLifecycleService::class);
+
+        if ($membership->status === Membership::STATUS_PENDING_ENROLLMENT) {
+            $lifecycle->sendPaidPendingEnrollmentInvite($user, $membership, issueNewPassword: $userCreated);
+        } elseif ($userCreated) {
+            PortalInvite::sendCredentialsInvite(
+                user: $user,
+                subject: 'Your HERO membership portal invitation',
+                headline: 'Your membership is ready in the portal.',
+                detailLines: [
+                    'Membership #: '.$membership->membership_number,
+                    'Plan: '.($membership->plan?->name ?? '—'),
+                    'Status: '.$lifecycle->statusLabel((string) $membership->status),
+                    'A portal account was created for this email from your subscription.',
+                ],
+                issueNewPassword: true,
+                actionLabel: 'Sign in to the portal',
+                footerNote: 'If you did not request this, contact HERO support immediately.',
+            );
+        } else {
+            Mail::to($user->email)->queue(new UserMembershipEventMail(
+                user: $user,
+                subjectLine: 'Your HERO membership was updated',
+                headline: 'Your membership was updated in the portal.',
+                membershipNumber: $membership->membership_number,
+                planName: $membership->plan?->name,
+                detailLines: [
+                    'Status: '.$lifecycle->statusLabel((string) $membership->status),
+                    'Your existing portal account has been linked to this subscription.',
+                ],
+                actionUrl: route('customer.membership', [], true),
+                actionLabel: 'Open My membership',
+                footerNote: 'If you did not request this, contact HERO support immediately.',
+            ));
+        }
+
         $this->notifyAdmins(
-            subject: 'Admin alert: new membership created',
-            headline: 'A new subscription created a portal membership.',
-            detailLines: [
+            subject: 'Admin alert: online payment / new membership — '.$user->email,
+            headline: 'You received a membership payment sync in the HERO portal.',
+            detailLines: array_values(array_filter(array_merge([
+                'Member: '.$user->name.' <'.$user->email.'>',
                 'Membership #: '.$membership->membership_number,
                 'Plan: '.($membership->plan?->name ?? '—'),
-                'User email: '.$user->email,
                 'Portal user newly created: '.($userCreated ? 'yes' : 'no'),
                 'Billing subscription ID: '.($membership->billing_subscription_id ?: '—'),
-            ],
+            ], $this->paymentDetailLines($paymentInfo)))),
             membership: $membership,
         );
     }
 
-    private function notifyMembershipUpdated(Membership $membership, User $user): void
+    /**
+     * @param  array{amount:?float,tax:?float,currency:string,transaction_id:?string,gateway:string}  $paymentInfo
+     */
+    private function notifyMembershipUpdated(Membership $membership, User $user, array $paymentInfo = []): void
     {
         Mail::to($user->email)->queue(new UserMembershipEventMail(
             user: $user,
@@ -197,15 +292,15 @@ class SubscriptionWebhookService
         ));
 
         $this->notifyAdmins(
-            subject: 'Admin alert: membership updated',
-            headline: 'A subscription update modified an existing membership.',
-            detailLines: [
+            subject: 'Admin alert: membership payment / update — '.$user->email,
+            headline: 'A membership payment or subscription update was synced to the HERO portal.',
+            detailLines: array_values(array_filter(array_merge([
+                'Member: '.$user->name.' <'.$user->email.'>',
                 'Membership #: '.$membership->membership_number,
                 'Plan: '.($membership->plan?->name ?? '—'),
-                'User email: '.$user->email,
                 'Status: '.ucfirst((string) $membership->status),
                 'Billing subscription ID: '.($membership->billing_subscription_id ?: '—'),
-            ],
+            ], $this->paymentDetailLines($paymentInfo)))),
             membership: $membership,
         );
     }
@@ -229,28 +324,6 @@ class SubscriptionWebhookService
                 actionLabel: 'Open membership record',
             ));
         }
-    }
-
-    private function resolvePasswordResetUrlForNewUser(User $user, bool $userCreated): ?string
-    {
-        if (! $userCreated) {
-            return null;
-        }
-
-        $passwordResetUrl = null;
-        Password::broker()->sendResetLink(
-            ['email' => $user->email],
-            function (CanResetPassword $resetUser, string $token) use (&$passwordResetUrl): string {
-                $passwordResetUrl = url(route('password.reset', [
-                    'token' => $token,
-                    'email' => $resetUser->getEmailForPasswordReset(),
-                ], false));
-
-                return Password::RESET_LINK_SENT;
-            }
-        );
-
-        return $passwordResetUrl;
     }
 
     private function resolvePlanCode(array $payload): ?string
@@ -362,15 +435,24 @@ class SubscriptionWebhookService
         };
     }
 
-    private function mapStatus(string $status): string
+    private function mapStatus(string $status, ?Membership $existing = null): string
     {
-        return match (strtolower(trim($status))) {
-            'live', 'active', 'paid', 'success', 'succeeded', 'completed' => 'active',
-            'cancelled', 'canceled' => 'cancelled',
-            'expired' => 'expired',
-            'paused', 'unpaid', 'past_due', 'inactive' => 'inactive',
-            default => 'inactive',
+        $mapped = match (strtolower(trim($status))) {
+            'live', 'active', 'paid', 'success', 'succeeded', 'completed' => Membership::STATUS_PENDING_ENROLLMENT,
+            'cancelled', 'canceled' => Membership::STATUS_CANCELLED,
+            'expired' => Membership::STATUS_EXPIRED,
+            'paused', 'unpaid', 'past_due', 'inactive' => Membership::STATUS_INACTIVE,
+            default => Membership::STATUS_INACTIVE,
         };
+
+        // Renewals / updates: do not reset enrolled or active members back to pending enrollment.
+        if ($existing && app(MembershipLifecycleService::class)->hasStartedEnrollmentLifecycle($existing)) {
+            if (! in_array($mapped, [Membership::STATUS_CANCELLED, Membership::STATUS_EXPIRED], true)) {
+                return (string) $existing->status;
+            }
+        }
+
+        return $mapped;
     }
 
     private function inferAutoRenew(array $payload): bool

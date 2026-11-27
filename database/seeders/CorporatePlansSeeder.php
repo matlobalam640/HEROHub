@@ -6,10 +6,8 @@ use App\Models\Plan;
 use Illuminate\Database\Seeder;
 
 /**
- * Corporate catalog from HERO Client Rescue S.A Corporate Plans 2025.
- * USD list prices; tax is handled outside seeded data.
- * For yearly plans, monthly values enforce a 20% annual-prepay discount:
- * yearly = monthly * 12 * 0.80.
+ * Corporate catalog from HERO Client Rescue - Corporate Plans 2026.pdf
+ * USD list prices; +10% TCA tax applied at checkout — not stored here.
  */
 class CorporatePlansSeeder extends Seeder
 {
@@ -23,8 +21,8 @@ class CorporatePlansSeeder extends Seeder
                 'tier' => 'workplace',
                 'sort_order' => 10,
                 'billing_interval' => 'yearly',
-                'price' => 12.50,
-                'price_monthly' => 1.30,
+                'price' => 27.00,
+                'price_monthly' => 2.80,
                 'min_members' => 400,
                 'max_members' => null,
                 'features' => [
@@ -45,14 +43,14 @@ class CorporatePlansSeeder extends Seeder
                 'tier' => 'workplace',
                 'sort_order' => 20,
                 'billing_interval' => 'yearly',
-                'price' => 50.00,
-                'price_monthly' => 5.21,
+                'price' => 65.00,
+                'price_monthly' => 6.75,
                 'min_members' => 20,
                 'max_members' => null,
                 'features' => [
                     'ALS Standard EMS stand-by service',
                     'Emergency response plan',
-                    '1 in-country flight transport ($200 co-pay)',
+                    '1 in-country flight transport ($750 co-pay)',
                     '3rd-party injury coverage while on duty',
                     'Access to purchase first-aid kits for vehicles',
                 ],
@@ -67,8 +65,8 @@ class CorporatePlansSeeder extends Seeder
                 'tier' => 'manager',
                 'sort_order' => 30,
                 'billing_interval' => 'yearly',
-                'price' => 100.00,
-                'price_monthly' => 10.42,
+                'price' => 125.00,
+                'price_monthly' => 13.00,
                 'min_members' => null,
                 'max_members' => null,
                 'features' => [
@@ -90,8 +88,8 @@ class CorporatePlansSeeder extends Seeder
                 'tier' => 'manager',
                 'sort_order' => 40,
                 'billing_interval' => 'yearly',
-                'price' => 175.00,
-                'price_monthly' => 18.23,
+                'price' => 215.00,
+                'price_monthly' => 23.00,
                 'min_members' => null,
                 'max_members' => 6,
                 'features' => [
@@ -114,8 +112,8 @@ class CorporatePlansSeeder extends Seeder
                 'tier' => 'executive',
                 'sort_order' => 50,
                 'billing_interval' => 'yearly',
-                'price' => 287.50,
-                'price_monthly' => 29.95,
+                'price' => 360.00,
+                'price_monthly' => 38.00,
                 'min_members' => null,
                 'max_members' => null,
                 'features' => [
@@ -138,8 +136,8 @@ class CorporatePlansSeeder extends Seeder
                 'tier' => 'executive',
                 'sort_order' => 60,
                 'billing_interval' => 'yearly',
-                'price' => 468.75,
-                'price_monthly' => 48.83,
+                'price' => 595.00,
+                'price_monthly' => 62.00,
                 'min_members' => null,
                 'max_members' => 6,
                 'features' => [

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Company;
+use App\Models\CompanyEmployeeDraft;
+use App\Models\CompanyPayment;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\UsaPayments\UsaPaymentsSubscriptionService;
@@ -15,18 +17,20 @@ use Illuminate\Validation\ValidationException;
 class BusinessPlanCheckoutService
 {
     /** @var list<string> */
-    public const ALLOWED_CATEGORIES = ['business', 'corporate'];
+    public const ALLOWED_CATEGORIES = ['retail', 'business', 'corporate'];
 
     public function __construct(
         private readonly UsaPaymentsMembershipCheckoutService $checkoutService = new UsaPaymentsMembershipCheckoutService(),
         private readonly CompanyBillingService $billingService = new CompanyBillingService(),
+        private readonly CompanyEmployeeDraftService $draftService = new CompanyEmployeeDraftService(),
+        private readonly CompanyEmployeeProvisionService $provisionService = new CompanyEmployeeProvisionService(),
     ) {}
 
     public function assertBusinessPlan(Plan $plan): void
     {
         if (! $plan->active || ! in_array($plan->category, self::ALLOWED_CATEGORIES, true)) {
             throw ValidationException::withMessages([
-                'plan_id' => 'Select an active Small Business or Corporate plan.',
+                'plan_id' => 'Select an active Retail, Small Business, or Corporate plan.',
             ]);
         }
     }
@@ -45,6 +49,10 @@ class BusinessPlanCheckoutService
             return (int) $plan->included_members;
         }
 
+        if (($plan->category ?? '') === 'retail') {
+            return 1;
+        }
+
         return null;
     }
 
@@ -54,43 +62,30 @@ class BusinessPlanCheckoutService
     }
 
     /**
-     * @return array{base: float, tax: float, total: float, seats: int}|null
+     * @return array{base: float, tax: float, total: float, seats: int, rate: float, exempt: bool}|null
      */
-    public function checkoutAmounts(Plan $plan, string $interval): ?array
+    public function checkoutAmounts(Plan $plan, string $interval, ?Company $company = null): ?array
     {
-        $interval = strtolower($interval);
-        $unit = null;
-
-        if ($interval === 'monthly') {
-            $unit = (float) ($plan->price_monthly ?? 0);
-            if ($unit <= 0) {
-                $unit = (float) ($plan->price ?? 0);
-            }
-        } else {
-            $unit = (float) ($plan->price ?? 0);
-            if ($unit <= 0 && (float) ($plan->price_monthly ?? 0) > 0) {
-                $unit = round((float) $plan->price_monthly * 12, 2);
-            }
-        }
-
-        if ($unit <= 0) {
+        $line = $this->draftService->lineAmounts($plan, $interval, $company);
+        if ($line === null) {
             return null;
         }
 
         $seats = $this->purchasedSeatCount($plan);
-        $base = round($unit * $seats, 2);
-        $taxRate = (float) config('usa_payments.tax_rate', 0.10);
-        $tax = round($base * $taxRate, 2);
+        $base = round($line['base'] * $seats, 2);
+        $split = \App\Support\TcaTax::split($base, $company);
 
         return [
-            'base' => $base,
-            'tax' => $tax,
-            'total' => round($base + $tax, 2),
+            'base' => $split['base'],
+            'tax' => $split['tax'],
+            'total' => $split['total'],
             'seats' => $seats,
+            'rate' => $split['rate'],
+            'exempt' => $split['exempt'],
         ];
     }
 
-    public function canCheckoutPlan(Plan $plan, string $interval): bool
+    public function canCheckoutPlan(Plan $plan, string $interval, ?Company $company = null): bool
     {
         if (! UsaPaymentsMembershipCheckoutService::isEnabled()) {
             return false;
@@ -101,7 +96,7 @@ class BusinessPlanCheckoutService
         }
 
         return $this->resolveGatewayPlanId($plan, $interval) !== null
-            && $this->checkoutAmounts($plan, $interval) !== null;
+            && $this->checkoutAmounts($plan, $interval, $company) !== null;
     }
 
     public function resolveGatewayPlanId(Plan $plan, string $interval): ?string
@@ -111,13 +106,170 @@ class BusinessPlanCheckoutService
             return $mapped;
         }
 
-        // Fall back to portal plan code so SMB/Corporate can charge once gateway plans exist with the same IDs.
         $code = trim((string) ($plan->code ?? ''));
 
         return $code !== '' ? $code : null;
     }
 
     /**
+     * Resolve gateway plan id for a multi-employee cart.
+     *
+     * @param  \Illuminate\Support\Collection<int, CompanyEmployeeDraft>  $drafts
+     */
+    public function resolveCartGatewayPlanId($drafts, string $interval): ?string
+    {
+        $configured = trim((string) config('usa_payments.b2b_cart_plan_id', ''));
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        $planIds = $drafts->pluck('plan_id')->unique()->values();
+        if ($planIds->count() === 1) {
+            $plan = Plan::query()->find($planIds->first());
+
+            return $plan ? $this->resolveGatewayPlanId($plan, $interval) : null;
+        }
+
+        // Mixed plans without a configured cart plan: use the first draft's mapped gateway id.
+        $first = $drafts->first()?->plan;
+        if ($first) {
+            return $this->resolveGatewayPlanId($first, $interval);
+        }
+
+        return null;
+    }
+
+    /**
+     * Charge the employee draft cart and provision memberships.
+     *
+     * @param  array<string, mixed>  $billingAddress
+     * @return array{company: Company, provisioned: int, invited: int, amounts: array{base: float, tax: float, total: float}}
+     */
+    public function processCartCheckout(
+        Company $company,
+        User $owner,
+        string $paymentToken,
+        array $billingAddress,
+    ): array {
+        $cart = $this->draftService->assertCartReady($company);
+        $interval = (string) $cart['interval'];
+        $gatewayPlanId = $this->resolveCartGatewayPlanId($cart['drafts'], $interval);
+
+        if ($gatewayPlanId === null) {
+            throw ValidationException::withMessages([
+                'payment' => 'USA Payments cart plan is not configured for this employee mix. Set USA_PAYMENTS_B2B_CART_PLAN_ID or use one plan for all employees.',
+            ]);
+        }
+
+        $firstName = trim((string) ($billingAddress['first_name'] ?? ''));
+        $lastName = trim((string) ($billingAddress['last_name'] ?? ''));
+        $email = strtolower(trim((string) ($billingAddress['email'] ?? $owner->email)));
+        if ($firstName === '' || $lastName === '' || $email === '') {
+            throw ValidationException::withMessages([
+                'first_name' => 'Billing name and email are required.',
+            ]);
+        }
+
+        $amounts = [
+            'base' => $cart['base'],
+            'tax' => $cart['tax'],
+            'total' => $cart['total'],
+        ];
+
+        $response = app(UsaPaymentsSubscriptionService::class)->addSubscription(
+            token: $paymentToken,
+            planId: $gatewayPlanId,
+            email: $email,
+            firstName: $firstName,
+            lastName: $lastName,
+            amount: $amounts['total'],
+            tax: $amounts['tax'],
+            description: $company->name.' — employee cart ('.$cart['count'].')',
+        );
+
+        $parsed = $response->getParsedResponse();
+        if (! $response->isApproved()) {
+            Log::warning('B2B cart USA Payments checkout declined.', [
+                'company_id' => $company->id,
+                'response_code' => $parsed['response_code'] ?? null,
+            ]);
+
+            throw ValidationException::withMessages([
+                'payment' => $parsed['response_code_text'] ?: 'Payment was declined. Please check your card details and try again.',
+            ]);
+        }
+
+        $subscriptionId = trim((string) ($parsed['subscription_id'] ?? $parsed['transactionid'] ?? ''));
+        if ($subscriptionId === '') {
+            $subscriptionId = 'usa-biz-'.Str::uuid()->toString();
+        }
+
+        return DB::transaction(function () use ($company, $owner, $subscriptionId, $amounts, $cart, $interval) {
+            $company->forceFill([
+                'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
+                'activated_at' => now(),
+                'default_plan_id' => null,
+                'seat_limit' => $cart['count'],
+                'billing_provider' => 'usa_payments',
+                'billing_subscription_id' => $subscriptionId,
+                'subscribed_interval' => $interval,
+            ])->save();
+
+            $result = $this->provisionService->provisionPendingDrafts($company->fresh());
+
+            $invoiceNumber = sprintf('BIZ-%d-%s', $company->id, now()->format('YmdHis'));
+            $paidAt = now();
+
+            CompanyPayment::create([
+                'company_id' => $company->id,
+                'invoice_number' => $invoiceNumber,
+                'description' => 'Employee cart activation ('.$cart['count'].' seat'.($cart['count'] === 1 ? '' : 's').')',
+                'employee_count' => (int) $cart['count'],
+                'billing_interval' => $interval,
+                'subtotal' => $amounts['base'],
+                'tax' => $amounts['tax'],
+                'amount' => $amounts['total'],
+                'currency' => 'USD',
+                'status' => 'paid',
+                'provider' => 'usa_payments',
+                'provider_reference' => $subscriptionId,
+                'paid_at' => $paidAt,
+            ]);
+
+            PortalInvite::notifyAdmins(
+                subject: 'Admin alert: online payment received — '.$company->name,
+                headline: 'You received an online company payment in the HERO portal.',
+                detailLines: [
+                    'Company: '.$company->name,
+                    'Invoice #: '.$invoiceNumber,
+                    'Date: '.$paidAt->format('m.d.Y'),
+                    'Payment received: $'.number_format($amounts['total'], 2).' USD',
+                    'Subtotal: $'.number_format($amounts['base'], 2).' · '.\App\Support\TcaTax::taxLineLabel($company).': $'.number_format($amounts['tax'], 2),
+                    'Gateway: USA Payments',
+                    'Gateway transaction / subscription ID: '.$subscriptionId,
+                    'Payer (HR): '.$owner->name.' <'.$owner->email.'>',
+                    'Billing email: '.($company->billing_email ?: $owner->email),
+                    'Employees provisioned: '.$result['provisioned'],
+                    'Invites emailed (temp passwords): '.$result['invited'],
+                    'Billing interval: '.$interval,
+                    'Seat limit after payment: '.$cart['count'],
+                ],
+                actionUrl: route('admin.companies.show', $company, true),
+                actionLabel: 'Open company in admin',
+            );
+
+            return [
+                'company' => $company->fresh(['ownerUser']),
+                'provisioned' => $result['provisioned'],
+                'invited' => $result['invited'],
+                'amounts' => $amounts,
+            ];
+        });
+    }
+
+    /**
+     * Legacy single-plan checkout (kept for compatibility; prefer processCartCheckout).
+     *
      * @param  array<string, mixed>  $billingAddress
      */
     public function processCheckout(
@@ -137,7 +289,7 @@ class BusinessPlanCheckoutService
         $this->assertBusinessPlan($plan);
 
         $gatewayPlanId = $this->resolveGatewayPlanId($plan, $interval);
-        $amounts = $this->checkoutAmounts($plan, $interval);
+        $amounts = $this->checkoutAmounts($plan, $interval, $company);
         if ($gatewayPlanId === null || $amounts === null) {
             throw ValidationException::withMessages([
                 'plan_id' => 'This plan is not available for USA Payments checkout.',
@@ -188,7 +340,7 @@ class BusinessPlanCheckoutService
             $company->forceFill([
                 'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
                 'activated_at' => now(),
-                'default_plan_id' => $plan->id,
+                'default_plan_id' => null,
                 'seat_limit' => $seatLimit,
                 'billing_provider' => 'usa_payments',
                 'billing_subscription_id' => $subscriptionId,
@@ -213,7 +365,7 @@ class BusinessPlanCheckoutService
                 actionLabel: 'Open companies list',
             );
 
-            return $company->fresh(['defaultPlan', 'ownerUser']);
+            return $company->fresh(['ownerUser']);
         });
     }
 }

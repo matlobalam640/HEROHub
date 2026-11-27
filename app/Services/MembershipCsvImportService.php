@@ -8,6 +8,7 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
 use App\Support\MembershipNumberGenerator;
+use App\Support\PortalInvite;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -219,8 +220,10 @@ class MembershipCsvImportService
                     $issues[] = 'Retail (b2c) rows must use a retail plan, not a business/corporate plan.';
                     $level = 'error';
                 }
-                if (in_array($recordType, ['b2b_company', 'b2b_employee'], true) && ! $plan->isBusinessCategory()) {
-                    $issues[] = 'Business rows must use a business or corporate plan (e.g. SMB_TEAM, ENTERPRISE).';
+                if (in_array($recordType, ['b2b_company', 'b2b_employee'], true)
+                    && ! $plan->isBusinessCategory()
+                    && ! $plan->isRetailCategory()) {
+                    $issues[] = 'Business rows must use a retail, business, or corporate plan.';
                     $level = 'error';
                 }
             }
@@ -237,17 +240,15 @@ class MembershipCsvImportService
                 $level = 'error';
             }
 
-            if ($recordType === 'b2b_employee' && $companyName !== '') {
-                if (! isset($existingCompanies[$companyName]) && ! isset($companyNamesInFile[$companyName])) {
-                    $issues[] = 'Company not found — add a b2b_company row for this company_name first, or create the company in admin.';
-                    $level = 'error';
-                }
+            if ($recordType === 'b2b_company') {
+                $issues[] = 'Companies cannot be imported — enroll them at /admin/business-enrollment, then import employees with b2b_employee.';
+                $level = 'error';
             }
 
-            if ($recordType === 'b2b_company') {
-                $issues[] = 'Will create or update company record and assign HR portal owner.';
-                if ($level !== 'error') {
-                    $level = 'warn';
+            if ($recordType === 'b2b_employee' && $companyName !== '') {
+                if (! isset($existingCompanies[$companyName])) {
+                    $issues[] = 'Company not found — enroll the business at /admin/business-enrollment first, then import employees.';
+                    $level = 'error';
                 }
             }
 
@@ -353,6 +354,7 @@ class MembershipCsvImportService
             'updated_memberships' => 0,
             'created_members' => 0,
             'updated_members' => 0,
+            'invites_sent' => 0,
             'skipped' => 0,
             'errors' => 0,
             'messages' => [],
@@ -400,9 +402,8 @@ class MembershipCsvImportService
                     $planId = $plansByCode[strtoupper((string) $row['plan_code'])];
 
                     if ($recordType === 'b2b_company') {
-                        $company = $this->importBusinessCompany($row, (int) $planId, $result);
-                        $companiesTouched[$company->id] = $company;
-                        $result['messages'][] = "Line {$line}: company \"{$company->name}\" ready for employee imports.";
+                        $result['errors']++;
+                        $result['messages'][] = "Line {$line}: skipped — companies are created only via Business enroll (/admin/business-enrollment).";
 
                         return;
                     }
@@ -469,27 +470,6 @@ class MembershipCsvImportService
             '',
             '',
         ]);
-        $company = implode(',', [
-            'b2b_company',
-            'hr@acme.test',
-            'Alice',
-            'Owner',
-            'SMB_TEAM',
-            '',
-            'active',
-            '',
-            '',
-            '+1 555 010 1000',
-            'manual',
-            '',
-            'yes',
-            'Acme Logistics',
-            'billing@acme.test',
-            '+1 555 010 1000',
-            'Miami',
-            'US',
-            '',
-        ]);
         $employee = implode(',', [
             'b2b_employee',
             '',
@@ -512,7 +492,7 @@ class MembershipCsvImportService
             '1990-01-15',
         ]);
 
-        return $headers."\n".$b2c."\n".$company."\n".$employee."\n";
+        return $headers."\n".$b2c."\n".$employee."\n";
     }
 
     /**
@@ -527,6 +507,7 @@ class MembershipCsvImportService
         $subscriptionId = trim((string) ($row['billing_subscription_id'] ?? ''));
 
         $user = User::query()->where('email', $email)->first();
+        $userCreated = false;
         if (! $user) {
             $user = User::create([
                 'name' => $displayName,
@@ -536,6 +517,7 @@ class MembershipCsvImportService
             ]);
             $user->assignRole('customer');
             $result['created_users']++;
+            $userCreated = true;
         } else {
             if ($user->name !== $displayName && $displayName !== '') {
                 $user->name = $displayName;
@@ -619,7 +601,18 @@ class MembershipCsvImportService
             }
         }
 
-        $result['messages'][] = "Line {$line}: imported B2C {$membership->membership_number} for {$email}.";
+        if ($userCreated) {
+            $membership->loadMissing('plan');
+            PortalInvite::sendMemberPortalInvite(
+                user: $user,
+                membershipNumber: (string) $membership->membership_number,
+                planName: $membership->plan?->name,
+            );
+            $result['invites_sent'] = ($result['invites_sent'] ?? 0) + 1;
+        }
+
+        $result['messages'][] = "Line {$line}: imported B2C {$membership->membership_number} for {$email}"
+            .($userCreated ? ' (portal invite sent)' : '').'.';
     }
 
     /**
@@ -643,7 +636,6 @@ class MembershipCsvImportService
                 'phone' => trim((string) ($row['company_phone'] ?? '')) ?: trim((string) ($row['phone'] ?? '')) ?: null,
                 'city' => trim((string) ($row['company_city'] ?? '')) ?: null,
                 'country' => trim((string) ($row['company_country'] ?? '')) ?: null,
-                'default_plan_id' => $planId,
             ]);
             $result['created_companies']++;
         } else {
@@ -652,7 +644,6 @@ class MembershipCsvImportService
                 'phone' => trim((string) ($row['company_phone'] ?? '')) ?: $company->phone,
                 'city' => trim((string) ($row['company_city'] ?? '')) ?: $company->city,
                 'country' => trim((string) ($row['company_country'] ?? '')) ?: $company->country,
-                'default_plan_id' => $planId,
             ]);
             if ($company->isDirty()) {
                 $company->save();
@@ -661,6 +652,7 @@ class MembershipCsvImportService
         }
 
         $user = User::query()->where('email', $email)->first();
+        $userCreated = false;
         if (! $user) {
             $user = User::create([
                 'name' => $displayName,
@@ -669,6 +661,7 @@ class MembershipCsvImportService
                 'email_verified_at' => now(),
             ]);
             $result['created_users']++;
+            $userCreated = true;
         } elseif ($user->name !== $displayName && $displayName !== '') {
             $user->name = $displayName;
             $user->save();
@@ -685,6 +678,20 @@ class MembershipCsvImportService
             if (! $isNew && ! isset($result['updated_companies'])) {
                 $result['updated_companies']++;
             }
+        }
+
+        if ($userCreated) {
+            PortalInvite::sendCredentialsInvite(
+                user: $user,
+                subject: 'Your HERO company portal invitation',
+                headline: 'Your company portal is ready — sign in with the credentials below.',
+                detailLines: [
+                    'Company: '.$company->name,
+                ],
+                issueNewPassword: true,
+                actionLabel: 'Sign in to the portal',
+            );
+            $result['invites_sent'] = ($result['invites_sent'] ?? 0) + 1;
         }
 
         return $company->fresh();

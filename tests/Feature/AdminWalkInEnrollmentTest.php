@@ -10,6 +10,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class AdminWalkInEnrollmentTest extends TestCase
@@ -20,10 +21,14 @@ class AdminWalkInEnrollmentTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
+        Mail::fake();
 
         config([
             'usa_payments.security_key' => 'test-security-key',
             'usa_payments.tokenization_key' => 'test-tokenization-key',
+            'usa_payments.tax_rate' => 0.10,
+            'usa_payments.plan_ids.HR-02' => ['yearly' => 'HR-02Y', 'monthly' => 'HR-02M'],
+            'usa_payments.plan_ids.SMB-02' => ['yearly' => 'SMB-02Y'],
         ]);
     }
 
@@ -124,7 +129,43 @@ class AdminWalkInEnrollmentTest extends TestCase
         $this->assertNotNull($membership);
         $this->assertSame('active', $membership->status);
         $this->assertSame('manual', $membership->billing_provider);
+        $this->assertSame('manual', $membership->enrollment_payment_method);
+        $this->assertEquals(199.99, (float) $membership->payment_base_amount);
+        $this->assertEquals(20.00, (float) $membership->payment_tax_amount);
+        $this->assertEquals(219.99, (float) $membership->payment_total_amount);
         $this->assertMatchesRegularExpression('/^HERO-WLK-\d{4}-\d{6}$/', $membership->membership_number);
+    }
+
+    public function test_email_payment_link_walk_in_creates_pending_membership_and_sends_pay_email(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $plan = $this->createRetailPlan();
+
+        $this->actingAs($admin)
+            ->post(route('admin.enrollment.store'), [
+                'plan_id' => $plan->id,
+                'interval' => 'yearly',
+                'payment_method' => 'email_link',
+                'first_name' => 'Pay',
+                'last_name' => 'Later',
+                'email' => 'pay.later@example.com',
+            ])
+            ->assertRedirect(route('admin.enrollment.index'))
+            ->assertSessionHas('status');
+
+        $membership = Membership::query()->whereHas('accountUser', fn ($q) => $q->where('email', 'pay.later@example.com'))->first();
+        $this->assertNotNull($membership);
+        $this->assertSame('inactive', $membership->status);
+        $this->assertSame('email_link', $membership->enrollment_payment_method);
+        $this->assertNotEmpty($membership->payment_link_token);
+        $this->assertEquals(219.99, (float) $membership->payment_total_amount);
+
+        Mail::assertQueued(\App\Mail\Membership\UserMembershipEventMail::class);
+
+        $this->get(route('walk-in.pay.show', ['token' => $membership->payment_link_token]))
+            ->assertOk()
+            ->assertSee('Complete your membership payment', false);
     }
 
     public function test_usa_payments_walk_in_flow_activates_membership_after_checkout(): void

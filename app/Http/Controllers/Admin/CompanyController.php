@@ -4,11 +4,29 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company;
+use App\Models\CompanyEmployeeDraft;
+use App\Models\Membership;
+use App\Models\Plan;
+use App\Services\BusinessEnrollmentService;
+use App\Services\BusinessPlanCheckoutService;
+use App\Services\CompanyEmployeeDraftService;
+use App\Support\InvoicePdfPresenter;
+use App\Support\TcaTax;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CompanyController extends Controller
 {
+    public function __construct(
+        private readonly CompanyEmployeeDraftService $draftService,
+        private readonly BusinessEnrollmentService $enrollmentService,
+    ) {}
+
     public function index(Request $request): View
     {
         abort_unless($request->user()?->hasRole('admin'), 403);
@@ -16,10 +34,11 @@ class CompanyController extends Controller
         $search = trim((string) $request->query('q', ''));
 
         $companies = Company::query()
-            ->with(['ownerUser', 'defaultPlan'])
+            ->with(['ownerUser'])
             ->withCount([
                 'memberships',
                 'memberships as active_memberships_count' => fn ($query) => $query->where('status', 'active'),
+                'pendingEmployeeDrafts as pending_drafts_count',
             ])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($inner) use ($search) {
@@ -36,5 +55,200 @@ class CompanyController extends Controller
             'companies' => $companies,
             'search' => $search,
         ]);
+    }
+
+    public function show(Request $request, Company $company): View
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $company->load(['ownerUser', 'taxExemptSetBy']);
+        $cart = $this->draftService->cartSummary($company);
+
+        $plans = Plan::query()
+            ->where('active', true)
+            ->whereIn('category', BusinessPlanCheckoutService::ALLOWED_CATEGORIES)
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+
+        $employees = Membership::query()
+            ->with(['plan', 'members'])
+            ->where('company_id', $company->id)
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
+
+        return view('admin.companies.show', [
+            'company' => $company,
+            'cart' => $cart,
+            'plans' => $plans,
+            'employees' => $employees,
+        ]);
+    }
+
+    public function storeDraft(Request $request, Company $company): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:80'],
+            'last_name' => ['required', 'string', 'max:80'],
+            'email' => ['required', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
+            'arrival_date' => ['nullable', 'date'],
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'billing_interval' => ['required', 'in:yearly,monthly,onetime'],
+        ]);
+
+        $this->draftService->createDraft($company, $validated, $request->user());
+
+        return back()->with('status', 'Employee draft added. Notify HR when the cart is ready so they can pay from the portal.');
+    }
+
+    public function storeDraftsBulk(Request $request, Company $company): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $validated = $request->validate([
+            'employees' => ['required', 'array', 'min:1'],
+            'employees.*.first_name' => ['required', 'string', 'max:80'],
+            'employees.*.last_name' => ['required', 'string', 'max:80'],
+            'employees.*.email' => ['required', 'email', 'max:255'],
+            'employees.*.phone' => ['nullable', 'string', 'max:30'],
+            'employees.*.date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
+            'employees.*.arrival_date' => ['nullable', 'date'],
+            'employees.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'employees.*.billing_interval' => ['required', 'in:yearly,monthly,onetime'],
+            'payment_decision' => ['required', 'in:needs_collect,already_paid'],
+            'invoice_reference' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:80'],
+            'payment_source' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:120'],
+        ], [
+            'payment_decision.required' => 'Choose whether payment still needs to be collected or is already paid.',
+            'invoice_reference.required_if' => 'Enter the invoice reference for the already-paid payment.',
+            'payment_source.required_if' => 'Enter the payment source for the already-paid payment.',
+        ]);
+
+        $paymentDecision = $validated['payment_decision'];
+        $invoiceReference = trim((string) ($validated['invoice_reference'] ?? ''));
+        $paymentSource = trim((string) ($validated['payment_source'] ?? ''));
+
+        $rows = array_map(function (array $row) use ($paymentDecision, $invoiceReference, $paymentSource) {
+            $row['payment_decision'] = $paymentDecision;
+            $row['invoice_reference'] = $paymentDecision === 'already_paid' ? $invoiceReference : null;
+            $row['payment_source'] = $paymentDecision === 'already_paid' ? $paymentSource : null;
+
+            return $row;
+        }, $validated['employees']);
+
+        $created = $this->draftService->createDraftsFromRows($company, $rows, $request->user());
+
+        if (count($created) < 1) {
+            return back()->withErrors(['employees' => 'No valid employee rows were submitted.']);
+        }
+
+        if ($paymentDecision === 'already_paid') {
+            $result = $this->draftService->activateAlreadyPaidDrafts(
+                $company,
+                $created,
+                $invoiceReference,
+                $paymentSource,
+                $request->user(),
+            );
+
+            $status = $result['provisioned'].' employee(s) activated from already-paid invoice '.$invoiceReference
+                .' ('.$paymentSource.'). Total recorded: $'.number_format($result['amounts']['total'], 2).'.'
+                .' '.$result['invited'].' portal invite(s) emailed.';
+
+            if ($company->ownerUser) {
+                $owner = $this->enrollmentService->notifyHrEmployeesActivatedExternally(
+                    $company,
+                    $invoiceReference,
+                    $paymentSource,
+                    $result,
+                );
+                $status .= ' HR notified at '.$owner->email.'.';
+            }
+
+            return redirect()
+                ->route('admin.companies.show', $company)
+                ->with('status', $status);
+        }
+
+        $status = count($created).' employee draft(s) added for HR collection.';
+
+        $cart = $this->draftService->cartSummary($company->fresh());
+        $owner = $this->enrollmentService->notifyHrPendingEmployeeInvoice($company, $cart);
+        $status .= ' HR notified at '.$owner->email.' to pay the cart.';
+
+        return redirect()
+            ->route('admin.companies.show', $company)
+            ->with('status', $status);
+    }
+
+    public function destroyDraft(Request $request, Company $company, CompanyEmployeeDraft $draft): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+        abort_unless($draft->company_id === $company->id, 404);
+
+        $this->draftService->cancelDraft($draft);
+
+        return back()->with('status', 'Employee draft removed.');
+    }
+
+    public function notifyHr(Request $request, Company $company): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $cart = $this->draftService->cartSummary($company);
+        $owner = $this->enrollmentService->notifyHrPendingEmployeeInvoice($company, $cart);
+
+        return back()->with('status', 'Payment summary emailed to '.$owner->email.'.');
+    }
+
+    public function updateTaxExempt(Request $request, Company $company): RedirectResponse
+    {
+        abort_unless($request->user()?->hasRole('admin'), 403);
+
+        $validated = $request->validate([
+            'tax_exempt' => ['sometimes', 'boolean'],
+            'tax_exempt_note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $exempt = $request->boolean('tax_exempt');
+
+        $company->forceFill([
+            'tax_exempt' => $exempt,
+            'tax_exempt_set_at' => $exempt ? now() : null,
+            'tax_exempt_set_by' => $exempt ? $request->user()->id : null,
+            'tax_exempt_note' => $exempt ? trim((string) ($validated['tax_exempt_note'] ?? '')) ?: null : null,
+        ])->save();
+
+        return back()->with(
+            'status',
+            $exempt
+                ? 'Company marked tax-exempt — TCA waived on business cart and invoices.'
+                : 'Company tax exemption removed — TCA will apply again.'
+        );
+    }
+
+    public function downloadTaxExemptConfirmation(Request $request, Company $company): Response|StreamedResponse|BinaryFileResponse|\Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+        abort_unless($company->tax_exempt, 422, 'Company is not marked tax-exempt.');
+
+        $company->loadMissing(['taxExemptSetBy']);
+
+        $pdf = Pdf::loadView('admin.companies.tax-exempt-confirmation-pdf', [
+            'company' => $company,
+            'brand' => InvoicePdfPresenter::brand(),
+            'issuedAt' => now(),
+            'issuedBy' => $request->user(),
+        ]);
+        $pdf->setPaper('a4', 'portrait');
+
+        $slug = preg_replace('/[^A-Za-z0-9\-]+/', '-', strtolower($company->name)) ?: 'company';
+
+        return $pdf->download('HERO-tax-exempt-'.$slug.'.pdf');
     }
 }

@@ -22,12 +22,14 @@
                     <input type="text" class="{{ $inputClass }}" x-model="row.first_name" :name="`{{ $tier }}_enrollments[${index}][first_name]`" placeholder="{{ \App\Support\CorporateFormTranslations::en('first_name') }}">
                     <input type="text" class="{{ $inputClass }}" x-model="row.last_name" :name="`{{ $tier }}_enrollments[${index}][last_name]`" placeholder="{{ \App\Support\CorporateFormTranslations::en('last_name') }}">
                 </div>
-                <select class="{{ $inputClass }} corporate-enrollment-select" x-model="row.plan_id" :name="`{{ $tier }}_enrollments[${index}][plan_id]`">
-                    <option value="">{{ \App\Support\CorporateFormTranslations::en('select_plan') }}</option>
-                    @foreach ($plans as $plan)
-                        <option value="{{ $plan->id }}">{{ $plan->name }} ({{ $plan->code }})</option>
-                    @endforeach
-                </select>
+                <x-plan-select-alpine-row
+                    :plans="$plans"
+                    name-expr="`{{ $tier }}_enrollments[${index}][plan_id]`"
+                    model="row.plan_id"
+                    :placeholder="\App\Support\CorporateFormTranslations::en('select_plan')"
+                    search-placeholder="Search plans…"
+                    class="{{ $inputClass }} corporate-enrollment-select w-full"
+                />
                 <input type="text" class="{{ $inputClass }} hero-date-input" x-model="row.date_of_birth" :name="`{{ $tier }}_enrollments[${index}][date_of_birth]`" data-max-date="{{ now()->format('Y-m-d') }}" autocomplete="off" placeholder="{{ \App\Support\CorporateFormTranslations::en('date_of_birth') }}">
                 <button type="button" class="corporate-enrollment-remove" x-show="{{ $tier }}.length > 1" @click="removeTier('{{ $tier }}', index)">
                     {{ \App\Support\CorporateFormTranslations::en('remove') }}

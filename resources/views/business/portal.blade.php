@@ -24,51 +24,18 @@
                 <p class="mt-1 text-sm text-slate-700">Ask a HERO administrator to create a company and set you as the HR owner (<code class="text-xs">owner_user_id</code>).</p>
             </div>
         @else
-            <div class="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                <form method="POST" action="{{ route('business.company.switch') }}" class="flex flex-wrap items-end gap-3">
-                    @csrf
-                    <div>
-                        <label for="company_id" class="text-xs font-medium text-slate-600">Organization</label>
-                        <select id="company_id" name="company_id" class="mt-1 min-w-[16rem] rounded-xl border-slate-300 text-sm shadow-sm focus:border-hero-primary focus:ring-hero-primary" onchange="this.form.submit()">
-                            @foreach($companies as $c)
-                                <option value="{{ $c->id }}" @selected($company && $company->id === $c->id)>{{ $c->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <button type="submit" class="rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-hero-primary-hover">Switch</button>
-                </form>
-            </div>
-
             @if($company)
-                @if($company->isPendingPayment())
-                    <div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-slate-900">
-                        <p class="font-semibold">Activate your company plan</p>
-                        <p class="mt-1 text-sm text-slate-700">Choose a Small Business or Corporate plan and pay with USA Payments to unlock employee enrollment.</p>
-                        <a href="{{ route('business.plan-checkout.show') }}" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover">
-                            Select plan &amp; pay
-                        </a>
+                <div class="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Organization</div>
+                            <div class="mt-1 text-lg font-semibold text-slate-900">{{ $company->name }}</div>
+                        </div>
+                        @if ($company->tax_exempt)
+                            <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">Tax exempt (TCA waived)</span>
+                        @endif
                     </div>
-                @else
-                @unless(\App\Support\CorporateEnrollmentRequirement::isComplete($company, \App\Support\CompanyEnrollmentKind::SMALL_BUSINESS))
-                    <div class="rounded-2xl border border-sky-200 bg-sky-50 p-5 text-slate-900">
-                        <p class="font-semibold">{{ \App\Support\SmallBusinessFormTranslations::en('enrollment_banner_title') }}</p>
-                        <p class="mt-1 text-sm text-slate-700">{{ \App\Support\SmallBusinessFormTranslations::en('enrollment_banner_body') }}</p>
-                        <a href="{{ route('business.small-business.enrollment') }}" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">
-                            {{ \App\Support\SmallBusinessFormTranslations::en('enrollment_complete_now') }}
-                        </a>
-                    </div>
-                @endunless
-
-                @unless(\App\Support\CorporateEnrollmentRequirement::isComplete($company, \App\Support\CompanyEnrollmentKind::CORPORATE))
-                    <div class="rounded-2xl border border-teal-200 bg-teal-50 p-5 text-slate-900">
-                        <p class="font-semibold">{{ \App\Support\CorporateFormTranslations::en('enrollment_banner_title') }}</p>
-                        <p class="mt-1 text-sm text-slate-700">{{ \App\Support\CorporateFormTranslations::en('enrollment_banner_body') }}</p>
-                        <a href="{{ route('business.enrollment') }}" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover">
-                            {{ \App\Support\CorporateFormTranslations::en('enrollment_complete_now') }}
-                        </a>
-                    </div>
-                @endunless
-                @endif
+                </div>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
@@ -92,17 +59,13 @@
                 </div>
 
                 <div class="flex flex-wrap gap-3">
-                    <a href="{{ route('business.small-business.enrollment') }}" class="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm font-semibold text-sky-900 shadow-sm hover:border-sky-300">
-                        <i class="fa-solid fa-store" aria-hidden="true"></i>
-                        Small business enrollment
-                    </a>
-                    <a href="{{ route('business.enrollment') }}" class="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-sm font-semibold text-teal-900 shadow-sm hover:border-teal-300">
-                        <i class="fa-solid fa-file-signature" aria-hidden="true"></i>
-                        Corporate enrollment
-                    </a>
                     <a href="{{ route('business.employees.index') }}" class="inline-flex items-center gap-2 rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hero-primary-hover">
                         <i class="fa-solid fa-users" aria-hidden="true"></i>
-                        Employees &amp; coverage
+                        Employees
+                    </a>
+                    <a href="{{ route('business.employees.create') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-hero-primary hover:text-hero-primary">
+                        <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+                        Add Employee
                     </a>
                     <a href="{{ route('business.billing.edit') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-hero-primary hover:text-hero-primary">
                         <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i>

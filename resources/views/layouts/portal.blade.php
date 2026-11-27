@@ -18,6 +18,14 @@
         <script>
             document.documentElement.classList.remove('dark-theme');
             try { localStorage.removeItem('hero_portal_theme'); } catch (e) {}
+            // Apply sidebar offset before Alpine boots to avoid content flashing under the fixed sidebar.
+            try {
+                if (localStorage.getItem('hero_portal_sidebar_collapsed') === '1') {
+                    document.documentElement.classList.add('portal-sidebar-collapsed');
+                } else {
+                    document.documentElement.classList.remove('portal-sidebar-collapsed');
+                }
+            } catch (e) {}
         </script>
         <style id="hero-portal-topbar-styles">
             html, body {
@@ -72,6 +80,7 @@
                     @if(auth()->user()->hasAnyRole(['admin', 'dispatch']))
                     { label: 'Walk-in member', url: '{{ route('admin.enrollment.index') }}' },
                     { label: 'Business enroll', url: '{{ route('admin.business-enrollment.index') }}' },
+                    { label: 'Org enrollment leads', url: '{{ route('admin.organization-enrollment-requests.index') }}' },
                     @endif
                     { label: 'Memberships', url: '{{ route('portal.coming-soon', ['page' => 'memberships']) }}' },
                     { label: 'Retail Membership Plans', url: '{{ route('portal.plans.retail') }}' },
@@ -92,6 +101,7 @@
                         this.notifications = JSON.parse(localStorage.getItem('hero_portal_notifications') || JSON.stringify(this.notifications));
                         localStorage.removeItem('hero_portal_theme');
                     } catch (e) {}
+                    document.documentElement.classList.toggle('portal-sidebar-collapsed', this.sidebarCollapsed);
                     document.documentElement.classList.remove('dark-theme');
                     document.documentElement.lang = this.locale;
                     this.$watch('searchQuery', (value) => {
@@ -108,6 +118,7 @@
                 },
                 toggleSidebarCollapse() {
                     this.sidebarCollapsed = !this.sidebarCollapsed;
+                    document.documentElement.classList.toggle('portal-sidebar-collapsed', this.sidebarCollapsed);
                     try {
                         localStorage.setItem('hero_portal_sidebar_collapsed', this.sidebarCollapsed ? '1' : '0');
                     } catch (e) {}
@@ -237,13 +248,13 @@
             </div>
 
             <div
-                class="portal-sidebar hidden lg:fixed lg:bottom-0 lg:top-[4.1875rem] lg:z-40 lg:flex lg:flex-col transition-[width] duration-200 ease-out"
+                class="portal-sidebar portal-sidebar--desktop hidden lg:fixed lg:bottom-0 lg:top-[4.1875rem] lg:z-40 lg:flex lg:flex-col lg:w-72 transition-[width] duration-200 ease-out"
                 :class="sidebarCollapsed ? 'lg:w-[88px] portal-sidebar--collapsed' : 'lg:w-72'"
             >
                 @include('layouts.partials.sidebar', ['mobile' => false])
             </div>
 
-            <div class="hero-portal-shell min-w-0 flex-1 transition-[padding] duration-200 ease-out" :class="sidebarCollapsed ? 'lg:pl-[88px]' : 'lg:pl-72'">
+            <div class="hero-portal-shell min-w-0 flex-1 lg:pl-72 transition-[padding] duration-200 ease-out" :class="sidebarCollapsed ? 'lg:pl-[88px]' : 'lg:pl-72'">
                 <header class="hero-portal-topbar">
                     <div class="flex h-16 items-center gap-2 px-4 sm:px-6 lg:px-8">
                         <button

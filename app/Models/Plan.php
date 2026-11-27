@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -219,6 +221,30 @@ class Plan extends Model
     }
 
     /**
+     * Coverage end date from a start date (arrival / activation).
+     * Short-term / one-time plans with coverage_days use that length; otherwise monthly or yearly.
+     */
+    public function coverageEndDateFrom(CarbonInterface|string $start, ?string $checkoutInterval = null): CarbonInterface
+    {
+        $startDay = Carbon::parse($start)->startOfDay();
+        $interval = strtolower((string) ($checkoutInterval ?? $this->billing_interval ?? 'yearly'));
+        $coverageDays = (int) ($this->coverage_days ?? 0);
+
+        if ($coverageDays > 0 && (
+            $this->billing_interval === 'one_time'
+            || in_array($interval, ['onetime', 'one_time'], true)
+        )) {
+            return $startDay->copy()->addDays($coverageDays);
+        }
+
+        if (in_array($interval, ['monthly', 'month'], true) || $this->billing_interval === 'monthly') {
+            return $startDay->copy()->addMonth();
+        }
+
+        return $startDay->copy()->addYear();
+    }
+
+    /**
      * Primary list price line for catalog cards.
      */
     public function catalogPrimaryPriceLine(): string
@@ -279,7 +305,7 @@ class Plan extends Model
     {
         $order = ['10_day', '1_month', 'annual_individual', 'annual_family'];
         $labels = [
-            '10_day' => '10-Day Plans',
+            '10_day' => 'Short-term (10-Day) Plans',
             '1_month' => '1-Month Plans',
             'annual_individual' => 'Annual — Individual',
             'annual_family' => 'Annual — Family',
@@ -373,7 +399,7 @@ class Plan extends Model
     {
         if ($this->retail_subgroup) {
             return match ($this->retail_subgroup) {
-                '10_day' => '10-day',
+                '10_day' => 'Short-term (10-day)',
                 '1_month' => '1-month',
                 'annual_individual' => 'Annual — individual',
                 'annual_family' => 'Annual — family',
@@ -391,5 +417,77 @@ class Plan extends Model
         }
 
         return $this->name ?: '—';
+    }
+
+    /**
+     * Prefixed label for portal plan dropdowns, e.g.
+     * [Retail · Short-term (10-day)] VIP – Individual (HR-01AC)
+     */
+    public function portalSelectLabel(bool $withPrice = false): string
+    {
+        $coverage = $this->dispatchCoverageLevelLabel();
+        $type = $this->dispatchMembershipTypeLabel();
+        $prefixParts = array_values(array_filter([
+            $type !== '—' ? $type : null,
+            ($coverage && $coverage !== '—' && $coverage !== ($this->name ?: '')) ? $coverage : null,
+        ]));
+
+        $prefix = $prefixParts !== [] ? '['.implode(' · ', $prefixParts).'] ' : '';
+        $label = $prefix.($this->name ?: 'Plan').' ('.$this->code.')';
+
+        if ($withPrice) {
+            $price = $this->portalSelectPriceSuffix();
+            if ($price !== null) {
+                $label .= ' — '.$price;
+            }
+        }
+
+        return $label;
+    }
+
+    /**
+     * Normalized search blob for typeahead filtering in plan pickers.
+     */
+    public function portalSelectSearchText(): string
+    {
+        return mb_strtolower(trim(implode(' ', array_filter([
+            $this->code,
+            $this->name,
+            $this->category,
+            $this->tier,
+            $this->retail_subgroup,
+            $this->dispatchMembershipTypeLabel(),
+            $this->dispatchCoverageLevelLabel(),
+            'short term',
+            'short-term',
+            '10 day',
+            '10-day',
+        ]))));
+    }
+
+    /**
+     * @return array{id: int, label: string, search: string, code: string}
+     */
+    public function toPortalSelectOption(bool $withPrice = false): array
+    {
+        return [
+            'id' => (int) $this->id,
+            'label' => $this->portalSelectLabel($withPrice),
+            'search' => $this->portalSelectSearchText(),
+            'code' => (string) $this->code,
+        ];
+    }
+
+    public function portalSelectPriceSuffix(): ?string
+    {
+        if ((float) ($this->price ?? 0) > 0) {
+            return '$'.number_format((float) $this->price, 2);
+        }
+
+        if ((float) ($this->price_monthly ?? 0) > 0) {
+            return '$'.number_format((float) $this->price_monthly, 2).'/mo';
+        }
+
+        return null;
     }
 }

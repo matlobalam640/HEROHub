@@ -1,9 +1,14 @@
 <x-portal-layout>
     <div class="w-full max-w-none space-y-6">
-        <div>
-            @include('customer.membership.partials.portal-eyebrow')
-            <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">Payment history & invoices</h1>
-            <p class="mt-1 text-sm text-slate-600">View past payments and download invoices.</p>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                @include('customer.membership.partials.portal-eyebrow')
+                <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">Payment history & invoices</h1>
+                <p class="mt-1 text-sm text-slate-600">View past payments and download invoices.</p>
+            </div>
+            @if ($membership->tax_exempt)
+                <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">Tax exempt (TCA waived)</span>
+            @endif
         </div>
 
         <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-md shadow-slate-200/50 ring-1 ring-slate-100">

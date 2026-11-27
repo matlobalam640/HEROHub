@@ -66,7 +66,7 @@ class SubscriptionWebhookGatewayPlanTest extends TestCase
         $this->assertDatabaseHas('memberships', [
             'billing_subscription_id' => '12362239268',
             'billing_provider' => 'usa_payments',
-            'status' => 'active',
+            'status' => 'pending_enrollment',
             'membership_number' => $expectedMembershipNumber,
         ]);
 

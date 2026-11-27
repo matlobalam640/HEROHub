@@ -28,12 +28,14 @@
                     <i class="fa-regular fa-calendar smb-enrollment-input-icon" aria-hidden="true"></i>
                     <input type="text" class="{{ $inputClass }} hero-date-input" x-model="row.date_of_birth" :name="`{{ $tier }}_enrollments[${index}][date_of_birth]`" data-max-date="{{ now()->format('Y-m-d') }}" autocomplete="off" placeholder="dd-MMM-yyyy">
                 </div>
-                <select class="{{ $inputClass }} smb-enrollment-select" x-model="row.plan_id" :name="`{{ $tier }}_enrollments[${index}][plan_id]`">
-                    <option value="">{{ \App\Support\SmallBusinessFormTranslations::en('select_plan') }}</option>
-                    @foreach ($plans as $plan)
-                        <option value="{{ $plan->id }}">{{ $plan->name }} ({{ $plan->code }})</option>
-                    @endforeach
-                </select>
+                <x-plan-select-alpine-row
+                    :plans="$plans"
+                    name-expr="`{{ $tier }}_enrollments[${index}][plan_id]`"
+                    model="row.plan_id"
+                    :placeholder="\App\Support\SmallBusinessFormTranslations::en('select_plan')"
+                    search-placeholder="Search plans…"
+                    class="{{ $inputClass }} smb-enrollment-select w-full"
+                />
                 <button type="button" class="smb-enrollment-remove" x-show="{{ $tier }}.length > 1" @click="removeTier('{{ $tier }}', index)">
                     {{ \App\Support\SmallBusinessFormTranslations::en('remove') }}
                 </button>
