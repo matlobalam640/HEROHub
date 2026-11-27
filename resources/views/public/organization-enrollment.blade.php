@@ -272,9 +272,10 @@
 
     {{-- Stepper --}}
     <div class="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
-        <span class="inline-flex w-fit rounded-full bg-[color:var(--enroll-navy)] px-3 py-1 text-xs font-bold text-white">
-            Step <span x-text="step"></span> of 4
-        </span>
+        <span
+            class="inline-flex w-fit rounded-full bg-[color:var(--enroll-navy)] px-3 py-1 text-xs font-bold text-white tracking-normal"
+            x-text="'Step ' + step + ' of 4'"
+        ></span>
         <ol class="enroll-stepper flex-1">
             <template x-for="(label, idx) in ['Company Size','Company Details','Select Plan','Review & Submit']" :key="idx">
                 <li class="enroll-step" :class="{ 'is-active': step === idx + 1, 'is-done': step > idx + 1 }">
