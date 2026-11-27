@@ -197,7 +197,18 @@
 
         <div
             class="rounded-2xl border border-slate-200/80 bg-white shadow-sm"
-            x-data="{ paymentDecision: '{{ old('payment_decision', 'needs_collect') }}', invoiceReference: @js(old('invoice_reference', '')), paymentSource: @js(old('payment_source', '')) }"
+            x-data="{
+                paymentDecision: '{{ old('payment_decision', 'needs_collect') }}',
+                invoiceReference: @js(old('invoice_reference', '')),
+                paymentSource: @js(old('payment_source', '')),
+                fileName: '',
+                clearFile() {
+                    this.fileName = '';
+                    if (this.$refs.csvFile) {
+                        this.$refs.csvFile.value = '';
+                    }
+                },
+            }"
         >
             <div class="border-b border-slate-100 px-6 py-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -224,16 +235,34 @@
                 class="space-y-4 p-6"
             >
                 @csrf
-                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    CSV file *
-                    <input
-                        type="file"
-                        name="file"
-                        accept=".csv,text/csv,text/plain"
-                        required
-                        class="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-800 file:mr-3 file:rounded-lg file:border-0 file:bg-hero-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-hero-primary-hover"
-                    >
-                </label>
+                <div>
+                    <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">CSV file *</div>
+                    <div class="mt-1 flex items-center gap-2">
+                        <input
+                            type="file"
+                            name="file"
+                            x-ref="csvFile"
+                            accept=".csv,text/csv,text/plain"
+                            required
+                            x-on:change="fileName = ($event.target.files && $event.target.files[0]) ? $event.target.files[0].name : ''"
+                            class="block min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-800 file:mr-3 file:rounded-lg file:border-0 file:bg-hero-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-hero-primary-hover"
+                        >
+                        <button
+                            type="button"
+                            x-show="fileName"
+                            x-cloak
+                            x-on:click="clearFile()"
+                            title="Remove selected file"
+                            aria-label="Remove selected file"
+                            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4" aria-hidden="true">
+                                <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+                            </svg>
+                        </button>
+                    </div>
+                    <p x-show="fileName" x-cloak class="mt-1 truncate text-xs text-slate-500" x-text="'Selected: ' + fileName"></p>
+                </div>
                 @error('file')
                     <p class="text-sm text-red-600">{{ $message }}</p>
                 @enderror
