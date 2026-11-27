@@ -9,6 +9,7 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Services\BusinessEnrollmentService;
 use App\Services\BusinessPlanCheckoutService;
+use App\Services\CompanyEmployeeDraftCsvService;
 use App\Services\CompanyEmployeeDraftService;
 use App\Support\InvoicePdfPresenter;
 use App\Support\TcaTax;
@@ -16,6 +17,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -176,6 +178,130 @@ class CompanyController extends Controller
         }
 
         $status = count($created).' employee draft(s) added for HR collection.';
+
+        $cart = $this->draftService->cartSummary($company->fresh());
+        $owner = $this->enrollmentService->notifyHrPendingEmployeeInvoice($company, $cart);
+        $status .= ' HR notified at '.$owner->email.' to pay the cart.';
+
+        return redirect()
+            ->route('admin.companies.show', $company)
+            ->with('status', $status);
+    }
+
+    public function downloadDraftCsvTemplate(Request $request, CompanyEmployeeDraftCsvService $csvService): StreamedResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        return response()->streamDownload(
+            static fn () => print ($csvService->sampleCsvContents()),
+            'company-employee-drafts-template.csv',
+            ['Content-Type' => 'text/csv; charset=UTF-8']
+        );
+    }
+
+    public function importDraftsCsv(Request $request, Company $company, CompanyEmployeeDraftCsvService $csvService): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'payment_decision' => ['required', 'in:needs_collect,already_paid'],
+            'invoice_reference' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:80'],
+            'payment_source' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:120'],
+        ], [
+            'file.required' => 'Choose a CSV file to upload.',
+            'payment_decision.required' => 'Choose whether payment still needs to be collected or is already paid.',
+            'invoice_reference.required_if' => 'Enter the invoice reference for the already-paid payment.',
+            'payment_source.required_if' => 'Enter the payment source for the already-paid payment.',
+        ]);
+
+        $path = $request->file('file')?->getRealPath();
+        if (! is_string($path) || $path === '') {
+            return back()->withErrors(['file' => 'Could not read the uploaded CSV file.']);
+        }
+
+        $paymentDecision = $validated['payment_decision'];
+        $invoiceReference = trim((string) ($validated['invoice_reference'] ?? ''));
+        $paymentSource = trim((string) ($validated['payment_source'] ?? ''));
+
+        try {
+            $analysis = $csvService->analyzeFile($company, $path);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        $rows = [];
+        foreach ($analysis['rows'] as $row) {
+            if (($row['level'] ?? '') === 'error' || empty($row['plan_id'])) {
+                continue;
+            }
+
+            $rows[] = [
+                'first_name' => $row['first_name'],
+                'last_name' => $row['last_name'],
+                'email' => $row['email'],
+                'phone' => $row['phone'] ?? null,
+                'date_of_birth' => $row['date_of_birth'] ?? null,
+                'arrival_date' => $row['arrival_date'] ?? null,
+                'plan_id' => $row['plan_id'],
+                'billing_interval' => $row['billing_interval'] ?? 'yearly',
+                'payment_decision' => $paymentDecision,
+                'invoice_reference' => $paymentDecision === 'already_paid' ? $invoiceReference : null,
+                'payment_source' => $paymentDecision === 'already_paid' ? $paymentSource : null,
+            ];
+        }
+
+        $skipped = (int) ($analysis['summary']['error'] ?? 0);
+
+        if ($rows === []) {
+            $detail = $analysis['messages'] !== []
+                ? ' '.implode(' ', array_slice($analysis['messages'], 0, 5))
+                : '';
+
+            return back()->withErrors(['file' => 'No valid employee rows found in the CSV.'.$detail]);
+        }
+
+        try {
+            $created = $this->draftService->createDraftsFromRows($company, $rows, $request->user());
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        if (count($created) < 1) {
+            return back()->withErrors(['file' => 'No employee drafts were created from the CSV.']);
+        }
+
+        $skipNote = $skipped > 0 ? " {$skipped} row(s) skipped due to errors." : '';
+
+        if ($paymentDecision === 'already_paid') {
+            $result = $this->draftService->activateAlreadyPaidDrafts(
+                $company,
+                $created,
+                $invoiceReference,
+                $paymentSource,
+                $request->user(),
+            );
+
+            $status = $result['provisioned'].' employee(s) activated from CSV (already-paid invoice '.$invoiceReference
+                .' / '.$paymentSource.'). Total recorded: $'.number_format($result['amounts']['total'], 2).'.'
+                .' '.$result['invited'].' portal invite(s) emailed.'.$skipNote;
+
+            if ($company->ownerUser) {
+                $owner = $this->enrollmentService->notifyHrEmployeesActivatedExternally(
+                    $company,
+                    $invoiceReference,
+                    $paymentSource,
+                    $result,
+                );
+                $status .= ' HR notified at '.$owner->email.'.';
+            }
+
+            return redirect()
+                ->route('admin.companies.show', $company)
+                ->with('status', $status);
+        }
+
+        $status = count($created).' employee draft(s) imported from CSV for HR collection.'.$skipNote;
 
         $cart = $this->draftService->cartSummary($company->fresh());
         $owner = $this->enrollmentService->notifyHrPendingEmployeeInvoice($company, $cart);

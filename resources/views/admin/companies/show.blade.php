@@ -195,6 +195,108 @@
             @endif
         </div>
 
+        <div
+            class="rounded-2xl border border-slate-200/80 bg-white shadow-sm"
+            x-data="{ paymentDecision: '{{ old('payment_decision', 'needs_collect') }}', invoiceReference: @js(old('invoice_reference', '')), paymentSource: @js(old('payment_source', '')) }"
+        >
+            <div class="border-b border-slate-100 px-6 py-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <div class="text-sm font-semibold text-slate-900">Upload CSV</div>
+                    <p class="mt-1 text-xs text-slate-500">
+                        Required columns: <span class="font-mono">first_name, last_name, email, plan_code</span>.
+                        Optional: <span class="font-mono">date_of_birth, arrival_date, phone, billing_interval</span>.
+                        All rows must share the same billing interval.
+                    </p>
+                </div>
+                <a
+                    href="{{ route('admin.companies.drafts.csv-template', $company) }}"
+                    data-no-page-loader
+                    class="inline-flex shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                >
+                    Download template
+                </a>
+            </div>
+            <form
+                method="POST"
+                action="{{ route('admin.companies.drafts.csv', $company) }}"
+                enctype="multipart/form-data"
+                class="space-y-4 p-6"
+            >
+                @csrf
+                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    CSV file *
+                    <input
+                        type="file"
+                        name="file"
+                        accept=".csv,text/csv,text/plain"
+                        required
+                        class="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-800 file:mr-3 file:rounded-lg file:border-0 file:bg-hero-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-hero-primary-hover"
+                    >
+                </label>
+                @error('file')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+
+                <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+                    <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Payment decision *</div>
+                    <p class="mt-1 text-xs text-slate-500">Same rules as manual entry — HR pays in portal, or activate now if already paid outside.</p>
+                    <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border bg-white px-3 py-3 text-sm shadow-sm"
+                               :class="paymentDecision === 'needs_collect' ? 'border-hero-primary ring-2 ring-hero-primary/20' : 'border-slate-200'">
+                            <input type="radio" name="payment_decision" value="needs_collect" class="mt-1 border-slate-300 text-hero-primary focus:ring-hero-primary" x-model="paymentDecision" required>
+                            <span>
+                                <span class="block font-semibold text-slate-900">Needs to collect</span>
+                                <span class="mt-0.5 block text-xs text-slate-500">HR will pay this cart from the company portal.</span>
+                            </span>
+                        </label>
+                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border bg-white px-3 py-3 text-sm shadow-sm"
+                               :class="paymentDecision === 'already_paid' ? 'border-hero-primary ring-2 ring-hero-primary/20' : 'border-slate-200'">
+                            <input type="radio" name="payment_decision" value="already_paid" class="mt-1 border-slate-300 text-hero-primary focus:ring-hero-primary" x-model="paymentDecision" required>
+                            <span>
+                                <span class="block font-semibold text-slate-900">Already paid</span>
+                                <span class="mt-0.5 block text-xs text-slate-500">Paid outside the portal as advance — activate now with invoice details.</span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div x-show="paymentDecision === 'already_paid'" x-cloak class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Invoice reference *
+                            <input
+                                type="text"
+                                name="invoice_reference"
+                                x-model="invoiceReference"
+                                :required="paymentDecision === 'already_paid'"
+                                maxlength="80"
+                                placeholder="External invoice / receipt #"
+                                class="mt-1 w-full rounded-lg border-slate-200 text-sm normal-case tracking-normal"
+                            >
+                        </label>
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Payment source *
+                            <input
+                                type="text"
+                                name="payment_source"
+                                x-model="paymentSource"
+                                :required="paymentDecision === 'already_paid'"
+                                maxlength="120"
+                                placeholder="e.g. Wire transfer, bank deposit, check"
+                                class="mt-1 w-full rounded-lg border-slate-200 text-sm normal-case tracking-normal"
+                            >
+                        </label>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                    <button
+                        type="submit"
+                        class="rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover"
+                        x-text="paymentDecision === 'already_paid' ? 'Upload CSV & activate' : 'Upload CSV & notify HR'"
+                    ></button>
+                </div>
+            </form>
+        </div>
+
         <div class="rounded-2xl border border-slate-200/80 bg-white shadow-sm" style="overflow: visible;">
             <div class="border-b border-slate-100 px-6 py-4">
                 <div class="text-sm font-semibold text-slate-900">Add employees on behalf of business</div>

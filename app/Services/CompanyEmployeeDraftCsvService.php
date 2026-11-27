@@ -22,8 +22,8 @@ class CompanyEmployeeDraftCsvService
         $headers = implode(',', ['first_name', 'last_name', 'email', 'date_of_birth', 'arrival_date', 'phone', 'plan_code', 'billing_interval']);
 
         return $headers."\n"
-            ."John,Smith,john.smith@company.test,1990-05-15,2026-12-01,+1 555 010 1001,HR-01AC,onetime\n"
-            ."Jane,Doe,jane.doe@company.test,1988-11-02,2026-12-15,+1 555 010 1002,HR-01AC,onetime\n";
+            ."John,Smith,john.smith@company.test,1990-05-15,2026-12-01,+1 555 010 1001,HB-01,yearly\n"
+            ."Jane,Doe,jane.doe@company.test,1988-11-02,2026-12-15,+1 555 010 1002,HB-02,yearly\n";
     }
 
     /**

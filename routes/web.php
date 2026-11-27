@@ -224,8 +224,10 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/companies')->name('admin.companies.')->group(function () {
         Route::get('/{company}', [CompanyController::class, 'show'])->name('show');
         Route::get('/{company}/tax-exempt-confirmation.pdf', [CompanyController::class, 'downloadTaxExemptConfirmation'])->name('tax-exempt-confirmation');
+        Route::get('/{company}/drafts/csv-template', [CompanyController::class, 'downloadDraftCsvTemplate'])->name('drafts.csv-template');
         Route::post('/{company}/drafts', [CompanyController::class, 'storeDraft'])->name('drafts.store');
         Route::post('/{company}/drafts/bulk', [CompanyController::class, 'storeDraftsBulk'])->name('drafts.bulk');
+        Route::post('/{company}/drafts/csv', [CompanyController::class, 'importDraftsCsv'])->name('drafts.csv');
         Route::delete('/{company}/drafts/{draft}', [CompanyController::class, 'destroyDraft'])->name('drafts.destroy');
         Route::post('/{company}/notify-hr', [CompanyController::class, 'notifyHr'])->name('notify-hr');
     });
