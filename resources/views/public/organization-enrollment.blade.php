@@ -10,24 +10,268 @@
     <link href="https://fonts.bunny.net/css?family=montserrat:500,600,700,800|open-sans:400,500,600,700&display=swap" rel="stylesheet" />
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
-        body { font-family: "Open Sans", ui-sans-serif, system-ui, sans-serif; }
+        :root {
+            --enroll-navy: #0b2a8f;
+            --enroll-navy-deep: #071f6b;
+            --enroll-red: #c41230;
+            --enroll-red-deep: #a10e28;
+            --enroll-muted: #64748b;
+            --enroll-border: #d7deea;
+            --enroll-input: #f4f6fa;
+            --enroll-card-shadow: 0 18px 40px -24px rgba(11, 42, 143, 0.35);
+        }
+        body {
+            font-family: "Open Sans", ui-sans-serif, system-ui, sans-serif;
+            color: #0f172a;
+        }
         .font-display { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; }
         .enroll-canvas {
-            background:
-                radial-gradient(ellipse 80% 50% at 100% 0%, rgba(22, 58, 110, 0.08), transparent 55%),
-                linear-gradient(180deg, #f7f8fb 0%, #eef1f6 100%);
+            position: relative;
             min-height: 100vh;
+            background:
+                radial-gradient(ellipse 70% 45% at 0% 100%, rgba(11, 42, 143, 0.08), transparent 55%),
+                radial-gradient(ellipse 55% 40% at 100% 100%, rgba(196, 18, 48, 0.06), transparent 50%),
+                linear-gradient(180deg, #f7f8fb 0%, #eef2f8 100%);
+            overflow-x: hidden;
         }
-        .step-pill { transition: background .15s, color .15s, box-shadow .15s; }
+        .enroll-map {
+            position: absolute;
+            top: 4.5rem;
+            right: -2rem;
+            width: min(42vw, 420px);
+            opacity: 0.09;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .enroll-brand-bar.hero-site-brand-bar {
+            background: linear-gradient(135deg, #9e0f28 0%, var(--enroll-red) 42%, #d91838 100%);
+            box-shadow: 0 8px 28px -12px rgba(161, 14, 40, 0.55);
+        }
+        .enroll-brand-bar .hero-site-brand-bar__strip {
+            background: linear-gradient(90deg, rgba(255,255,255,0.35), rgba(255,255,255,0.05) 40%, transparent);
+            height: 2px;
+        }
+        .enroll-brand-bar .hero-site-brand-bar__portal-pill {
+            background: transparent;
+            border: 0;
+            box-shadow: none;
+            color: rgba(255,255,255,0.88);
+            letter-spacing: 0.16em;
+            font-size: 0.72rem;
+            padding: 0;
+            border-radius: 0;
+        }
+        .enroll-brand-bar .hero-site-brand-bar__portal-pill::before { display: none; }
+        .enroll-brand-bar .hero-site-brand-bar__center {
+            position: static;
+            transform: none;
+            display: flex;
+            margin-left: 0.75rem;
+        }
+        .enroll-card {
+            background: #fff;
+            border: 1px solid rgba(215, 222, 234, 0.9);
+            border-radius: 1.25rem;
+            box-shadow: var(--enroll-card-shadow);
+        }
+        .enroll-title {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            color: var(--enroll-navy);
+        }
+        .enroll-title::before {
+            content: '';
+            width: 4px;
+            align-self: stretch;
+            min-height: 1.6rem;
+            border-radius: 999px;
+            background: var(--enroll-red);
+        }
+        .enroll-label {
+            display: block;
+            margin-bottom: 0.45rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--enroll-navy);
+        }
+        .enroll-label .req { color: var(--enroll-red); }
+        .enroll-field {
+            position: relative;
+        }
+        .enroll-field > i {
+            position: absolute;
+            left: 0.95rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+            font-size: 0.9rem;
+            pointer-events: none;
+        }
+        .enroll-input,
+        .enroll-select,
+        .enroll-textarea {
+            width: 100%;
+            border: 1px solid var(--enroll-border);
+            background: var(--enroll-input);
+            border-radius: 0.85rem;
+            padding: 0.78rem 0.95rem 0.78rem 2.55rem;
+            font-size: 0.9rem;
+            color: #0f172a;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.65);
+            transition: border-color .15s, box-shadow .15s, background .15s;
+        }
+        .enroll-textarea { padding-left: 0.95rem; min-height: 6rem; resize: vertical; }
+        .enroll-input:focus,
+        .enroll-select:focus,
+        .enroll-textarea:focus {
+            outline: none;
+            background: #fff;
+            border-color: rgba(11, 42, 143, 0.45);
+            box-shadow: 0 0 0 3px rgba(11, 42, 143, 0.12);
+        }
+        .enroll-btn-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.55rem;
+            border-radius: 0.85rem;
+            background: var(--enroll-navy);
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.92rem;
+            padding: 0.85rem 1.25rem;
+            transition: background .15s, transform .15s;
+        }
+        .enroll-btn-primary:hover { background: var(--enroll-navy-deep); }
+        .enroll-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+        .enroll-btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            border-radius: 0.85rem;
+            border: 1.5px solid var(--enroll-navy);
+            color: var(--enroll-navy);
+            background: #fff;
+            font-weight: 700;
+            font-size: 0.92rem;
+            padding: 0.8rem 1.15rem;
+        }
+        .enroll-btn-secondary:hover { background: #f5f7ff; }
+        .enroll-billing {
+            display: inline-flex;
+            gap: 0.4rem;
+            padding: 0.3rem;
+            border: 1px solid var(--enroll-border);
+            border-radius: 0.85rem;
+            background: #fff;
+        }
+        .enroll-billing button {
+            border-radius: 0.65rem;
+            padding: 0.55rem 1rem;
+            font-size: 0.85rem;
+            font-weight: 700;
+            border: 1px solid transparent;
+            color: var(--enroll-navy);
+            background: transparent;
+        }
+        .enroll-billing button.is-active {
+            background: var(--enroll-navy);
+            color: #fff;
+        }
+        .enroll-billing button:not(.is-active) {
+            border-color: rgba(11, 42, 143, 0.25);
+        }
+        .enroll-stepper {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0;
+            position: relative;
+        }
+        .enroll-stepper::before {
+            content: '';
+            position: absolute;
+            left: 12%;
+            right: 12%;
+            top: 14px;
+            height: 2px;
+            background: #d5dceb;
+            z-index: 0;
+        }
+        .enroll-step {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 0.45rem;
+        }
+        .enroll-step__dot {
+            width: 30px;
+            height: 30px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: 800;
+            background: #e8edf6;
+            color: #94a3b8;
+            border: 2px solid #e8edf6;
+        }
+        .enroll-step.is-done .enroll-step__dot,
+        .enroll-step.is-active .enroll-step__dot {
+            background: var(--enroll-navy);
+            border-color: var(--enroll-navy);
+            color: #fff;
+        }
+        .enroll-step__label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #94a3b8;
+            letter-spacing: 0.01em;
+        }
+        .enroll-step.is-active .enroll-step__label {
+            color: var(--enroll-navy);
+            font-weight: 800;
+        }
+        .enroll-step.is-done .enroll-step__label { color: var(--enroll-navy); }
+        .enroll-side-item {
+            display: flex;
+            gap: 0.85rem;
+            align-items: flex-start;
+        }
+        .enroll-side-icon {
+            width: 2.5rem;
+            height: 2.5rem;
+            border-radius: 0.75rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 0.95rem;
+        }
+        .enroll-side-icon.is-blue { background: rgba(11, 42, 143, 0.1); color: var(--enroll-navy); }
+        .enroll-side-icon.is-red { background: rgba(196, 18, 48, 0.1); color: var(--enroll-red); }
         .plan-card input[type=number]::-webkit-outer-spin-button,
         .plan-card input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        @media (max-width: 640px) {
+            .enroll-step__label { font-size: 0.62rem; }
+            .enroll-stepper::before { left: 10%; right: 10%; }
+        }
     </style>
 </head>
-<body class="enroll-canvas text-slate-900 antialiased">
+<body class="enroll-canvas antialiased">
 @include('layouts.partials.hero-site-brand-bar', [
-    'portalLabel' => 'Organization Enrollment',
+    'portalLabel' => ($initialSegment === 'corporate' ? 'CORPORATE ENROLLMENT' : 'SMALL BUSINESS ENROLLMENT'),
     'homeUrl' => 'https://www.heroclientrescue.com/',
+    'showWebsiteLink' => false,
 ])
+<script>
+    document.querySelector('.hero-site-brand-bar')?.classList.add('enroll-brand-bar');
+</script>
 
 @php
     $sbPlans = $smallBusinessPlans->map(fn ($p) => [
@@ -53,8 +297,12 @@
     $taxRate = \App\Support\TcaTax::configuredRate();
 @endphp
 
+<svg class="enroll-map" viewBox="0 0 320 280" fill="none" aria-hidden="true">
+    <path fill="#0b2a8f" d="M38 92c18-28 48-46 86-52 22-4 44 2 62 14 14 9 28 12 44 8 18-5 34 4 42 20 7 14 4 30-6 42-8 10-8 24 1 34 10 12 8 30-4 40-14 12-34 14-52 8-16-5-34-2-46 10-14 14-36 18-54 10-20-9-28-30-22-50 4-14-2-28-14-36-16-11-22-30-15-48z"/>
+</svg>
+
 <div
-    class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-12"
+    class="relative z-10 mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10"
     x-data="orgEnroll({
         segment: @js($initialSegment),
         sbPlans: @js($sbPlans),
@@ -62,22 +310,27 @@
         taxRate: {{ $taxRate }},
         industries: @js($industries),
     })"
+    x-init="$watch('segment', () => syncPortalLabel()); syncPortalLabel()"
 >
-    <div class="mb-8 max-w-3xl">
-        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--hero-primary)]">Organization enrollment</p>
-        <h1 class="font-display mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Enroll Your Business in HERO Coverage</h1>
-        <p class="mt-3 text-base text-slate-600">Companies, embassies, NGOs, and organizations can enroll staff online with minimal back-and-forth.</p>
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--enroll-red)]" x-text="segmentLabel().toUpperCase() + ' · HERO CLIENT RESCUE S.A.'"></p>
+            <h1 class="font-display mt-2 text-2xl font-extrabold tracking-tight text-[color:var(--enroll-navy)] sm:text-3xl" x-text="segmentLabel() + ' Enrollment'"></h1>
+        </div>
+        <div class="rounded-full bg-white/80 px-3 py-1 text-xs font-bold text-[color:var(--enroll-navy)] ring-1 ring-[color:var(--enroll-border)]">
+            Step <span x-text="step"></span> of 4
+        </div>
     </div>
 
     {{-- Stepper --}}
-    <ol class="mb-8 grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <ol class="enroll-stepper mb-8">
         <template x-for="(label, idx) in ['Company Size','Company Details','Select Plan','Review & Submit']" :key="idx">
-            <li class="step-pill flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"
-                :class="step === idx + 1 ? 'border-[color:var(--hero-primary)] bg-[color:var(--hero-primary)] text-white shadow-sm' : (step > idx + 1 ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-500')">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold"
-                      :class="step === idx + 1 ? 'bg-white/20' : (step > idx + 1 ? 'bg-emerald-200 text-emerald-900' : 'bg-slate-100')"
-                      x-text="idx + 1"></span>
-                <span class="truncate font-semibold" x-text="label"></span>
+            <li class="enroll-step" :class="{ 'is-active': step === idx + 1, 'is-done': step > idx + 1 }">
+                <span class="enroll-step__dot">
+                    <template x-if="step > idx + 1"><i class="fa-solid fa-check text-[0.7rem]"></i></template>
+                    <template x-if="step <= idx + 1"><span x-text="idx + 1"></span></template>
+                </span>
+                <span class="enroll-step__label" x-text="label"></span>
             </li>
         </template>
     </ol>
@@ -96,6 +349,7 @@
         @csrf
         <input type="hidden" name="segment" :value="segment">
         <input type="hidden" name="billing_cycle" :value="billingCycle">
+        <input type="hidden" name="employee_count" :value="employeeCount">
         <input type="hidden" name="authorized" value="1" x-ref="authorizedInput" disabled>
         <template x-for="(row, i) in selectedPlanPayload()" :key="row.plan_id">
             <div>
@@ -104,118 +358,152 @@
             </div>
         </template>
 
-        <div class="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_320px]">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div class="space-y-6">
                 {{-- Step 1 --}}
-                <div x-show="step === 1" x-cloak class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                    <h2 class="font-display text-xl font-bold text-slate-900">Select Your Company Size</h2>
+                <div x-show="step === 1" x-cloak class="enroll-card p-6 sm:p-8">
+                    <h2 class="enroll-title font-display text-xl font-extrabold">Select Your Company Size</h2>
                     <div class="mt-6 grid gap-4 sm:grid-cols-2">
-                        <button type="button" @click="segment = 'small_business'"
+                        <button type="button" @click="segment = 'small_business'; if (employeeCount < 25 || employeeCount > 399) employeeCount = 25"
                                 class="rounded-2xl border-2 p-5 text-left transition"
-                                :class="segment === 'small_business' ? 'border-[color:var(--hero-primary)] bg-slate-50' : 'border-slate-200 hover:border-slate-300'">
+                                :class="segment === 'small_business' ? 'border-[color:var(--enroll-navy)] bg-[#f5f7ff]' : 'border-slate-200 hover:border-slate-300'">
                             <div class="flex items-center justify-between">
-                                <span class="font-display text-lg font-bold">Small Business</span>
-                                <span class="h-4 w-4 rounded-full border-2" :class="segment === 'small_business' ? 'border-[color:var(--hero-primary)] bg-[color:var(--hero-primary)]' : 'border-slate-300'"></span>
+                                <span class="font-display text-lg font-bold text-[color:var(--enroll-navy)]">Small Business</span>
+                                <span class="flex h-5 w-5 items-center justify-center rounded-full border-2" :class="segment === 'small_business' ? 'border-[color:var(--enroll-navy)] bg-[color:var(--enroll-navy)] text-white' : 'border-slate-300'">
+                                    <i class="fa-solid fa-check text-[0.6rem]" x-show="segment === 'small_business'"></i>
+                                </span>
                             </div>
-                            <p class="mt-2 text-sm text-slate-600">(25–400 employees)</p>
+                            <p class="mt-2 text-sm text-slate-600">25–399 employees</p>
                         </button>
-                        <button type="button" @click="segment = 'corporate'"
+                        <button type="button" @click="segment = 'corporate'; if (employeeCount < 400) employeeCount = 400"
                                 class="rounded-2xl border-2 p-5 text-left transition"
-                                :class="segment === 'corporate' ? 'border-[color:var(--hero-primary)] bg-slate-50' : 'border-slate-200 hover:border-slate-300'">
+                                :class="segment === 'corporate' ? 'border-[color:var(--enroll-navy)] bg-[#f5f7ff]' : 'border-slate-200 hover:border-slate-300'">
                             <div class="flex items-center justify-between">
-                                <span class="font-display text-lg font-bold">Corporate</span>
-                                <span class="h-4 w-4 rounded-full border-2" :class="segment === 'corporate' ? 'border-[color:var(--hero-primary)] bg-[color:var(--hero-primary)]' : 'border-slate-300'"></span>
+                                <span class="font-display text-lg font-bold text-[color:var(--enroll-navy)]">Corporate</span>
+                                <span class="flex h-5 w-5 items-center justify-center rounded-full border-2" :class="segment === 'corporate' ? 'border-[color:var(--enroll-navy)] bg-[color:var(--enroll-navy)] text-white' : 'border-slate-300'">
+                                    <i class="fa-solid fa-check text-[0.6rem]" x-show="segment === 'corporate'"></i>
+                                </span>
                             </div>
-                            <p class="mt-2 text-sm text-slate-600">(400+ employees)</p>
+                            <p class="mt-2 text-sm text-slate-600">400+ employees</p>
                         </button>
                     </div>
-                    <label class="mt-6 block text-sm font-semibold text-slate-700">Number of Employees</label>
-                    <input type="number" name="employee_count" min="1" x-model.number="employeeCount"
-                           class="mt-2 w-full max-w-xs rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20"
-                           value="{{ old('employee_count', 25) }}">
                     <div class="mt-8 flex justify-end">
-                        <button type="button" @click="step = 2" class="rounded-xl bg-[color:var(--hero-primary)] px-5 py-3 text-sm font-semibold text-white hover:opacity-95">Continue to Enrollment →</button>
+                        <button type="button" @click="step = 2" class="enroll-btn-primary">
+                            Continue to Enrollment <i class="fa-solid fa-arrow-right text-xs"></i>
+                        </button>
                     </div>
                 </div>
 
                 {{-- Step 2 --}}
-                <div x-show="step === 2" x-cloak class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                    <h2 class="font-display text-xl font-bold text-slate-900">Tell Us About Your Company</h2>
-                    <div class="mt-6 grid gap-4 sm:grid-cols-2">
-                        <div class="sm:col-span-2">
-                            <label class="block text-sm font-semibold text-slate-700">Company / Organization Name <span class="text-red-500">*</span></label>
-                            <input name="company_name" required x-model="companyName" value="{{ old('company_name') }}" placeholder="e.g., Global Logistics S.A."
-                                   class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">
+                <div x-show="step === 2" x-cloak class="enroll-card p-6 sm:p-8">
+                    <h2 class="enroll-title font-display text-xl font-extrabold">Tell Us About Your Company</h2>
+
+                    <div class="mt-6 grid gap-x-5 gap-y-4 sm:grid-cols-2">
+                        <div>
+                            <label class="enroll-label">Company / Organization Name <span class="req">*</span></label>
+                            <div class="enroll-field">
+                                <i class="fa-solid fa-building"></i>
+                                <input name="company_name" required x-model="companyName" value="{{ old('company_name') }}" placeholder="e.g., Global Logistics S.A." class="enroll-input">
+                            </div>
                         </div>
                         <div>
-                            <label class="block text-sm font-semibold text-slate-700">Industry / Organization Type <span class="text-red-500">*</span></label>
-                            <select name="industry" required x-model="industry" class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">
-                                <option value="">Select…</option>
-                                <template x-for="ind in industries" :key="ind">
-                                    <option :value="ind" x-text="ind" :selected="industry === ind"></option>
-                                </template>
-                            </select>
+                            <label class="enroll-label">Industry / Organization Type <span class="req">*</span></label>
+                            <div class="enroll-field">
+                                <i class="fa-solid fa-briefcase"></i>
+                                <select name="industry" required x-model="industry" class="enroll-select">
+                                    <option value="">Select industry…</option>
+                                    <template x-for="ind in industries" :key="ind">
+                                        <option :value="ind" x-text="ind" :selected="industry === ind"></option>
+                                    </template>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="enroll-label">Point of Contact Full Name <span class="req">*</span></label>
+                            <div class="enroll-field">
+                                <i class="fa-solid fa-user"></i>
+                                <input name="contact_name" required x-model="contactName" value="{{ old('contact_name') }}" placeholder="e.g., Marie Dupont" class="enroll-input">
+                            </div>
                         </div>
                         <div>
-                            <label class="block text-sm font-semibold text-slate-700">Point of Contact Full Name <span class="text-red-500">*</span></label>
-                            <input name="contact_name" required x-model="contactName" value="{{ old('contact_name') }}" placeholder="e.g., Marie Dupont"
-                                   class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-slate-700">Position / Title <span class="text-red-500">*</span></label>
-                            <input name="contact_position" required x-model="contactPosition" value="{{ old('contact_position') }}" placeholder="e.g., HR Manager"
-                                   class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-slate-700">Email Address for Portal Setup <span class="text-red-500">*</span></label>
-                            <input type="email" name="contact_email" required x-model="contactEmail" value="{{ old('contact_email') }}"
-                                   class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">
+                            <label class="enroll-label">Email Address for Portal Setup <span class="req">*</span></label>
+                            <div class="enroll-field">
+                                <i class="fa-solid fa-envelope"></i>
+                                <input type="email" name="contact_email" required x-model="contactEmail" value="{{ old('contact_email') }}" placeholder="hr@company.com" class="enroll-input">
+                            </div>
                             <p class="mt-1 text-xs text-slate-500">This email will be used to create the company portal.</p>
                         </div>
+
                         <div>
-                            <label class="block text-sm font-semibold text-slate-700">Phone / WhatsApp Number <span class="text-red-500">*</span></label>
-                            <input name="contact_phone" required x-model="contactPhone" value="{{ old('contact_phone') }}" placeholder="e.g., +509 37 12 3456"
-                                   class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">
+                            <label class="enroll-label">Phone / WhatsApp Number <span class="req">*</span></label>
+                            <div class="enroll-field">
+                                <i class="fa-solid fa-phone"></i>
+                                <input name="contact_phone" required x-model="contactPhone" value="{{ old('contact_phone') }}" placeholder="e.g., +509 37 12 3456" class="enroll-input">
+                            </div>
                         </div>
-                        <div class="sm:col-span-2">
-                            <label class="block text-sm font-semibold text-slate-700">Company Address / Location <span class="text-red-500">*</span></label>
-                            <input name="address" required x-model="address" value="{{ old('address') }}" placeholder="e.g., 12 Rue des Miracles, Port-au-Prince"
-                                   class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">
+                        <div>
+                            <label class="enroll-label">Company Address / Location <span class="req">*</span></label>
+                            <div class="enroll-field">
+                                <i class="fa-solid fa-location-dot"></i>
+                                <input name="address" required x-model="address" value="{{ old('address') }}" placeholder="e.g., 12 Rue des Miracles, Port-au-Prince" class="enroll-input">
+                            </div>
                         </div>
-                        <div class="sm:col-span-2">
-                            <span class="block text-sm font-semibold text-slate-700">Preferred Billing Cycle</span>
-                            <div class="mt-2 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
-                                <button type="button" @click="billingCycle = 'monthly'" class="rounded-lg px-4 py-2 text-sm font-semibold" :class="billingCycle === 'monthly' ? 'bg-white text-slate-900 shadow' : 'text-slate-500'">Monthly</button>
-                                <button type="button" @click="billingCycle = 'yearly'" class="rounded-lg px-4 py-2 text-sm font-semibold" :class="billingCycle === 'yearly' ? 'bg-white text-slate-900 shadow' : 'text-slate-500'">Yearly</button>
+
+                        <div>
+                            <label class="enroll-label">Position / Title <span class="req">*</span></label>
+                            <div class="enroll-field">
+                                <i class="fa-solid fa-id-badge"></i>
+                                <input name="contact_position" required x-model="contactPosition" value="{{ old('contact_position') }}" placeholder="e.g., HR Manager" class="enroll-input">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="enroll-label">Number of Employees <span class="req">*</span></label>
+                            <div class="enroll-field">
+                                <i class="fa-solid fa-users"></i>
+                                <input type="number" min="1" x-model.number="employeeCount" @change="syncSegmentFromCount()" class="enroll-input" value="{{ old('employee_count', 25) }}">
+                            </div>
+                        </div>
+
+                        <div>
+                            <span class="enroll-label">Preferred Billing Cycle</span>
+                            <div class="enroll-billing">
+                                <button type="button" @click="billingCycle = 'monthly'" :class="{ 'is-active': billingCycle === 'monthly' }">Monthly</button>
+                                <button type="button" @click="billingCycle = 'yearly'" :class="{ 'is-active': billingCycle === 'yearly' }">Yearly</button>
                             </div>
                         </div>
                         <div class="sm:col-span-2">
-                            <label class="block text-sm font-semibold text-slate-700">Notes / Special Requirements</label>
-                            <textarea name="notes" rows="3" x-model="notes" class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">{{ old('notes') }}</textarea>
+                            <label class="enroll-label">Notes / Special Requirements</label>
+                            <textarea name="notes" rows="3" x-model="notes" class="enroll-textarea" placeholder="Anything we should know before setup…">{{ old('notes') }}</textarea>
                         </div>
                     </div>
-                    <div class="mt-8 flex justify-between gap-3">
-                        <button type="button" @click="step = 1" class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Back</button>
-                        <button type="button" @click="if (validateStep2()) step = 3" class="rounded-xl bg-[color:var(--hero-primary)] px-5 py-3 text-sm font-semibold text-white hover:opacity-95">Continue to Plan Selection</button>
+
+                    <div class="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <button type="button" @click="step = 1" class="enroll-btn-secondary">
+                            <i class="fa-solid fa-arrow-left text-xs"></i> Back
+                        </button>
+                        <button type="button" @click="if (validateStep2()) step = 3" class="enroll-btn-primary sm:min-w-[240px]">
+                            Continue to Plan Selection <i class="fa-solid fa-arrow-right text-xs"></i>
+                        </button>
                     </div>
                 </div>
 
                 {{-- Step 3 --}}
                 <div x-show="step === 3" x-cloak class="space-y-4">
-                    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                        <h2 class="font-display text-xl font-bold text-slate-900">Select Coverage Plans & Enter Quantities</h2>
-                        <p class="mt-2 text-sm text-slate-600">Choose one or more plans and enter headcount for each.</p>
+                    <div class="enroll-card p-6 sm:p-8">
+                        <h2 class="enroll-title font-display text-xl font-extrabold">Select Coverage Plans & Enter Quantities</h2>
+                        <p class="mt-3 text-sm text-slate-600">Choose one or more plans and enter headcount for each.</p>
                     </div>
                     <div class="grid gap-4 md:grid-cols-2">
                         <template x-for="plan in activePlans()" :key="plan.id">
-                            <div class="plan-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                            <div class="plan-card enroll-card p-5">
                                 <div class="flex items-start justify-between gap-3">
                                     <div>
-                                        <div class="text-xs font-bold uppercase tracking-wide text-[color:var(--hero-primary)]" x-text="plan.code"></div>
-                                        <div class="font-display mt-1 text-lg font-bold text-slate-900" x-text="plan.name"></div>
+                                        <div class="text-xs font-bold uppercase tracking-wide text-[color:var(--enroll-red)]" x-text="plan.code"></div>
+                                        <div class="font-display mt-1 text-lg font-bold text-[color:var(--enroll-navy)]" x-text="plan.name"></div>
                                     </div>
                                     <div class="text-right">
-                                        <div class="font-display text-lg font-bold text-slate-900">
+                                        <div class="font-display text-lg font-bold text-[color:var(--enroll-navy)]">
                                             $<span x-text="unitPrice(plan).toFixed(2)"></span>
                                         </div>
                                         <div class="text-xs text-slate-500" x-text="billingCycle === 'yearly' ? 'Yearly' : 'Monthly'"></div>
@@ -223,51 +511,53 @@
                                 </div>
                                 <ul class="mt-3 space-y-1 text-sm text-slate-600">
                                     <template x-for="(f, fi) in (plan.features || []).slice(0, 3)" :key="fi">
-                                        <li class="flex gap-2"><span class="text-emerald-600">•</span><span x-text="f"></span></li>
+                                        <li class="flex gap-2"><span class="text-[color:var(--enroll-navy)]">•</span><span x-text="f"></span></li>
                                     </template>
                                 </ul>
-                                <label class="mt-4 block text-xs font-semibold uppercase tracking-wide text-slate-500">Quantity</label>
-                                <input type="number" min="0" x-model.number="qtys[plan.id]"
-                                       class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-[color:var(--hero-primary)] focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary)]/20">
+                                <label class="enroll-label mt-4">Quantity</label>
+                                <div class="enroll-field">
+                                    <i class="fa-solid fa-hashtag"></i>
+                                    <input type="number" min="0" x-model.number="qtys[plan.id]" class="enroll-input">
+                                </div>
                                 <p class="mt-1 text-xs text-slate-400" x-show="plan.min_members > 0" x-text="'Minimum ' + plan.min_members + ' when selected'"></p>
                             </div>
                         </template>
                     </div>
                     <p class="text-xs text-slate-500">All prices in USD and subject to {{ (int) round($taxRate * 100) }}% TCA tax.</p>
-                    <div class="flex justify-between gap-3">
-                        <button type="button" @click="step = 2" class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Back</button>
-                        <button type="button" @click="if (validateStep3()) step = 4" class="rounded-xl bg-[color:var(--hero-primary)] px-5 py-3 text-sm font-semibold text-white hover:opacity-95">Review Enrollment →</button>
+                    <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+                        <button type="button" @click="step = 2" class="enroll-btn-secondary"><i class="fa-solid fa-arrow-left text-xs"></i> Back</button>
+                        <button type="button" @click="if (validateStep3()) step = 4" class="enroll-btn-primary">Review Enrollment <i class="fa-solid fa-arrow-right text-xs"></i></button>
                     </div>
                 </div>
 
                 {{-- Step 4 --}}
-                <div x-show="step === 4" x-cloak class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                    <h2 class="font-display text-xl font-bold text-slate-900">Review Your Enrollment Request</h2>
-                    <p class="mt-2 text-sm text-slate-600">Once submitted, HERO will review and set up your company portal.</p>
+                <div x-show="step === 4" x-cloak class="enroll-card p-6 sm:p-8">
+                    <h2 class="enroll-title font-display text-xl font-extrabold">Review Your Enrollment Request</h2>
+                    <p class="mt-3 text-sm text-slate-600">Confirm details, then continue to secure payment to activate your company portal.</p>
 
                     <div class="mt-6 grid gap-4 sm:grid-cols-2">
-                        <div class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm">
-                            <div class="font-semibold text-slate-900">Company Summary</div>
+                        <div class="rounded-xl border border-slate-100 bg-[#f7f8fb] p-4 text-sm">
+                            <div class="font-semibold text-[color:var(--enroll-navy)]">Company Summary</div>
                             <dl class="mt-3 space-y-2 text-slate-700">
                                 <div><dt class="text-xs uppercase text-slate-500">Company</dt><dd x-text="companyName"></dd></div>
-                                <div><dt class="text-xs uppercase text-slate-500">Size</dt><dd><span x-text="employeeCount"></span> employees · <span x-text="segment === 'corporate' ? 'Corporate' : 'Small Business'"></span></dd></div>
+                                <div><dt class="text-xs uppercase text-slate-500">Contact</dt><dd><span x-text="contactName"></span> · <span x-text="contactPosition"></span></dd></div>
+                                <div><dt class="text-xs uppercase text-slate-500">Size</dt><dd><span x-text="employeeCount"></span> employees · <span x-text="segmentLabel()"></span></dd></div>
                                 <div><dt class="text-xs uppercase text-slate-500">Location</dt><dd x-text="address"></dd></div>
-                                <div><dt class="text-xs uppercase text-slate-500">Industry</dt><dd x-text="industry"></dd></div>
                             </dl>
                         </div>
-                        <div class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm">
-                            <div class="font-semibold text-slate-900">Pricing Summary</div>
+                        <div class="rounded-xl border border-slate-100 bg-[#f7f8fb] p-4 text-sm">
+                            <div class="font-semibold text-[color:var(--enroll-navy)]">Pricing Summary</div>
                             <dl class="mt-3 space-y-2 text-slate-700">
                                 <div class="flex justify-between"><span>Subtotal</span><span>$<span x-text="subtotal().toFixed(2)"></span></span></div>
                                 <div class="flex justify-between"><span>TCA Tax ({{ (int) round($taxRate * 100) }}%)</span><span>$<span x-text="tax().toFixed(2)"></span></span></div>
-                                <div class="flex justify-between border-t border-slate-200 pt-2 font-bold text-slate-900"><span>Estimated Total</span><span>$<span x-text="total().toFixed(2)"></span></span></div>
+                                <div class="flex justify-between border-t border-slate-200 pt-2 font-bold text-[color:var(--enroll-navy)]"><span>Estimated Total</span><span>$<span x-text="total().toFixed(2)"></span></span></div>
                             </dl>
                         </div>
                     </div>
 
                     <div class="mt-4 overflow-hidden rounded-xl border border-slate-200">
                         <table class="min-w-full text-left text-sm">
-                            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                            <thead class="bg-[#f4f6fa] text-xs uppercase text-slate-500">
                             <tr><th class="px-4 py-3">Plan</th><th class="px-4 py-3">Qty</th><th class="px-4 py-3">Unit</th><th class="px-4 py-3">Line</th></tr>
                             </thead>
                             <tbody>
@@ -284,32 +574,46 @@
                     </div>
 
                     <label class="mt-6 flex items-start gap-3 text-sm text-slate-700">
-                        <input type="checkbox" x-model="authorized" class="mt-1 rounded border-slate-300 text-[color:var(--hero-primary)] focus:ring-[color:var(--hero-primary)]">
-                        <span>I authorize HERO Client Rescue S.A. to contact <strong x-text="companyName || 'this organization'"></strong> regarding this enrollment request and to create a company portal using the provided email.</span>
+                        <input type="checkbox" x-model="authorized" class="mt-1 rounded border-slate-300 text-[color:var(--enroll-navy)] focus:ring-[color:var(--enroll-navy)]">
+                        <span>I authorize HERO Client Rescue S.A. to contact <strong x-text="companyName || 'this organization'"></strong> regarding this enrollment and to create a company portal using the provided email.</span>
                     </label>
 
-                    <div class="mt-8 flex justify-between gap-3">
-                        <button type="button" @click="step = 3" class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Back to Plans</button>
-                        <button type="submit" :disabled="!authorized || submitting" class="rounded-xl bg-[color:var(--hero-primary)] px-5 py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50">
-                            Submit Enrollment Request
+                    <div class="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+                        <button type="button" @click="step = 3" class="enroll-btn-secondary"><i class="fa-solid fa-arrow-left text-xs"></i> Back to Plans</button>
+                        <button type="submit" :disabled="!authorized || submitting" class="enroll-btn-primary">
+                            Continue to Payment <i class="fa-solid fa-arrow-right text-xs"></i>
                         </button>
                     </div>
                 </div>
             </div>
 
-            <aside class="space-y-4 lg:sticky lg:top-6 lg:self-start">
-                <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h3 class="font-display text-base font-bold text-slate-900">What Happens Next</h3>
-                    <ol class="mt-4 space-y-3 text-sm text-slate-600">
-                        <li><strong class="text-slate-900">Portal created</strong> — secure company portal with the email you provide.</li>
-                        <li><strong class="text-slate-900">Plans reviewed</strong> — HERO confirms coverage quantities with your team.</li>
-                        <li><strong class="text-slate-900">Invoice issued</strong> — clear enrollment-based invoice for activation.</li>
-                    </ol>
-                </div>
-                <div class="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600 shadow-sm">
-                    Website button link for this form:<br>
-                    <code class="mt-2 block break-all rounded-lg bg-slate-50 px-2 py-2 text-xs text-slate-800">{{ url('/enroll/organization') }}</code>
-                    <p class="mt-2 text-xs">Corporate deep-link: <code class="break-all">?type=corporate</code></p>
+            <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
+                <div class="enroll-card p-5">
+                    <h3 class="font-display text-base font-extrabold text-[color:var(--enroll-navy)]">What Happens Next</h3>
+                    <div class="mt-2 h-0.5 w-12 rounded-full bg-[color:var(--enroll-red)]"></div>
+                    <div class="mt-5 space-y-4 text-sm text-slate-600">
+                        <div class="enroll-side-item">
+                            <span class="enroll-side-icon is-blue"><i class="fa-solid fa-laptop"></i></span>
+                            <div>
+                                <div class="font-bold text-[color:var(--enroll-navy)]">Portal created</div>
+                                <p class="mt-0.5 text-xs leading-relaxed">Secure company portal using the email you provide.</p>
+                            </div>
+                        </div>
+                        <div class="enroll-side-item">
+                            <span class="enroll-side-icon is-red"><i class="fa-solid fa-layer-group"></i></span>
+                            <div>
+                                <div class="font-bold text-[color:var(--enroll-navy)]">Plans reviewed</div>
+                                <p class="mt-0.5 text-xs leading-relaxed">HERO confirms coverage quantities with your team.</p>
+                            </div>
+                        </div>
+                        <div class="enroll-side-item">
+                            <span class="enroll-side-icon is-blue"><i class="fa-solid fa-file-invoice"></i></span>
+                            <div>
+                                <div class="font-bold text-[color:var(--enroll-navy)]">Invoice issued</div>
+                                <p class="mt-0.5 text-xs leading-relaxed">Clear enrollment-based invoice for activation.</p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </aside>
         </div>
@@ -321,7 +625,7 @@ function orgEnroll(cfg) {
     const qtys = {};
     [...cfg.sbPlans, ...cfg.corpPlans].forEach(p => { qtys[p.id] = 0; });
     return {
-        step: 1,
+        step: {{ old('company_name') ? 2 : 1 }},
         segment: cfg.segment || 'small_business',
         sbPlans: cfg.sbPlans,
         corpPlans: cfg.corpPlans,
@@ -331,6 +635,7 @@ function orgEnroll(cfg) {
         companyName: @js(old('company_name', '')),
         industry: @js(old('industry', '')),
         contactName: @js(old('contact_name', '')),
+        contactPosition: @js(old('contact_position', '')),
         contactEmail: @js(old('contact_email', '')),
         contactPhone: @js(old('contact_phone', '')),
         address: @js(old('address', '')),
@@ -339,6 +644,17 @@ function orgEnroll(cfg) {
         qtys,
         authorized: false,
         submitting: false,
+        segmentLabel() {
+            return this.segment === 'corporate' ? 'Corporate' : 'Small Business';
+        },
+        syncPortalLabel() {
+            const pill = document.querySelector('.hero-site-brand-bar__portal-pill');
+            if (pill) pill.textContent = this.segmentLabel().toUpperCase() + ' ENROLLMENT';
+        },
+        syncSegmentFromCount() {
+            if (this.employeeCount >= 400) this.segment = 'corporate';
+            else this.segment = 'small_business';
+        },
         activePlans() { return this.segment === 'corporate' ? this.corpPlans : this.sbPlans; },
         unitPrice(plan) {
             if (this.billingCycle === 'monthly') return Number(plan.price_monthly || plan.price || 0);
@@ -362,10 +678,11 @@ function orgEnroll(cfg) {
         tax() { return this.subtotal() * this.taxRate; },
         total() { return this.subtotal() + this.tax(); },
         validateStep2() {
-            if (!this.companyName || !this.industry || !this.contactName || !this.contactEmail || !this.contactPhone || !this.address) {
+            if (!this.companyName || !this.industry || !this.contactName || !this.contactPosition || !this.contactEmail || !this.contactPhone || !this.address || !this.employeeCount) {
                 alert('Please complete all required company fields.');
                 return false;
             }
+            this.syncSegmentFromCount();
             return true;
         },
         validateStep3() {
