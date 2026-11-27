@@ -421,7 +421,7 @@ class Plan extends Model
 
     /**
      * Prefixed label for portal plan dropdowns, e.g.
-     * [Retail · Short-term (10-day)] VIP – Individual (HR-01AC)
+     * Retail · Short-term (10-day) — VIP – Individual (HR-01AC)
      */
     public function portalSelectLabel(bool $withPrice = false): string
     {
@@ -432,7 +432,7 @@ class Plan extends Model
             ($coverage && $coverage !== '—' && $coverage !== ($this->name ?: '')) ? $coverage : null,
         ]));
 
-        $prefix = $prefixParts !== [] ? '['.implode(' · ', $prefixParts).'] ' : '';
+        $prefix = $prefixParts !== [] ? implode(' · ', $prefixParts).' — ' : '';
         $label = $prefix.($this->name ?: 'Plan').' ('.$this->code.')';
 
         if ($withPrice) {
