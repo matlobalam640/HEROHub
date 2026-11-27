@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 class CompanyEmployeeDraftCsvService
 {
     /** @var list<string> */
-    public const REQUIRED_COLUMNS = ['first_name', 'last_name', 'email', 'plan_code'];
+    public const REQUIRED_COLUMNS = ['first_name', 'last_name', 'email', 'plan_code', 'billing_interval'];
 
     public function __construct(
         private readonly CompanyEmployeeDraftService $draftService = new CompanyEmployeeDraftService(),
@@ -68,10 +68,7 @@ class CompanyEmployeeDraftCsvService
             $last = trim((string) ($csvRow[$map['last_name']] ?? ''));
             $email = strtolower(trim((string) ($csvRow[$map['email']] ?? '')));
             $planCode = strtoupper(trim((string) ($csvRow[$map['plan_code']] ?? '')));
-            $interval = strtolower(trim((string) ($csvRow[$map['billing_interval']] ?? 'yearly')));
-            if ($interval === '') {
-                $interval = 'yearly';
-            }
+            $interval = strtolower(trim((string) ($csvRow[$map['billing_interval']] ?? '')));
             $dob = isset($map['date_of_birth'])
                 ? trim((string) ($csvRow[$map['date_of_birth']] ?? ''))
                 : (isset($map['dob']) ? trim((string) ($csvRow[$map['dob']] ?? '')) : '');
@@ -108,7 +105,10 @@ class CompanyEmployeeDraftCsvService
                 $level = 'error';
             }
 
-            if (! in_array($interval, ['yearly', 'monthly', 'onetime'], true)) {
+            if ($interval === '') {
+                $issues[] = 'billing_interval is required (yearly, monthly, or onetime).';
+                $level = 'error';
+            } elseif (! in_array($interval, ['yearly', 'monthly', 'onetime'], true)) {
                 $issues[] = 'billing_interval must be yearly, monthly, or onetime.';
                 $level = 'error';
             }

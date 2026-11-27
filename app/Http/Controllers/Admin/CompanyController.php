@@ -244,7 +244,7 @@ class CompanyController extends Controller
                 'date_of_birth' => $row['date_of_birth'] ?? null,
                 'arrival_date' => $row['arrival_date'] ?? null,
                 'plan_id' => $row['plan_id'],
-                'billing_interval' => $row['billing_interval'] ?? 'yearly',
+                'billing_interval' => $row['billing_interval'],
                 'payment_decision' => $paymentDecision,
                 'invoice_reference' => $paymentDecision === 'already_paid' ? $invoiceReference : null,
                 'payment_source' => $paymentDecision === 'already_paid' ? $paymentSource : null,

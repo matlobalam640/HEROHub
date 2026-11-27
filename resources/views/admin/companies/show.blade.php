@@ -203,8 +203,9 @@
                 <div>
                     <div class="text-sm font-semibold text-slate-900">Upload CSV</div>
                     <p class="mt-1 text-xs text-slate-500">
-                        Required columns: <span class="font-mono">first_name, last_name, email, plan_code</span>.
-                        Optional: <span class="font-mono">date_of_birth, arrival_date, phone, billing_interval</span>.
+                        Required columns: <span class="font-mono">first_name, last_name, email, plan_code, billing_interval</span>
+                        (<span class="font-mono">yearly</span>, <span class="font-mono">monthly</span>, or <span class="font-mono">onetime</span>).
+                        Optional: <span class="font-mono">date_of_birth, arrival_date, phone</span>.
                         All rows must share the same billing interval.
                     </p>
                 </div>
