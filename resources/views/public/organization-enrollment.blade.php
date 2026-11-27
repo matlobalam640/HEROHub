@@ -257,6 +257,65 @@
         .enroll-side-icon.is-red { background: rgba(196, 18, 48, 0.1); color: var(--enroll-red); }
         .plan-card input[type=number]::-webkit-outer-spin-button,
         .plan-card input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .enroll-alert-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 80;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.25rem;
+            background: rgba(15, 23, 42, 0.48);
+            backdrop-filter: blur(3px);
+        }
+        .enroll-alert {
+            width: min(100%, 26rem);
+            border-radius: 1.25rem;
+            background: #fff;
+            border: 1px solid rgba(215, 222, 234, 0.95);
+            box-shadow: 0 28px 60px -28px rgba(11, 42, 143, 0.55);
+            overflow: hidden;
+            animation: enrollAlertIn .18s ease-out;
+        }
+        @keyframes enrollAlertIn {
+            from { opacity: 0; transform: translateY(8px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .enroll-alert__accent {
+            height: 4px;
+            background: linear-gradient(90deg, var(--enroll-red), var(--enroll-navy));
+        }
+        .enroll-alert__body { padding: 1.4rem 1.4rem 1.25rem; }
+        .enroll-alert__icon {
+            width: 3rem;
+            height: 3rem;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(196, 18, 48, 0.1);
+            color: var(--enroll-red);
+            font-size: 1.1rem;
+        }
+        .enroll-alert__title {
+            margin-top: 0.95rem;
+            font-family: Montserrat, ui-sans-serif, system-ui, sans-serif;
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: var(--enroll-navy);
+        }
+        .enroll-alert__message {
+            margin-top: 0.45rem;
+            font-size: 0.92rem;
+            line-height: 1.5;
+            color: #475569;
+        }
+        .enroll-alert__actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.6rem;
+            margin-top: 1.25rem;
+        }
         @media (max-width: 640px) {
             .enroll-step__label { font-size: 0.62rem; }
             .enroll-stepper::before { left: 10%; right: 10%; }
@@ -618,6 +677,35 @@
             </aside>
         </div>
     </form>
+
+    {{-- Themed alert modal (replaces browser alert) --}}
+    <div
+        class="enroll-alert-backdrop"
+        x-show="alertOpen"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        @keydown.escape.window="closeAlert()"
+        @click.self="closeAlert()"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="enroll-alert-title"
+    >
+        <div class="enroll-alert" x-transition.scale.duration.150ms>
+            <div class="enroll-alert__accent"></div>
+            <div class="enroll-alert__body">
+                <div class="enroll-alert__icon" aria-hidden="true">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                </div>
+                <h3 id="enroll-alert-title" class="enroll-alert__title" x-text="alertTitle"></h3>
+                <p class="enroll-alert__message" x-text="alertMessage"></p>
+                <div class="enroll-alert__actions">
+                    <button type="button" class="enroll-btn-primary" @click="closeAlert()" x-ref="alertOkBtn">
+                        OK
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -644,6 +732,9 @@ function orgEnroll(cfg) {
         qtys,
         authorized: false,
         submitting: false,
+        alertOpen: false,
+        alertTitle: 'Almost there',
+        alertMessage: '',
         segmentLabel() {
             return this.segment === 'corporate' ? 'Corporate' : 'Small Business';
         },
@@ -677,9 +768,18 @@ function orgEnroll(cfg) {
         subtotal() { return this.reviewLines().reduce((s, l) => s + l.line, 0); },
         tax() { return this.subtotal() * this.taxRate; },
         total() { return this.subtotal() + this.tax(); },
+        showAlert(message, title = 'Almost there') {
+            this.alertTitle = title;
+            this.alertMessage = message;
+            this.alertOpen = true;
+            this.$nextTick(() => this.$refs.alertOkBtn?.focus());
+        },
+        closeAlert() {
+            this.alertOpen = false;
+        },
         validateStep2() {
             if (!this.companyName || !this.industry || !this.contactName || !this.contactPosition || !this.contactEmail || !this.contactPhone || !this.address || !this.employeeCount) {
-                alert('Please complete all required company fields.');
+                this.showAlert('Please complete all required company fields marked with * before continuing.', 'Missing company details');
                 return false;
             }
             this.syncSegmentFromCount();
@@ -687,7 +787,7 @@ function orgEnroll(cfg) {
         },
         validateStep3() {
             if (this.selectedPlanPayload().length === 0) {
-                alert('Select at least one plan with a quantity greater than zero.');
+                this.showAlert('Select at least one plan and enter a quantity greater than zero.', 'No plans selected');
                 return false;
             }
             return true;
@@ -695,7 +795,7 @@ function orgEnroll(cfg) {
         prepareSubmit(e) {
             if (!this.authorized) {
                 e.preventDefault();
-                alert('Please authorize HERO to contact your organization.');
+                this.showAlert('Please authorize HERO to contact your organization before submitting.', 'Authorization required');
                 return;
             }
             this.$refs.authorizedInput.disabled = false;
