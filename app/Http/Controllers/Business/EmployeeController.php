@@ -198,6 +198,67 @@ class EmployeeController extends Controller
         );
     }
 
+    public function edit(Request $request, Membership $membership): View|RedirectResponse
+    {
+        $company = $this->currentCompany($request);
+        if (! $company) {
+            return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
+        }
+        $this->authorizeMembershipForCompany($request, $membership, $company);
+
+        $membership->loadMissing(['plan', 'members']);
+        $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+        if (! $primary) {
+            return redirect()->route('business.employees.index')
+                ->withErrors(['employee' => 'This membership has no primary member record to edit.']);
+        }
+
+        return view('business.employees.edit', [
+            'company' => $company,
+            'membership' => $membership,
+            'member' => $primary,
+        ]);
+    }
+
+    public function update(Request $request, Membership $membership): RedirectResponse
+    {
+        $company = $this->currentCompany($request);
+        if (! $company) {
+            return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
+        }
+        $this->authorizeMembershipForCompany($request, $membership, $company);
+
+        $membership->loadMissing('members');
+        $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+        if (! $primary) {
+            return back()->withErrors(['employee' => 'This membership has no primary member record to edit.']);
+        }
+
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:80'],
+            'last_name' => ['required', 'string', 'max:80'],
+            'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'gender' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        $email = strtolower(trim((string) ($validated['email'] ?? '')));
+
+        $primary->forceFill([
+            'first_name' => trim($validated['first_name']),
+            'last_name' => trim($validated['last_name']),
+            'date_of_birth' => $validated['date_of_birth'] ?? null,
+            'email' => $email !== '' ? $email : null,
+            'phone' => isset($validated['phone']) ? (trim((string) $validated['phone']) ?: null) : null,
+            'gender' => isset($validated['gender']) ? (trim((string) $validated['gender']) ?: null) : null,
+        ])->save();
+
+        return redirect()
+            ->route('business.employees.index', ['coverage' => 'active'])
+            ->with('status', 'Employee details updated for '.$primary->first_name.' '.$primary->last_name.'.');
+    }
+
     public function downloadCard(Request $request, Membership $membership): Response|StreamedResponse|RedirectResponse
     {
         $company = $this->currentCompany($request);

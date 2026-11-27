@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CompanyPayment extends Model
 {
+    public const STATUS_PAID = 'paid';
+
+    public const STATUS_DUE = 'due';
+
     protected $fillable = [
         'company_id',
         'invoice_number',
@@ -21,6 +25,7 @@ class CompanyPayment extends Model
         'provider',
         'provider_reference',
         'paid_at',
+        'due_at',
     ];
 
     protected $casts = [
@@ -29,6 +34,7 @@ class CompanyPayment extends Model
         'tax' => 'decimal:2',
         'amount' => 'decimal:2',
         'paid_at' => 'datetime',
+        'due_at' => 'datetime',
     ];
 
     public function company(): BelongsTo

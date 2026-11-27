@@ -4,7 +4,7 @@
             <div>
                 <div class="text-sm font-medium text-hero-primary">Business / Corporate</div>
                 <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">Payment history &amp; invoices</h1>
-                <p class="mt-1 text-sm text-slate-600">{{ $company->name }} — past company payments and downloadable invoices.</p>
+                <p class="mt-1 text-sm text-slate-600">{{ $company->name }} — recurring invoices use plan pricing × active employees. Due and paid invoices are listed below.</p>
                 @if ($company->tax_exempt)
                     <p class="mt-2">
                         <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">Tax exempt (TCA waived)</span>
@@ -26,7 +26,8 @@
                             <tr>
                                 <th class="px-3 py-2 text-left font-semibold text-slate-600">Invoice</th>
                                 <th class="px-3 py-2 text-left font-semibold text-slate-600">Description</th>
-                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Paid at</th>
+                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Status</th>
+                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Due / paid</th>
                                 <th class="px-3 py-2 text-left font-semibold text-slate-600">Amount</th>
                                 <th class="px-3 py-2 text-left font-semibold text-slate-600">Action</th>
                             </tr>
@@ -41,7 +42,19 @@
                                             <div class="text-xs text-slate-500">{{ $payment->employee_count }} employee(s) · {{ $payment->billing_interval ?: '—' }}</div>
                                         @endif
                                     </td>
-                                    <td class="px-3 py-2">{{ $payment->paid_at?->format('M j, Y g:i A') ?? '—' }}</td>
+                                    <td class="px-3 py-2">
+                                        @if ($payment->status === 'due')
+                                            <span class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">Due</span>
+                                        @else
+                                            <span class="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">{{ ucfirst((string) $payment->status) }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2 text-sm text-slate-700">
+                                        @if ($payment->due_at)
+                                            <div>Due {{ $payment->due_at->format('M j, Y') }}</div>
+                                        @endif
+                                        <div class="text-xs text-slate-500">{{ $payment->paid_at?->format('M j, Y g:i A') ?? ($payment->status === 'due' ? 'Unpaid' : '—') }}</div>
+                                    </td>
                                     <td class="px-3 py-2 font-semibold">${{ number_format((float) $payment->amount, 2) }}</td>
                                     <td class="px-3 py-2">
                                         <a href="{{ route('business.payments.invoice', ['invoiceNumber' => $payment->invoice_number]) }}"
@@ -54,8 +67,8 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="px-3 py-8 text-center text-slate-500">
-                                        No payment history yet. When you pay an employee cart, invoices will appear here.
+                                    <td colspan="6" class="px-3 py-8 text-center text-slate-500">
+                                        No payment history yet. Recurring invoices (plan pricing × employees) and cart payments will appear here.
                                     </td>
                                 </tr>
                             @endforelse

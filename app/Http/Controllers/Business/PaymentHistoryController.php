@@ -27,7 +27,7 @@ class PaymentHistoryController extends Controller
 
         $payments = CompanyPayment::query()
             ->where('company_id', $company->id)
-            ->orderByDesc('paid_at')
+            ->orderByRaw('COALESCE(due_at, paid_at, created_at) DESC')
             ->orderByDesc('id')
             ->get();
 

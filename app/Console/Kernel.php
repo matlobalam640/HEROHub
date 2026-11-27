@@ -13,6 +13,8 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         $schedule->command('memberships:process-lifecycle')->everyFifteenMinutes();
+        // Business invoices: plan pricing × active employees; email HR on due date.
+        $schedule->command('billing:generate-company-invoices')->dailyAt('06:15');
     }
 
     /**

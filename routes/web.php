@@ -180,6 +180,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
         Route::post('/employees/drafts', [EmployeeController::class, 'storeDraft'])->name('employees.drafts.store');
         Route::delete('/employees/drafts/{draft}', [EmployeeController::class, 'destroyDraft'])->name('employees.drafts.destroy');
+        Route::get('/employees/{membership}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
+        Route::put('/employees/{membership}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::get('/employees/{membership}/card.pdf', [EmployeeController::class, 'downloadCard'])->name('employees.card-pdf');
         Route::delete('/employees/{membership}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
         Route::patch('/employees/{membership}/status', [EmployeeController::class, 'updateStatus'])->name('employees.status');

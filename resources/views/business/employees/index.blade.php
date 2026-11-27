@@ -108,6 +108,13 @@
                                 <td class="px-4 py-3 text-right">
                                     <div class="flex flex-col items-end gap-2">
                                         <a
+                                            href="{{ route('business.employees.edit', $m) }}"
+                                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:border-hero-primary hover:text-hero-primary"
+                                        >
+                                            <i class="fa-solid fa-pen text-hero-primary" aria-hidden="true"></i>
+                                            Edit details
+                                        </a>
+                                        <a
                                             href="{{ route('business.employees.card-pdf', $m) }}"
                                             data-no-page-loader
                                             class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:border-hero-primary hover:text-hero-primary"
