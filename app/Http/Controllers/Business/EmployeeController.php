@@ -10,15 +10,16 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Services\BusinessPlanCheckoutService;
 use App\Services\CompanyBillingService;
-use App\Services\CompanyEmployeeCsvImportService;
 use App\Services\CompanyEmployeeDraftService;
+use App\Support\MembershipCardPresenter;
 use App\Support\MembershipNumberGenerator;
-use App\Support\PortalInvite;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EmployeeController extends Controller
 {
@@ -26,7 +27,6 @@ class EmployeeController extends Controller
 
     public function __construct(
         private CompanyBillingService $billingService,
-        private CompanyEmployeeCsvImportService $employeeImportService,
         private CompanyEmployeeDraftService $draftService,
         private MembershipNumberGenerator $membershipNumberGenerator,
     ) {}
@@ -107,7 +107,7 @@ class EmployeeController extends Controller
             'last_name' => ['required', 'string', 'max:80'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'arrival_date' => ['nullable', 'date'],
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
             'plan_id' => ['required', 'exists:plans,id'],
             'billing_interval' => ['required', 'in:yearly,monthly,onetime'],
@@ -116,7 +116,7 @@ class EmployeeController extends Controller
         $this->draftService->createDraft($company, $validated, $request->user());
 
         return redirect()->route('business.employees.create')
-            ->with('status', 'Employee draft added. Pay the cart when ready to create accounts and send invites.');
+            ->with('status', 'Employee draft added. Pay the cart when ready to activate coverage (no employee portal invite).');
     }
 
     public function destroyDraft(Request $request, CompanyEmployeeDraft $draft): RedirectResponse
@@ -147,36 +147,33 @@ class EmployeeController extends Controller
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
-            'date_of_birth' => ['required', 'date', 'before_or_equal:today'],
-            'email' => ['required', 'email', 'max:255'],
+            'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
+            'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
             'plan_id' => ['required', 'exists:plans,id'],
+            'billing_interval' => ['nullable', 'in:yearly,monthly,onetime'],
         ]);
 
         if (! $company->canAddEmployees(1)) {
             return back()
                 ->withInput()
-                ->withErrors(['email' => 'Company employee seat limit reached ('.$company->seat_limit.').']);
+                ->withErrors(['first_name' => 'Company employee seat limit reached ('.$company->seat_limit.').']);
         }
 
-        try {
-            [$user, $userCreated] = $this->employeeImportService->resolveOrCreateEmployeeUser(
-                strtolower(trim($validated['email'])),
-                $validated['first_name'],
-                $validated['last_name'],
-            );
-        } catch (ValidationException $e) {
-            return back()->withInput()->withErrors($e->errors());
-        }
+        $plan = Plan::query()->whereKey((int) $validated['plan_id'])->where('active', true)->firstOrFail();
+        $interval = strtolower((string) ($validated['billing_interval'] ?? 'yearly'));
+        $starts = now()->startOfDay();
+        $ends = $plan->coverageEndDateFrom($starts, $interval) ?? $starts->copy()->addYear();
+        $email = strtolower(trim((string) ($validated['email'] ?? '')));
 
         $membership = Membership::create([
             'membership_number' => $this->membershipNumberGenerator->nextImportNumber(),
-            'plan_id' => (int) $validated['plan_id'],
-            'account_user_id' => $user->id,
+            'plan_id' => $plan->id,
+            'account_user_id' => null,
             'company_id' => $company->id,
             'partner_id' => null,
-            'coverage_starts_on' => now(),
-            'coverage_ends_on' => now()->addYear(),
+            'coverage_starts_on' => $starts->toDateString(),
+            'coverage_ends_on' => $ends->toDateString(),
             'auto_renew' => true,
             'status' => 'active',
             'billing_provider' => 'company',
@@ -187,32 +184,42 @@ class EmployeeController extends Controller
             'is_primary' => true,
             'first_name' => $validated['first_name'],
             'last_name' => $validated['last_name'],
-            'date_of_birth' => $validated['date_of_birth'],
+            'date_of_birth' => $validated['date_of_birth'] ?? null,
             'phone' => $validated['phone'] ?? null,
-            'email' => strtolower(trim($validated['email'])),
+            'email' => $email !== '' ? $email : null,
             'qr_token' => (string) Str::uuid(),
         ]);
-
-        PortalInvite::sendCredentialsInvite(
-            user: $user,
-            subject: 'Your HERO member portal invitation',
-            headline: 'You have been enrolled by '.$company->name.'.',
-            detailLines: [
-                'Company: '.$company->name,
-                'Membership #: '.$membership->membership_number,
-            ],
-            issueNewPassword: true,
-            actionLabel: 'Sign in to the portal',
-        );
 
         $this->billingService->recalculate($company);
 
         return redirect()->route('business.employees.index')->with(
             'status',
-            $userCreated
-                ? 'Employee added and portal invite emailed with a temporary password.'
-                : 'Employee added and portal invite emailed with a new temporary password.'
+            'Employee added. Download their membership card from the roster when needed.'
         );
+    }
+
+    public function downloadCard(Request $request, Membership $membership): Response|StreamedResponse|RedirectResponse
+    {
+        $company = $this->currentCompany($request);
+        if (! $company) {
+            return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
+        }
+        $this->authorizeMembershipForCompany($request, $membership, $company);
+
+        $membership->loadMissing(['plan', 'members', 'company']);
+        $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+        if ($primary && ! $primary->qr_token) {
+            $primary->forceFill(['qr_token' => (string) Str::uuid()])->save();
+            $membership->load('members');
+        }
+
+        $card = MembershipCardPresenter::from($membership);
+        $pdf = Pdf::loadView('customer.membership.card-pdf', ['card' => $card]);
+        $pdf->setPaper('a4', 'portrait');
+
+        $safeId = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $membership->membership_number) ?: 'membership';
+
+        return $pdf->download('HERO-membership-card-'.$safeId.'.pdf');
     }
 
     public function destroy(Request $request, Membership $membership): RedirectResponse
@@ -245,35 +252,5 @@ class EmployeeController extends Controller
         $this->billingService->recalculate($company);
 
         return back()->with('status', 'Coverage status updated.');
-    }
-
-    /**
-     * Resend member portal credentials (fresh temporary password), same as admin.
-     */
-    public function resendInvite(Request $request, Membership $membership): RedirectResponse
-    {
-        $company = $this->currentCompany($request);
-        if (! $company) {
-            return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
-        }
-        $this->authorizeMembershipForCompany($request, $membership, $company);
-
-        $membership->loadMissing(['accountUser', 'plan']);
-        $user = $membership->accountUser;
-        if (! $user || ! $user->email) {
-            return back()->withErrors([
-                'invite' => 'This employee has no portal account email to invite.',
-            ]);
-        }
-
-        PortalInvite::sendMemberPortalInvite(
-            user: $user,
-            membershipNumber: (string) $membership->membership_number,
-            planName: $membership->plan?->name,
-            headline: 'Your membership portal invitation was resent by '.$company->name.' — sign in with the new credentials below.',
-            issueNewPassword: true,
-        );
-
-        return back()->with('status', 'Portal credentials resent to '.$user->email.'.');
     }
 }

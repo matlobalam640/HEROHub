@@ -4,7 +4,7 @@
             <div>
                 <div class="text-sm font-medium text-hero-primary">Business / Corporate</div>
                 <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">Add Employee</h1>
-                <p class="mt-1 text-sm text-slate-600">{{ $company->name }} — add employees with plans, then pay to activate. Each employee receives a portal invite email with a temporary password.</p>
+                <p class="mt-1 text-sm text-slate-600">{{ $company->name }} — add employees with plans, then pay to activate coverage. Employees do not get portal logins; download membership cards from the roster.</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('business.employees.index') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:border-hero-primary">View employees</a>
@@ -20,7 +20,7 @@
         @endif
 
         <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Employee drafts below are not members yet. After you pay the cart, accounts are created and every employee is emailed a portal invite with an auto-generated temporary password (same as the HR company invite).
+            Employee drafts below are not members yet. After you pay the cart, coverage is activated. Business employees do not receive portal accounts — use <strong>Download card</strong> on the employee roster for membership cards.
         </div>
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -41,7 +41,7 @@
                         />
                         <p class="mt-1 text-xs text-slate-500">Click the field to open the calendar, or type a date like 1990-05-15.</p>
                     </div>
-                    <input name="email" type="email" required value="{{ old('email') }}" placeholder="Email" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary sm:col-span-2">
+                    <input name="email" type="email" value="{{ old('email') }}" placeholder="Email (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary sm:col-span-2">
                     <input name="phone" value="{{ old('phone') }}" placeholder="Phone (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary sm:col-span-2">
                     <div class="sm:col-span-2">
                         <label class="text-xs font-medium text-slate-600">Arrival date / plan start (optional)</label>

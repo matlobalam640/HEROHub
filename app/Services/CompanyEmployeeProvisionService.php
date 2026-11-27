@@ -7,20 +7,18 @@ use App\Models\CompanyEmployeeDraft;
 use App\Models\Member;
 use App\Models\Membership;
 use App\Support\MembershipNumberGenerator;
-use App\Support\PortalInvite;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 
 class CompanyEmployeeProvisionService
 {
     public function __construct(
-        private readonly CompanyEmployeeCsvImportService $employeeImportService = new CompanyEmployeeCsvImportService(),
         private readonly MembershipNumberGenerator $membershipNumberGenerator = new MembershipNumberGenerator(),
         private readonly CompanyBillingService $billingService = new CompanyBillingService(),
     ) {}
 
     /**
-     * Create portal users + memberships for pending drafts and send invites for new users.
+     * Create loginless memberships for pending drafts (business employees never get portal access).
      *
      * @param  list<int>|null  $draftIds  When set, only these pending drafts are provisioned.
      * @return array{provisioned: int, invited: int}
@@ -36,12 +34,6 @@ class CompanyEmployeeProvisionService
         $invited = 0;
 
         foreach ($drafts as $draft) {
-            [$user] = $this->employeeImportService->resolveOrCreateEmployeeUser(
-                $draft->email,
-                $draft->first_name,
-                $draft->last_name,
-            );
-
             $membershipNumber = $this->membershipNumberGenerator->nextImportNumber();
             $plan = $draft->plan;
             $starts = $draft->arrival_date
@@ -56,7 +48,7 @@ class CompanyEmployeeProvisionService
             $membership = Membership::create([
                 'membership_number' => $membershipNumber,
                 'plan_id' => $draft->plan_id,
-                'account_user_id' => $user->id,
+                'account_user_id' => null,
                 'company_id' => $company->id,
                 'partner_id' => null,
                 'coverage_starts_on' => $starts->toDateString(),
@@ -66,6 +58,8 @@ class CompanyEmployeeProvisionService
                 'billing_provider' => 'company',
             ]);
 
+            $email = strtolower(trim((string) ($draft->email ?? '')));
+
             Member::create([
                 'membership_id' => $membership->id,
                 'is_primary' => true,
@@ -73,31 +67,9 @@ class CompanyEmployeeProvisionService
                 'last_name' => $draft->last_name,
                 'date_of_birth' => $draft->date_of_birth?->toDateString(),
                 'phone' => $draft->phone,
-                'email' => $draft->email,
+                'email' => $email !== '' ? $email : null,
                 'qr_token' => (string) Str::uuid(),
             ]);
-
-            $detailLines = [
-                'Company: '.$company->name,
-                'Membership #: '.$membershipNumber,
-                'Plan: '.($plan?->name ?? '—'),
-                'Coverage start: '.$starts->toDateString(),
-                'Coverage end: '.$ends->toDateString(),
-            ];
-            if ($draft->arrival_date) {
-                $detailLines[] = 'Arrival / plan start: '.$draft->arrival_date->toDateString();
-            }
-
-            // Always email temporary portal credentials (same pattern as HR company invite).
-            PortalInvite::sendCredentialsInvite(
-                user: $user,
-                subject: 'Your HERO member portal invitation',
-                headline: 'You have been enrolled by '.$company->name.'.',
-                detailLines: $detailLines,
-                issueNewPassword: true,
-                actionLabel: 'Sign in to the portal',
-            );
-            $invited++;
 
             $draft->forceFill([
                 'status' => CompanyEmployeeDraft::STATUS_PROVISIONED,

@@ -122,7 +122,7 @@
         </div>
 
         <div class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
-            Add employees on behalf of this business below (table or CSV). Each row needs a plan. Staged employees stay unpaid until HR pays the cart from the company portal.
+            Add employees on behalf of this business below (table or CSV). Each row needs a plan. Business employees do not get portal logins — HR downloads membership cards. Staged employees stay unpaid until HR pays the cart from the company portal.
             @if ($cart['count'] > 0)
                 · Current cart: <strong>{{ $cart['count'] }}</strong> employee(s) · <strong>${{ number_format($cart['total'], 2) }}</strong>
                 @if (! empty($cart['exempt']))
@@ -214,10 +214,10 @@
                 <div>
                     <div class="text-sm font-semibold text-slate-900">Upload CSV</div>
                     <p class="mt-1 text-xs text-slate-500">
-                        Required columns: <span class="font-mono">first_name, last_name, email, plan_code, billing_interval</span>
+                        Required columns: <span class="font-mono">first_name, last_name, plan_code, billing_interval</span>
                         (<span class="font-mono">yearly</span>, <span class="font-mono">monthly</span>, or <span class="font-mono">onetime</span>).
-                        Optional: <span class="font-mono">date_of_birth, arrival_date, phone</span>.
-                        All rows must share the same billing interval.
+                        Optional: <span class="font-mono">email, date_of_birth, arrival_date, phone</span>.
+                        Business employees do not get portal logins. All rows must share the same billing interval.
                     </p>
                 </div>
                 <a
@@ -349,7 +349,7 @@
                                 </label>
                                 <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
                                     Email
-                                    <input type="email" :name="`employees[${index}][email]`" x-model="row.email" required class="mt-1 w-full rounded-lg border-slate-200 text-sm">
+                                    <input type="email" :name="`employees[${index}][email]`" x-model="row.email" class="mt-1 w-full rounded-lg border-slate-200 text-sm" placeholder="Optional">
                                 </label>
                                 <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
                                     DOB

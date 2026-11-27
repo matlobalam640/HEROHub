@@ -30,8 +30,8 @@ class CompanyEmployeeDraftService
      */
     public function createDraft(Company $company, array $data, ?User $actor = null): CompanyEmployeeDraft
     {
-        $email = strtolower(trim($data['email']));
-        $plan = $this->assertCheckoutablePlan((int) $data['plan_id'], $data['billing_interval'] ?? 'yearly');
+        $email = strtolower(trim((string) ($data['email'] ?? '')));
+        $plan = $this->assertCheckoutablePlan((int) $data['plan_id'], $data['billing_interval'] ?? 'yearly', $company);
         $interval = strtolower((string) ($data['billing_interval'] ?? 'yearly'));
         $paymentDecision = strtolower(trim((string) ($data['payment_decision'] ?? CompanyEmployeeDraft::PAYMENT_NEEDS_COLLECT)));
         if (! in_array($paymentDecision, [CompanyEmployeeDraft::PAYMENT_NEEDS_COLLECT, CompanyEmployeeDraft::PAYMENT_ALREADY_PAID], true)) {
@@ -60,7 +60,7 @@ class CompanyEmployeeDraftService
             'billing_interval' => $interval,
             'first_name' => trim($data['first_name']),
             'last_name' => trim($data['last_name']),
-            'email' => $email,
+            'email' => $email !== '' ? $email : null,
             'phone' => isset($data['phone']) ? (trim((string) $data['phone']) ?: null) : null,
             'date_of_birth' => $data['date_of_birth'] ?? null,
             'arrival_date' => $this->normalizeOptionalDate($data['arrival_date'] ?? null),
@@ -83,14 +83,14 @@ class CompanyEmployeeDraftService
             $first = trim((string) ($row['first_name'] ?? ''));
             $last = trim((string) ($row['last_name'] ?? ''));
             $email = strtolower(trim((string) ($row['email'] ?? '')));
-            if ($first === '' && $last === '' && $email === '') {
+            if ($first === '' || $last === '') {
                 continue;
             }
 
             $created[] = $this->createDraft($company, [
                 'first_name' => $first,
                 'last_name' => $last,
-                'email' => $email,
+                'email' => $email !== '' ? $email : null,
                 'phone' => $row['phone'] ?? null,
                 'date_of_birth' => $row['date_of_birth'] ?? null,
                 'arrival_date' => $row['arrival_date'] ?? null,
@@ -220,12 +220,12 @@ class CompanyEmployeeDraftService
         $company = $draft->company;
         $email = array_key_exists('email', $data)
             ? strtolower(trim((string) $data['email']))
-            : $draft->email;
+            : (string) ($draft->email ?? '');
         $interval = strtolower((string) ($data['billing_interval'] ?? $draft->billing_interval));
         $planId = (int) ($data['plan_id'] ?? $draft->plan_id);
 
-        $this->assertCheckoutablePlan($planId, $interval);
-        if ($email !== $draft->email) {
+        $this->assertCheckoutablePlan($planId, $interval, $company);
+        if ($email !== (string) ($draft->email ?? '')) {
             $this->assertUniquePendingEmail($company, $email, $draft->id);
         }
         $this->assertCompatibleInterval($company, $interval, $draft->id);
@@ -233,7 +233,7 @@ class CompanyEmployeeDraftService
         $draft->fill([
             'first_name' => array_key_exists('first_name', $data) ? trim((string) $data['first_name']) : $draft->first_name,
             'last_name' => array_key_exists('last_name', $data) ? trim((string) $data['last_name']) : $draft->last_name,
-            'email' => $email,
+            'email' => $email !== '' ? $email : null,
             'phone' => array_key_exists('phone', $data)
                 ? (trim((string) ($data['phone'] ?? '')) ?: null)
                 : $draft->phone,
@@ -297,17 +297,29 @@ class CompanyEmployeeDraftService
         $interval = strtolower($interval);
         $unit = null;
 
-        if ($interval === 'onetime') {
-            $unit = (float) ($plan->price ?? 0);
-        } elseif ($interval === 'monthly') {
-            $unit = (float) ($plan->price_monthly ?? 0);
-            if ($unit <= 0) {
-                $unit = (float) ($plan->price ?? 0);
+        if ($company && $company->billing_per_employee_override !== null) {
+            $monthly = (float) $company->billing_per_employee_override;
+            if ($monthly > 0) {
+                $unit = match ($interval) {
+                    'yearly' => round($monthly * 12, 2),
+                    default => $monthly,
+                };
             }
-        } else {
-            $unit = (float) ($plan->price ?? 0);
-            if ($unit <= 0 && (float) ($plan->price_monthly ?? 0) > 0) {
-                $unit = round((float) $plan->price_monthly * 12, 2);
+        }
+
+        if ($unit === null) {
+            if ($interval === 'onetime') {
+                $unit = (float) ($plan->price ?? 0);
+            } elseif ($interval === 'monthly') {
+                $unit = (float) ($plan->price_monthly ?? 0);
+                if ($unit <= 0) {
+                    $unit = (float) ($plan->price ?? 0);
+                }
+            } else {
+                $unit = (float) ($plan->price ?? 0);
+                if ($unit <= 0 && (float) ($plan->price_monthly ?? 0) > 0) {
+                    $unit = round((float) $plan->price_monthly * 12, 2);
+                }
             }
         }
 
@@ -390,7 +402,7 @@ class CompanyEmployeeDraftService
         return $cart;
     }
 
-    private function assertCheckoutablePlan(int $planId, string $interval): Plan
+    private function assertCheckoutablePlan(int $planId, string $interval, ?Company $company = null): Plan
     {
         $plan = Plan::query()->whereKey($planId)->where('active', true)->first();
         if (! $plan || ! in_array($plan->category, BusinessPlanCheckoutService::ALLOWED_CATEGORIES, true)) {
@@ -399,7 +411,7 @@ class CompanyEmployeeDraftService
             ]);
         }
 
-        if ($this->lineAmounts($plan, $interval) === null) {
+        if ($this->lineAmounts($plan, $interval, $company) === null) {
             throw ValidationException::withMessages([
                 'plan_id' => 'This plan has no price for the selected interval.',
             ]);
@@ -410,9 +422,13 @@ class CompanyEmployeeDraftService
 
     private function assertUniquePendingEmail(Company $company, string $email, ?int $ignoreId = null): void
     {
-        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if ($email === '') {
+            return;
+        }
+
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw ValidationException::withMessages([
-                'email' => 'A valid employee email is required.',
+                'email' => 'Enter a valid employee email, or leave it blank.',
             ]);
         }
 

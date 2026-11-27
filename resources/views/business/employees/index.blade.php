@@ -107,15 +107,14 @@
                                 </td>
                                 <td class="px-4 py-3 text-right">
                                     <div class="flex flex-col items-end gap-2">
-                                        @if ($m->accountUser?->email)
-                                            <form method="POST" action="{{ route('business.employees.resend-invite', $m) }}">
-                                                @csrf
-                                                <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:border-hero-primary hover:text-hero-primary" title="Resend portal credentials to {{ $m->accountUser->email }}">
-                                                    <i class="fa-solid fa-paper-plane text-hero-primary" aria-hidden="true"></i>
-                                                    Resend credentials
-                                                </button>
-                                            </form>
-                                        @endif
+                                        <a
+                                            href="{{ route('business.employees.card-pdf', $m) }}"
+                                            data-no-page-loader
+                                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:border-hero-primary hover:text-hero-primary"
+                                        >
+                                            <i class="fa-solid fa-id-card text-hero-primary" aria-hidden="true"></i>
+                                            Download card
+                                        </a>
                                         <form method="POST" action="{{ route('business.employees.destroy', $m) }}" data-swal-confirm="This will remove the employee and their membership coverage for your company." data-swal-title="Remove employee?" data-swal-confirm-text="Remove employee" data-swal-cancel-text="Cancel">
                                             @csrf
                                             @method('DELETE')

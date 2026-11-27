@@ -95,7 +95,7 @@ class CompanyController extends Controller
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'arrival_date' => ['nullable', 'date'],
@@ -116,7 +116,7 @@ class CompanyController extends Controller
             'employees' => ['required', 'array', 'min:1'],
             'employees.*.first_name' => ['required', 'string', 'max:80'],
             'employees.*.last_name' => ['required', 'string', 'max:80'],
-            'employees.*.email' => ['required', 'email', 'max:255'],
+            'employees.*.email' => ['nullable', 'email', 'max:255'],
             'employees.*.phone' => ['nullable', 'string', 'max:30'],
             'employees.*.date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'employees.*.arrival_date' => ['nullable', 'date'],
@@ -160,7 +160,7 @@ class CompanyController extends Controller
 
             $status = $result['provisioned'].' employee(s) activated from already-paid invoice '.$invoiceReference
                 .' ('.$paymentSource.'). Total recorded: $'.number_format($result['amounts']['total'], 2).'.'
-                .' '.$result['invited'].' portal invite(s) emailed.';
+                .' Membership cards are available from the company employee roster.';
 
             if ($company->ownerUser) {
                 $owner = $this->enrollmentService->notifyHrEmployeesActivatedExternally(
@@ -284,7 +284,7 @@ class CompanyController extends Controller
 
             $status = $result['provisioned'].' employee(s) activated from CSV (already-paid invoice '.$invoiceReference
                 .' / '.$paymentSource.'). Total recorded: $'.number_format($result['amounts']['total'], 2).'.'
-                .' '.$result['invited'].' portal invite(s) emailed.'.$skipNote;
+                .' Membership cards are available from the company employee roster.'.$skipNote;
 
             if ($company->ownerUser) {
                 $owner = $this->enrollmentService->notifyHrEmployeesActivatedExternally(

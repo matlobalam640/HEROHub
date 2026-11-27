@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 class CompanyEmployeeDraftCsvService
 {
     /** @var list<string> */
-    public const REQUIRED_COLUMNS = ['first_name', 'last_name', 'email', 'plan_code', 'billing_interval'];
+    public const REQUIRED_COLUMNS = ['first_name', 'last_name', 'plan_code', 'billing_interval'];
 
     public function __construct(
         private readonly CompanyEmployeeDraftService $draftService = new CompanyEmployeeDraftService(),
@@ -22,8 +22,8 @@ class CompanyEmployeeDraftCsvService
         $headers = implode(',', ['first_name', 'last_name', 'email', 'date_of_birth', 'arrival_date', 'phone', 'plan_code', 'billing_interval']);
 
         return $headers."\n"
-            ."John,Smith,john.smith@company.test,1990-05-15,2026-12-01,+1 555 010 1001,HB-01,yearly\n"
-            ."Jane,Doe,jane.doe@company.test,1988-11-02,2026-12-15,+1 555 010 1002,HB-02,yearly\n";
+            ."John,Smith,,1990-05-15,2026-12-01,+1 555 010 1001,HB-01,yearly\n"
+            ."Jane,Doe,,1988-11-02,2026-12-15,+1 555 010 1002,HB-02,yearly\n";
     }
 
     /**
@@ -66,7 +66,9 @@ class CompanyEmployeeDraftCsvService
             $line = $index + 2;
             $first = trim((string) ($csvRow[$map['first_name']] ?? ''));
             $last = trim((string) ($csvRow[$map['last_name']] ?? ''));
-            $email = strtolower(trim((string) ($csvRow[$map['email']] ?? '')));
+            $email = isset($map['email'])
+                ? strtolower(trim((string) ($csvRow[$map['email']] ?? '')))
+                : '';
             $planCode = strtoupper(trim((string) ($csvRow[$map['plan_code']] ?? '')));
             $interval = strtolower(trim((string) ($csvRow[$map['billing_interval']] ?? '')));
             $dob = isset($map['date_of_birth'])
@@ -88,15 +90,17 @@ class CompanyEmployeeDraftCsvService
                 $issues[] = 'last_name is required.';
                 $level = 'error';
             }
-            if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $issues[] = 'Valid email is required.';
-                $level = 'error';
-            } elseif (isset($seenInFile[$email])) {
-                $issues[] = 'Duplicate email in this file (also line '.$seenInFile[$email].').';
-                $level = 'error';
-            } elseif (in_array($email, $existingEmails, true)) {
-                $issues[] = 'Email already has a pending draft for this company.';
-                $level = 'error';
+            if ($email !== '') {
+                if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $issues[] = 'email must be a valid address when provided.';
+                    $level = 'error';
+                } elseif (isset($seenInFile[$email])) {
+                    $issues[] = 'Duplicate email in this file (also line '.$seenInFile[$email].').';
+                    $level = 'error';
+                } elseif (in_array($email, $existingEmails, true)) {
+                    $issues[] = 'Email already has a pending draft for this company.';
+                    $level = 'error';
+                }
             }
 
             $plan = $plansByCode->get($planCode);

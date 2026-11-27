@@ -361,7 +361,7 @@ class BusinessEnrollmentService
             detailLines: $lines,
             actionUrl: route('business.employees.index', [], true),
             actionLabel: 'Open company portal',
-            footerNote: 'Member portal invites were emailed to each employee with temporary passwords.',
+            footerNote: 'Employee coverage was activated. Membership cards can be downloaded from the company employee roster.',
         );
 
         return $owner;
