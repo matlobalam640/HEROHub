@@ -169,7 +169,7 @@
                     <li class="sidebar-menu-item">
                         <a href="{{ route('profile.edit') }}" class="sidebar-link group {{ request()->routeIs('profile.*') ? 'sidebar-link-active' : '' }}"
                            @if(request()->routeIs('profile.*')) aria-current="page" data-nav-active @endif>
-                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-user-shield fa-fw" aria-hidden="true"></i></span>
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-user-lock fa-fw" aria-hidden="true"></i></span>
                             <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Profile &amp; security</span>
                         </a>
                     </li>
@@ -228,7 +228,7 @@
                         <a href="{{ route('profile.edit') }}"
                            class="sidebar-link group {{ request()->routeIs('profile.*') ? 'sidebar-link-active' : '' }}"
                            @if(request()->routeIs('profile.*')) aria-current="page" data-nav-active @endif>
-                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-user-shield fa-fw" aria-hidden="true"></i></span>
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-user-lock fa-fw" aria-hidden="true"></i></span>
                             <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Profile &amp; security</span>
                         </a>
                     </li>
@@ -279,7 +279,7 @@
                         <a href="{{ route('profile.edit') }}"
                            class="sidebar-link group {{ request()->routeIs('profile.*') ? 'sidebar-link-active' : '' }}"
                            @if(request()->routeIs('profile.*')) aria-current="page" data-nav-active @endif>
-                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-user-shield fa-fw" aria-hidden="true"></i></span>
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-user-lock fa-fw" aria-hidden="true"></i></span>
                             <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Profile &amp; security</span>
                         </a>
                     </li>
