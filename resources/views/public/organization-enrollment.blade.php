@@ -144,6 +144,23 @@
             border-color: var(--enroll-navy); background: #f5f7ff;
             box-shadow: 0 0 0 3px rgba(11, 42, 143, 0.08);
         }
+        .plan-pick-card {
+            text-align: left; width: 100%; border: 2px solid #e2e8f0; border-radius: 1.25rem;
+            padding: 1.15rem 1.2rem; background: #fff; transition: border-color .15s, box-shadow .15s, background .15s;
+            cursor: pointer;
+        }
+        .plan-pick-card.is-selected {
+            border-color: var(--enroll-navy); background: #f5f7ff;
+            box-shadow: 0 0 0 3px rgba(11, 42, 143, 0.08);
+        }
+        .plan-pick-card__check {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 1.5rem; height: 1.5rem; border-radius: 999px; border: 2px solid #cbd5e1;
+            color: transparent; flex-shrink: 0; font-size: 0.7rem;
+        }
+        .plan-pick-card.is-selected .plan-pick-card__check {
+            border-color: var(--enroll-navy); background: var(--enroll-navy); color: #fff;
+        }
         .plan-price-box {
             display: inline-flex; align-items: stretch; border-radius: 0.75rem; overflow: hidden;
             background: var(--enroll-navy); color: #fff; min-width: 7.5rem;
@@ -260,14 +277,14 @@
         </template>
         <template x-if="step === 3">
             <div>
-                <h1 class="font-display text-2xl font-extrabold tracking-tight text-[color:var(--enroll-navy)] sm:text-3xl">Select Coverage Plans & Enter Quantities</h1>
-                <p class="mt-2 text-sm text-slate-600">Choose one or more plans and enter how many people to cover on each.</p>
+                <h1 class="font-display text-2xl font-extrabold tracking-tight text-[color:var(--enroll-navy)] sm:text-3xl">Select Coverage Plans</h1>
+                <p class="mt-2 text-sm text-slate-600">Pick the plans you want. Seat quantities and billing interval are confirmed on the next page.</p>
             </div>
         </template>
     </div>
     <div class="mb-5 max-w-3xl" x-show="step === 4" x-cloak>
-        <h1 class="font-display text-2xl font-extrabold tracking-tight text-[color:var(--enroll-navy)] sm:text-3xl">Review Your Enrollment Request</h1>
-        <p class="mt-2 text-sm text-slate-600">Confirm company details and coverage quantities before submitting.</p>
+        <h1 class="font-display text-2xl font-extrabold tracking-tight text-[color:var(--enroll-navy)] sm:text-3xl">Summary &amp; Payment</h1>
+        <p class="mt-2 text-sm text-slate-600">Confirm monthly or annual billing, edit seat counts, change plans if needed, then continue to checkout.</p>
     </div>
 
     {{-- Stepper --}}
@@ -277,7 +294,7 @@
             x-text="'Step ' + step + ' of 4'"
         ></span>
         <ol class="enroll-stepper flex-1">
-            <template x-for="(label, idx) in ['Company Size','Company Details','Select Plan','Review & Submit']" :key="idx">
+            <template x-for="(label, idx) in ['Company Size','Company Details','Select Plans','Summary & Pay']" :key="idx">
                 <li class="enroll-step" :class="{ 'is-active': step === idx + 1, 'is-done': step > idx + 1 }">
                     <span class="enroll-step__dot">
                         <template x-if="step > idx + 1"><i class="fa-solid fa-check text-[0.7rem]"></i></template>
@@ -505,30 +522,46 @@
                     <div class="enroll-side-item">
                         <span class="enroll-side-icon is-red"><i class="fa-solid fa-layer-group"></i></span>
                         <div>
-                            <div class="font-bold text-[color:var(--enroll-navy)]">Plans reviewed</div>
-                            <p class="mt-0.5 text-xs leading-relaxed">HERO confirms coverage quantities with your team.</p>
+                            <div class="font-bold text-[color:var(--enroll-navy)]">Choose plans</div>
+                            <p class="mt-0.5 text-xs leading-relaxed">Select coverage types; set quantities on the summary.</p>
                         </div>
                     </div>
                     <div class="enroll-side-item">
-                        <span class="enroll-side-icon is-blue"><i class="fa-solid fa-file-invoice"></i></span>
+                        <span class="enroll-side-icon is-blue"><i class="fa-solid fa-credit-card"></i></span>
                         <div>
-                            <div class="font-bold text-[color:var(--enroll-navy)]">Invoice issued</div>
-                            <p class="mt-0.5 text-xs leading-relaxed">Clear enrollment-based invoice for activation.</p>
+                            <div class="font-bold text-[color:var(--enroll-navy)]">Pay online</div>
+                            <p class="mt-0.5 text-xs leading-relaxed">Confirm totals, then complete secure checkout.</p>
                         </div>
                     </div>
                 </div>
             </aside>
         </div>
 
-        {{-- STEP 3 --}}
+        {{-- STEP 3: select plans only (no quantities) --}}
         <div x-show="step === 3" x-cloak class="space-y-5">
+            <div class="enroll-card p-5">
+                <h2 class="enroll-title font-display text-xl font-extrabold">Select Coverage Plans</h2>
+                <p class="mt-2 text-sm text-slate-600">
+                    Choose one or more plans for your company. You will set seat quantities and confirm monthly vs annual billing on the next page.
+                    Company size from step 1: <strong x-text="employeeCount"></strong> employees.
+                </p>
+            </div>
+
             <div class="grid gap-4 md:grid-cols-2">
                 <template x-for="plan in activePlans()" :key="plan.id">
-                    <div class="enroll-card p-5">
+                    <button
+                        type="button"
+                        class="plan-pick-card"
+                        :class="{ 'is-selected': !!selected[plan.id] }"
+                        @click="togglePlan(plan.id)"
+                    >
                         <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <span class="plan-code" x-text="plan.code"></span>
-                                <div class="font-display mt-2 text-lg font-bold text-[color:var(--enroll-navy)]" x-text="plan.name"></div>
+                            <div class="min-w-0 flex items-start gap-3">
+                                <span class="plan-pick-card__check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                                <div>
+                                    <span class="plan-code" x-text="plan.code"></span>
+                                    <div class="font-display mt-2 text-lg font-bold text-[color:var(--enroll-navy)]" x-text="plan.name"></div>
+                                </div>
                             </div>
                             <div class="plan-price-box shrink-0">
                                 <div>
@@ -549,12 +582,7 @@
                                 </li>
                             </template>
                         </ul>
-                        <label class="enroll-label mt-4" x-text="plan.qty_label || 'Number of employees'"></label>
-                        <div class="enroll-field">
-                            <i class="fa-solid fa-hashtag"></i>
-                            <input type="number" min="0" x-model.number="qtys[plan.id]" class="enroll-input">
-                        </div>
-                    </div>
+                    </button>
                 </template>
             </div>
 
@@ -565,13 +593,18 @@
                 </div>
                 <div class="flex flex-col-reverse gap-3 sm:flex-row">
                     <button type="button" @click="step = 2" class="enroll-btn-secondary"><i class="fa-solid fa-arrow-left text-xs"></i> Back</button>
-                    <button type="button" @click="if (validateStep3()) step = 4" class="enroll-btn-primary">Review Enrollment <i class="fa-solid fa-arrow-right text-xs"></i></button>
+                    <button type="button" @click="goToSummary()" class="enroll-btn-primary">Continue to Summary <i class="fa-solid fa-arrow-right text-xs"></i></button>
                 </div>
             </div>
         </div>
 
-        {{-- STEP 4 --}}
+        {{-- STEP 4: editable summary then pay --}}
         <div x-show="step === 4" x-cloak class="space-y-6">
+            <div class="enroll-card p-5">
+                <h2 class="enroll-title font-display text-xl font-extrabold">Review &amp; Confirm</h2>
+                <p class="mt-2 text-sm text-slate-600">Confirm billing interval, edit seat quantities, change plans if needed, then continue to secure payment.</p>
+            </div>
+
             <div class="grid gap-4 lg:grid-cols-3">
                 <div class="enroll-card p-5">
                     <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Company Summary</h3>
@@ -583,7 +616,10 @@
                         </div>
                         <div class="flex gap-3">
                             <span class="enroll-side-icon is-blue !h-9 !w-9"><i class="fa-solid fa-users text-xs"></i></span>
-                            <div><div class="text-xs uppercase text-slate-500">Company Size</div><div class="font-semibold text-slate-800"><span x-text="employeeCount"></span> employees</div></div>
+                            <div>
+                                <div class="text-xs uppercase text-slate-500">Company Size (step 1)</div>
+                                <div class="font-semibold text-slate-800"><span x-text="employeeCount"></span> employees</div>
+                            </div>
                         </div>
                         <div class="flex gap-3">
                             <span class="enroll-side-icon is-blue !h-9 !w-9"><i class="fa-solid fa-location-dot text-xs"></i></span>
@@ -596,51 +632,97 @@
                     </dl>
                 </div>
 
-                <div class="enroll-card overflow-hidden p-0 lg:col-span-1">
-                    <div class="border-b border-slate-100 px-5 py-4">
-                        <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Coverage Selection Summary</h3>
+                <div class="enroll-card p-5 lg:col-span-2 space-y-5">
+                    <div>
+                        <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Billing interval</h3>
+                        <div class="enroll-billing mt-3 max-w-md">
+                            <button type="button" @click="billingCycle = 'monthly'" :class="{ 'is-active': billingCycle === 'monthly' }">Monthly</button>
+                            <button type="button" @click="billingCycle = 'yearly'" :class="{ 'is-active': billingCycle === 'yearly' }">Annual</button>
+                        </div>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full text-left text-sm">
-                            <thead class="bg-[#f4f6fa] text-[0.68rem] uppercase tracking-wide text-slate-500">
-                            <tr>
-                                <th class="px-4 py-3">Plan</th>
-                                <th class="px-3 py-3">Qty</th>
-                                <th class="px-4 py-3">Rate</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            <template x-for="line in reviewLines()" :key="line.id">
-                                <tr class="border-t border-slate-100">
-                                    <td class="px-4 py-3">
-                                        <span class="plan-code" x-text="line.code"></span>
-                                        <div class="mt-1 text-xs font-medium text-slate-700" x-text="line.name"></div>
-                                    </td>
-                                    <td class="px-3 py-3 font-semibold" x-text="line.qty"></td>
-                                    <td class="px-4 py-3">$<span x-text="line.unit.toFixed(2)"></span></td>
-                                </tr>
-                            </template>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
 
-                <div class="enroll-card p-5">
-                    <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Pricing Summary</h3>
-                    <div class="mt-2 h-0.5 w-10 rounded-full bg-[color:var(--enroll-red)]"></div>
-                    <dl class="mt-4 space-y-2 text-sm text-slate-700">
-                        <div class="flex justify-between"><span x-text="billingCycle === 'yearly' ? 'Subtotal (Annual)' : 'Subtotal (Monthly)'"></span><span>$<span x-text="subtotal().toFixed(2)"></span></span></div>
-                        <div class="flex justify-between"><span>TCA Tax ({{ (int) round($taxRate * 100) }}%)</span><span>$<span x-text="tax().toFixed(2)"></span></span></div>
-                    </dl>
-                    <div class="review-total">
-                        <span class="text-xs font-semibold uppercase tracking-wide opacity-90" x-text="billingCycle === 'yearly' ? 'Estimated Total (Annual)' : 'Estimated Total (Monthly)'"></span>
-                        <span class="font-display text-lg font-extrabold">$<span x-text="total().toFixed(2)"></span></span>
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Coverage seats</h3>
+                            <p class="text-xs text-slate-500">
+                                Seats assigned: <strong x-text="assignedSeats()"></strong>
+                                / company size <strong x-text="employeeCount"></strong>
+                            </p>
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500" x-show="assignedSeats() !== Number(employeeCount)">
+                            Seat total can differ from company size if only some people are covered now.
+                        </p>
+
+                        <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="min-w-full text-left text-sm">
+                                <thead class="bg-[#f4f6fa] text-[0.68rem] uppercase tracking-wide text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-3">Plan</th>
+                                    <th class="px-3 py-3">Seats</th>
+                                    <th class="px-4 py-3">Unit rate</th>
+                                    <th class="px-4 py-3">Line</th>
+                                    <th class="px-3 py-3"></th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <template x-for="plan in selectedPlans()" :key="plan.id">
+                                    <tr class="border-t border-slate-100">
+                                        <td class="px-4 py-3">
+                                            <span class="plan-code" x-text="plan.code"></span>
+                                            <div class="mt-1 text-xs font-medium text-slate-700" x-text="plan.name"></div>
+                                        </td>
+                                        <td class="px-3 py-3">
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                class="enroll-input !min-h-[2.25rem] !py-1 !pl-3 w-24"
+                                                x-model.number="qtys[plan.id]"
+                                            >
+                                        </td>
+                                        <td class="px-4 py-3">$<span x-text="unitPrice(plan).toFixed(2)"></span></td>
+                                        <td class="px-4 py-3 font-semibold">$<span x-text="(unitPrice(plan) * Number(qtys[plan.id] || 0)).toFixed(2)"></span></td>
+                                        <td class="px-3 py-3">
+                                            <button type="button" class="text-xs font-semibold text-[color:var(--enroll-red)]" @click="removePlan(plan.id)">Remove</button>
+                                        </td>
+                                    </tr>
+                                </template>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="mt-3" x-show="unselectedPlans().length">
+                            <label class="enroll-label">Add another plan</label>
+                            <div class="flex flex-wrap gap-2">
+                                <template x-for="plan in unselectedPlans()" :key="'add-'+plan.id">
+                                    <button type="button" class="enroll-btn-secondary !py-2 !text-xs" @click="addPlan(plan.id)">
+                                        <i class="fa-solid fa-plus text-[0.65rem]"></i>
+                                        <span x-text="plan.name"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                        <button type="button" class="mt-3 text-xs font-semibold text-[color:var(--enroll-navy)]" @click="step = 3">
+                            ← Change plan selection
+                        </button>
+                    </div>
+
+                    <div>
+                        <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Pricing Summary</h3>
+                        <div class="mt-2 h-0.5 w-10 rounded-full bg-[color:var(--enroll-red)]"></div>
+                        <dl class="mt-4 space-y-2 text-sm text-slate-700">
+                            <div class="flex justify-between"><span x-text="billingCycle === 'yearly' ? 'Subtotal (Annual)' : 'Subtotal (Monthly)'"></span><span>$<span x-text="subtotal().toFixed(2)"></span></span></div>
+                            <div class="flex justify-between"><span>TCA Tax ({{ (int) round($taxRate * 100) }}%)</span><span>$<span x-text="tax().toFixed(2)"></span></span></div>
+                        </dl>
+                        <div class="review-total">
+                            <span class="text-xs font-semibold uppercase tracking-wide opacity-90" x-text="billingCycle === 'yearly' ? 'Total due (Annual)' : 'Total due (Monthly)'"></span>
+                            <span class="font-display text-lg font-extrabold">$<span x-text="total().toFixed(2)"></span></span>
+                        </div>
                     </div>
                 </div>
             </div>
 
             <div class="enroll-card p-5">
-                <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">After You Submit</h3>
+                <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Next: secure payment</h3>
                 <div class="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
                     <div class="after-step">
                         <span class="enroll-side-icon is-red"><i class="fa-solid fa-credit-card"></i></span>
@@ -661,13 +743,13 @@
 
             <label class="flex items-start gap-3 text-sm text-slate-700">
                 <input type="checkbox" x-model="authorized" class="mt-1 rounded border-slate-300 text-[color:var(--enroll-navy)] focus:ring-[color:var(--enroll-navy)]">
-                <span>I authorize HERO Client Rescue S.A. to contact <strong x-text="companyName || 'this organization'"></strong> regarding this enrollment request and to create a company portal using the provided email.</span>
+                <span>I authorize HERO Client Rescue S.A. to contact <strong x-text="companyName || 'this organization'"></strong> regarding this enrollment and to create a company portal using the provided email.</span>
             </label>
 
             <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
                 <button type="button" @click="step = 3" class="enroll-btn-secondary"><i class="fa-solid fa-arrow-left text-xs"></i> Back to Plans</button>
                 <button type="submit" :disabled="!authorized || submitting" class="enroll-btn-primary">
-                    Submit Enrollment Request <i class="fa-solid fa-arrow-right text-xs"></i>
+                    Continue to Payment <i class="fa-solid fa-arrow-right text-xs"></i>
                 </button>
             </div>
         </div>
@@ -701,7 +783,11 @@
 <script>
 function orgEnroll(cfg) {
     const qtys = {};
-    [...cfg.sbPlans, ...cfg.corpPlans].forEach(p => { qtys[p.id] = 0; });
+    const selected = {};
+    [...cfg.sbPlans, ...cfg.corpPlans].forEach(p => {
+        qtys[p.id] = 0;
+        selected[p.id] = false;
+    });
     return {
         step: {{ old('company_name') ? 2 : 1 }},
         segment: cfg.segment || 'small_business',
@@ -719,6 +805,7 @@ function orgEnroll(cfg) {
         notes: @js(old('notes', '')),
         billingCycle: 'yearly',
         qtys,
+        selected,
         authorized: false,
         submitting: false,
         alertOpen: false,
@@ -736,23 +823,68 @@ function orgEnroll(cfg) {
             else this.segment = 'small_business';
         },
         activePlans() { return this.segment === 'corporate' ? this.corpPlans : this.sbPlans; },
+        selectedPlans() {
+            return this.activePlans().filter(p => !!this.selected[p.id]);
+        },
+        unselectedPlans() {
+            return this.activePlans().filter(p => !this.selected[p.id]);
+        },
+        togglePlan(planId) {
+            this.selected[planId] = !this.selected[planId];
+            if (!this.selected[planId]) {
+                this.qtys[planId] = 0;
+            }
+        },
+        addPlan(planId) {
+            this.selected[planId] = true;
+            if (!Number(this.qtys[planId] || 0)) {
+                this.qtys[planId] = 1;
+            }
+        },
+        removePlan(planId) {
+            this.selected[planId] = false;
+            this.qtys[planId] = 0;
+        },
+        seedQuantitiesForSummary() {
+            const picked = this.selectedPlans();
+            if (picked.length === 1) {
+                const id = picked[0].id;
+                if (!Number(this.qtys[id] || 0)) {
+                    this.qtys[id] = Number(this.employeeCount) || 1;
+                }
+                return;
+            }
+            picked.forEach((p) => {
+                if (!Number(this.qtys[p.id] || 0)) {
+                    this.qtys[p.id] = 1;
+                }
+            });
+        },
+        goToSummary() {
+            if (!this.validateStep3()) return;
+            this.seedQuantitiesForSummary();
+            this.step = 4;
+        },
         unitPrice(plan) {
             if (this.billingCycle === 'monthly') return Number(plan.price_monthly || plan.price || 0);
             return Number(plan.price || ((plan.price_monthly || 0) * 12) || 0);
         },
         selectedPlanPayload() {
-            return this.activePlans()
+            return this.selectedPlans()
                 .filter(p => Number(this.qtys[p.id] || 0) > 0)
                 .map(p => ({ plan_id: p.id, qty: Number(this.qtys[p.id] || 0) }));
         },
         reviewLines() {
-            return this.activePlans()
+            return this.selectedPlans()
                 .filter(p => Number(this.qtys[p.id] || 0) > 0)
                 .map(p => {
                     const qty = Number(this.qtys[p.id] || 0);
                     const unit = this.unitPrice(p);
                     return { id: p.id, code: p.code, name: p.name, qty, unit, line: unit * qty };
                 });
+        },
+        assignedSeats() {
+            return this.selectedPlans().reduce((sum, p) => sum + Number(this.qtys[p.id] || 0), 0);
         },
         subtotal() { return this.reviewLines().reduce((s, l) => s + l.line, 0); },
         tax() { return this.subtotal() * this.taxRate; },
@@ -781,8 +913,15 @@ function orgEnroll(cfg) {
             return true;
         },
         validateStep3() {
+            if (this.selectedPlans().length === 0) {
+                this.showAlert('Select at least one coverage plan to continue.', 'No plans selected');
+                return false;
+            }
+            return true;
+        },
+        validateStep4() {
             if (this.selectedPlanPayload().length === 0) {
-                this.showAlert('Select at least one plan and enter a quantity greater than zero.', 'No plans selected');
+                this.showAlert('Enter a seat quantity greater than zero for at least one selected plan.', 'Missing seat quantities');
                 return false;
             }
             return true;
@@ -790,10 +929,10 @@ function orgEnroll(cfg) {
         prepareSubmit(e) {
             e.preventDefault();
             if (!this.authorized) {
-                this.showAlert('Please authorize HERO to contact your organization before submitting.', 'Authorization required');
+                this.showAlert('Please authorize HERO to contact your organization before continuing to payment.', 'Authorization required');
                 return;
             }
-            if (!this.validateStep2() || !this.validateStep3()) {
+            if (!this.validateStep2() || !this.validateStep3() || !this.validateStep4()) {
                 return;
             }
 
