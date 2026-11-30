@@ -4,7 +4,7 @@
             <div>
                 <div class="text-sm font-medium text-hero-primary">Business / Corporate</div>
                 <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">Add Employee</h1>
-                <p class="mt-1 text-sm text-slate-600">{{ $company->name }} — add employees with plans, then pay to activate coverage. Employees do not get portal logins; download membership cards from the roster.</p>
+                <p class="mt-1 text-sm text-slate-600">{{ $company->name }} — prepaid seats from your website purchase activate immediately at no charge. Extra seats go to the cart for payment. Employees do not get portal logins; download membership cards from the roster.</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('business.employees.index') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:border-hero-primary">View employees</a>
@@ -19,13 +19,31 @@
             <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ $errors->first() }}</div>
         @endif
 
+        @php($availablePrepaid = ($prepaidInventory ?? collect())->filter(fn ($seat) => $seat->remaining() > 0))
+        @if($availablePrepaid->isNotEmpty())
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+                <div class="font-semibold">Prepaid seats available</div>
+                <ul class="mt-2 space-y-1">
+                    @foreach($availablePrepaid as $seat)
+                        <li>
+                            {{ $seat->plan?->portalSelectLabel() ?? $seat->plan?->name ?? ('Plan #'.$seat->plan_id) }}
+                            · {{ ucfirst($seat->billing_interval) }}
+                            · <strong>{{ $seat->remaining() }}</strong> remaining
+                            ({{ $seat->used_qty }}/{{ $seat->purchased_qty }} used)
+                        </li>
+                    @endforeach
+                </ul>
+                <p class="mt-2 text-xs text-emerald-800">Choosing a plan with remaining prepaid seats activates the employee immediately — no cart payment.</p>
+            </div>
+        @endif
+
         <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Employee drafts below are not members yet. After you pay the cart, coverage is activated. Business employees do not receive portal accounts — use <strong>Download card</strong> on the employee roster for membership cards.
+            Employees added beyond prepaid seats appear in the cart below and require payment before coverage starts. Business employees do not receive portal accounts — use <strong>Download card</strong> on the roster for membership cards.
         </div>
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div class="overflow-visible rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-2">
-                <h2 class="text-sm font-semibold text-slate-900">Add employee draft</h2>
+                <h2 class="text-sm font-semibold text-slate-900">Add employee</h2>
                 <form method="POST" action="{{ route('business.employees.drafts.store') }}" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 overflow-visible">
                     @csrf
                     <input name="first_name" required value="{{ old('first_name') }}" placeholder="First name" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary">
@@ -53,14 +71,14 @@
                             placeholder="Select arrival date or type YYYY-MM-DD"
                             class="mt-1 w-full rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary"
                         />
-                        <p class="mt-1 text-xs text-slate-500">For short-term plans paid before arriving in Haiti — coverage starts on this date. Leave blank to start on the payment date.</p>
+                        <p class="mt-1 text-xs text-slate-500">For short-term plans paid before arriving in Haiti — coverage starts on this date. Leave blank to start today (prepaid) or on the payment date (cart).</p>
                     </div>
                     <div>
                         <x-plan-select
                             :plans="$plans"
                             name="plan_id"
                             label="Plan"
-                            :value="old('plan_id')"
+                            :value="$preferredPlanId"
                             required
                             placeholder="Select a plan"
                             search-placeholder="Search plans…"
@@ -69,21 +87,22 @@
                     <div>
                         <label class="text-xs font-medium text-slate-600">Billing interval</label>
                         <select name="billing_interval" required class="mt-1 w-full rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary">
-                            <option value="yearly" @selected(old('billing_interval', $cart['interval'] ?? 'yearly') === 'yearly')>Yearly</option>
-                            <option value="monthly" @selected(old('billing_interval', $cart['interval'] ?? '') === 'monthly')>Monthly</option>
-                            <option value="onetime" @selected(old('billing_interval', $cart['interval'] ?? '') === 'onetime')>One-time</option>
+                            <option value="yearly" @selected(($preferredInterval ?? 'yearly') === 'yearly')>Yearly</option>
+                            <option value="monthly" @selected(($preferredInterval ?? '') === 'monthly')>Monthly</option>
+                            <option value="onetime" @selected(($preferredInterval ?? '') === 'onetime')>One-time</option>
                         </select>
                     </div>
                     <div class="sm:col-span-2">
-                        <button type="submit" class="rounded-lg bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover">Add to cart</button>
+                        <button type="submit" class="rounded-lg bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover">Add employee</button>
                     </div>
                 </form>
             </div>
 
             <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                <h2 class="text-sm font-semibold text-slate-900">Cart summary</h2>
+                <h2 class="text-sm font-semibold text-slate-900">Overage cart</h2>
+                <p class="mt-1 text-xs text-slate-500">Only seats beyond your prepaid website purchase.</p>
                 <dl class="mt-4 space-y-2 text-sm text-slate-700">
-                    <div class="flex justify-between"><dt>Employees</dt><dd>{{ $cart['count'] }}</dd></div>
+                    <div class="flex justify-between"><dt>Extra employees</dt><dd>{{ $cart['count'] }}</dd></div>
                     <div class="flex justify-between"><dt>Interval</dt><dd>{{ $cart['interval'] ?? '—' }}</dd></div>
                     <div class="flex justify-between"><dt>Subtotal</dt><dd>${{ number_format($cart['base'], 2) }}</dd></div>
                     <div class="flex justify-between"><dt>{{ $cart['tax_label'] ?? 'Tax' }}</dt><dd>${{ number_format($cart['tax'], 2) }}</dd></div>
@@ -91,23 +110,23 @@
                         <p class="text-xs font-semibold text-emerald-700">TCA waived — tax-exempt organization</p>
                     @endif
                     <div class="flex justify-between border-t border-slate-100 pt-2 font-semibold text-slate-900">
-                        <dt>Total</dt><dd>${{ number_format($cart['total'], 2) }}</dd>
+                        <dt>Total due</dt><dd>${{ number_format($cart['total'], 2) }}</dd>
                     </div>
                 </dl>
                 @if ($cart['count'] > 0)
                     <a href="{{ route('business.plan-checkout.show') }}"
                        class="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover">
-                        Pay &amp; activate
+                        Pay &amp; activate extras
                     </a>
                 @else
-                    <p class="mt-4 text-xs text-slate-500">Add at least one employee to enable payment.</p>
+                    <p class="mt-4 text-xs text-slate-500">No overage seats — prepaid activations do not appear here.</p>
                 @endif
             </div>
         </div>
 
         <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <div class="border-b border-slate-100 px-5 py-4">
-                <h2 class="text-sm font-semibold text-slate-900">Draft roster</h2>
+                <h2 class="text-sm font-semibold text-slate-900">Overage draft roster</h2>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200 text-sm">

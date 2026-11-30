@@ -11,12 +11,14 @@ use App\Models\Plan;
 use App\Services\BusinessPlanCheckoutService;
 use App\Services\CompanyBillingService;
 use App\Services\CompanyEmployeeDraftService;
+use App\Services\CompanyPlanSeatService;
 use App\Support\MembershipCardPresenter;
 use App\Support\MembershipNumberGenerator;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -29,6 +31,7 @@ class EmployeeController extends Controller
         private CompanyBillingService $billingService,
         private CompanyEmployeeDraftService $draftService,
         private MembershipNumberGenerator $membershipNumberGenerator,
+        private CompanyPlanSeatService $seatService,
     ) {}
 
     /**
@@ -86,12 +89,18 @@ class EmployeeController extends Controller
             ->get();
 
         $cart = $this->draftService->cartSummary($company);
+        $prepaidInventory = $this->seatService->inventory($company);
+        $preferredPlanId = old('plan_id', $this->seatService->preferredPlanId($company));
+        $preferredInterval = old('billing_interval', $this->seatService->preferredInterval($company));
 
         return view('business.employees.pending', [
             'company' => $company,
             'plans' => $plans,
             'cart' => $cart,
             'drafts' => $cart['drafts'],
+            'prepaidInventory' => $prepaidInventory,
+            'preferredPlanId' => $preferredPlanId,
+            'preferredInterval' => $preferredInterval,
         ]);
     }
 
@@ -115,10 +124,21 @@ class EmployeeController extends Controller
             'billing_interval' => ['required', 'in:yearly,monthly,onetime'],
         ]);
 
+        $planId = (int) $validated['plan_id'];
+        $interval = strtolower((string) $validated['billing_interval']);
+
+        // Use website/prepaid inventory first — activate immediately with no charge.
+        if ($this->seatService->remaining($company, $planId, $interval) > 0) {
+            $this->activateEmployeeFromPrepaid($company, $validated);
+
+            return redirect()->route('business.employees.index')
+                ->with('status', 'Employee activated using a prepaid seat from your website purchase. No additional payment was charged.');
+        }
+
         $this->draftService->createDraft($company, $validated, $request->user());
 
         return redirect()->route('business.employees.create')
-            ->with('status', 'Employee draft added. Pay the cart when ready to activate coverage (no employee portal invite).');
+            ->with('status', 'No prepaid seats left for that plan — employee added to cart. Pay to purchase an additional seat.');
     }
 
     public function destroyDraft(Request $request, CompanyEmployeeDraft $draft): RedirectResponse
@@ -158,50 +178,76 @@ class EmployeeController extends Controller
             'billing_interval' => ['nullable', 'in:yearly,monthly,onetime'],
         ]);
 
+        $planId = (int) $validated['plan_id'];
+        $interval = strtolower((string) ($validated['billing_interval'] ?? $this->seatService->preferredInterval($company)));
+
+        if ($this->seatService->remaining($company, $planId, $interval) > 0) {
+            $this->activateEmployeeFromPrepaid($company, [
+                ...$validated,
+                'billing_interval' => $interval,
+            ]);
+
+            return redirect()->route('business.employees.index')->with(
+                'status',
+                'Employee activated using a prepaid seat. No additional payment was charged.'
+            );
+        }
+
         if (! $company->canAddEmployees(1)) {
             return back()
                 ->withInput()
-                ->withErrors(['first_name' => 'Company employee seat limit reached ('.$company->seat_limit.').']);
+                ->withErrors(['first_name' => 'Company employee seat limit reached ('.$company->seat_limit.'). Add to cart to purchase more seats.']);
         }
 
+        return $this->storeDraft($request);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function activateEmployeeFromPrepaid($company, array $validated): void
+    {
         $plan = Plan::query()->whereKey((int) $validated['plan_id'])->where('active', true)->firstOrFail();
         $interval = strtolower((string) ($validated['billing_interval'] ?? 'yearly'));
-        $starts = now()->startOfDay();
+        $starts = ! empty($validated['arrival_date'])
+            ? \Carbon\Carbon::parse($validated['arrival_date'])->startOfDay()
+            : now()->startOfDay();
         $ends = $plan->coverageEndDateFrom($starts, $interval) ?? $starts->copy()->addYear();
         $email = strtolower(trim((string) ($validated['email'] ?? '')));
+        $isShortTerm = (int) ($plan->coverage_days ?? 0) > 0
+            || in_array($interval, ['onetime', 'one_time'], true);
 
-        $membership = Membership::create([
-            'membership_number' => $this->membershipNumberGenerator->nextImportNumber(),
-            'plan_id' => $plan->id,
-            'account_user_id' => null,
-            'company_id' => $company->id,
-            'partner_id' => null,
-            'coverage_starts_on' => $starts->toDateString(),
-            'coverage_ends_on' => $ends->toDateString(),
-            'auto_renew' => true,
-            'status' => 'active',
-            'billing_provider' => 'company',
-        ]);
+        DB::transaction(function () use ($company, $plan, $interval, $starts, $ends, $email, $validated, $isShortTerm) {
+            $this->seatService->consume($company, (int) $plan->id, $interval, 1);
 
-        Member::create([
-            'membership_id' => $membership->id,
-            'is_primary' => true,
-            'first_name' => $validated['first_name'],
-            'last_name' => $validated['last_name'],
-            'date_of_birth' => $validated['date_of_birth'] ?? null,
-            'phone' => $validated['phone'] ?? null,
-            'email' => $email !== '' ? $email : null,
-            'position' => isset($validated['position']) ? (trim((string) $validated['position']) ?: null) : null,
-            'duty_station' => isset($validated['duty_station']) ? (trim((string) $validated['duty_station']) ?: null) : null,
-            'qr_token' => (string) Str::uuid(),
-        ]);
+            $membership = Membership::create([
+                'membership_number' => $this->membershipNumberGenerator->nextImportNumber(),
+                'plan_id' => $plan->id,
+                'account_user_id' => null,
+                'company_id' => $company->id,
+                'partner_id' => null,
+                'coverage_starts_on' => $starts->toDateString(),
+                'coverage_ends_on' => $ends->toDateString(),
+                'auto_renew' => ! $isShortTerm,
+                'status' => 'active',
+                'billing_provider' => 'company',
+            ]);
 
-        $this->billingService->recalculate($company);
+            Member::create([
+                'membership_id' => $membership->id,
+                'is_primary' => true,
+                'first_name' => $validated['first_name'],
+                'last_name' => $validated['last_name'],
+                'date_of_birth' => $validated['date_of_birth'] ?? null,
+                'phone' => $validated['phone'] ?? null,
+                'email' => $email !== '' ? $email : null,
+                'position' => isset($validated['position']) ? (trim((string) $validated['position']) ?: null) : null,
+                'duty_station' => isset($validated['duty_station']) ? (trim((string) $validated['duty_station']) ?: null) : null,
+                'qr_token' => (string) Str::uuid(),
+            ]);
+        });
 
-        return redirect()->route('business.employees.index')->with(
-            'status',
-            'Employee added. Download their membership card from the roster when needed.'
-        );
+        $this->billingService->recalculate($company->fresh());
     }
 
     public function edit(Request $request, Membership $membership): View|RedirectResponse

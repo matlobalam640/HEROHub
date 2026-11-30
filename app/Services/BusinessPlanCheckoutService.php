@@ -24,6 +24,7 @@ class BusinessPlanCheckoutService
         private readonly CompanyBillingService $billingService = new CompanyBillingService(),
         private readonly CompanyEmployeeDraftService $draftService = new CompanyEmployeeDraftService(),
         private readonly CompanyEmployeeProvisionService $provisionService = new CompanyEmployeeProvisionService(),
+        private readonly CompanyPlanSeatService $seatService = new CompanyPlanSeatService(),
     ) {}
 
     public function assertBusinessPlan(Plan $plan): void
@@ -207,20 +208,16 @@ class BusinessPlanCheckoutService
         return DB::transaction(function () use ($company, $owner, $subscriptionId, $amounts, $cart, $interval) {
             $company->forceFill([
                 'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
-                'activated_at' => now(),
-                'default_plan_id' => null,
-                'seat_limit' => $cart['count'],
+                'activated_at' => $company->activated_at ?? now(),
                 'billing_provider' => 'usa_payments',
                 'billing_subscription_id' => $subscriptionId,
-                'subscribed_interval' => $interval,
+                'subscribed_interval' => $interval ?: $company->subscribed_interval,
             ])->save();
-
-            $result = $this->provisionService->provisionPendingDrafts($company->fresh());
 
             $invoiceNumber = sprintf('BIZ-%d-%s', $company->id, now()->format('YmdHis'));
             $paidAt = now();
 
-            CompanyPayment::create([
+            $payment = CompanyPayment::create([
                 'company_id' => $company->id,
                 'invoice_number' => $invoiceNumber,
                 'description' => 'Employee cart activation ('.$cart['count'].' seat'.($cart['count'] === 1 ? '' : 's').')',
@@ -235,6 +232,19 @@ class BusinessPlanCheckoutService
                 'provider_reference' => $subscriptionId,
                 'paid_at' => $paidAt,
             ]);
+
+            // Overage purchase: add prepaid inventory and mark seats used as we provision.
+            $seatLines = [];
+            foreach ($cart['drafts'] as $draft) {
+                $seatLines[] = [
+                    'plan_id' => (int) $draft->plan_id,
+                    'qty' => 1,
+                    'billing_interval' => $draft->billing_interval,
+                ];
+            }
+            $this->seatService->grantAndConsume($company->fresh(), $seatLines, (string) $interval, $payment);
+
+            $result = $this->provisionService->provisionPendingDrafts($company->fresh());
 
             PortalInvite::notifyAdmins(
                 subject: 'Admin alert: online payment received — '.$company->name,
@@ -252,7 +262,8 @@ class BusinessPlanCheckoutService
                     'Employees provisioned: '.$result['provisioned'],
                     'Invites emailed (temp passwords): '.$result['invited'],
                     'Billing interval: '.$interval,
-                    'Seat limit after payment: '.$cart['count'],
+                    'Seats purchased in this cart: '.$cart['count'],
+                    'Company seat limit now: '.(string) ($company->fresh()->seat_limit ?? '—'),
                 ],
                 actionUrl: route('admin.companies.show', $company, true),
                 actionLabel: 'Open company in admin',

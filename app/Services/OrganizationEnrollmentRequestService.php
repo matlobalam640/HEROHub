@@ -234,7 +234,7 @@ class OrganizationEnrollmentRequestService
             $invoiceNumber = sprintf('ORG-%d-%s', $company->id, now()->format('YmdHis'));
             $paidAt = now();
 
-            CompanyPayment::create([
+            $payment = CompanyPayment::create([
                 'company_id' => $company->id,
                 'invoice_number' => $invoiceNumber,
                 'description' => 'Organization enrollment '.$request->reference.' ('.$seatCount.' seat'.($seatCount === 1 ? '' : 's').')',
@@ -260,6 +260,13 @@ class OrganizationEnrollmentRequestService
                 'converted_company_id' => $company->id,
                 'converted_at' => $paidAt,
             ])->save();
+
+            // Prepaid per-plan inventory for HR to assign without re-charging.
+            app(CompanyPlanSeatService::class)->grantFromEnrollment(
+                $company->fresh(),
+                $request->fresh(),
+                $payment,
+            );
 
             if ($request->partner_id) {
                 $this->recordLeadCommission($request->fresh(), $company);
@@ -346,9 +353,12 @@ class OrganizationEnrollmentRequestService
 
         /** @var Company $company */
         $company = $result['company'];
+        $seatCount = collect($request->plan_quantities ?? [])->sum(fn ($line) => (int) ($line['qty'] ?? 0));
         $company->forceFill([
             'partner_id' => $request->partner_id,
             'partner_assigned_at' => $request->partner_id ? ($request->partner_assigned_at ?? now()) : null,
+            'seat_limit' => max(1, (int) $seatCount),
+            'subscribed_interval' => $request->billing_cycle,
         ])->save();
 
         $request->forceFill([
@@ -357,6 +367,12 @@ class OrganizationEnrollmentRequestService
             'converted_by' => $actor->id,
             'converted_at' => now(),
         ])->save();
+
+        $payment = CompanyPayment::query()
+            ->where('company_id', $company->id)
+            ->where('invoice_number', $request->invoice_number)
+            ->first();
+        app(CompanyPlanSeatService::class)->grantFromEnrollment($company->fresh(), $request->fresh(), $payment);
 
         if ($request->partner_id) {
             $this->recordLeadCommission($request->fresh(['partner']), $company);

@@ -100,6 +100,11 @@ class Company extends Model
         return $this->hasMany(CompanyPayment::class);
     }
 
+    public function planSeats(): HasMany
+    {
+        return $this->hasMany(CompanyPlanSeat::class);
+    }
+
     public function pendingEmployeeDrafts(): HasMany
     {
         return $this->employeeDrafts()->where('status', CompanyEmployeeDraft::STATUS_PENDING);
