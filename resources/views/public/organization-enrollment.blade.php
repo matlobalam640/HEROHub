@@ -305,12 +305,8 @@
         <input type="hidden" name="billing_cycle" :value="billingCycle">
         <input type="hidden" name="employee_count" :value="employeeCount">
         <input type="hidden" name="authorized" value="1" x-ref="authorizedInput" disabled>
-        <template x-for="(row, i) in selectedPlanPayload()" :key="row.plan_id">
-            <div>
-                <input type="hidden" :name="'plan_quantities['+i+'][plan_id]'" :value="row.plan_id">
-                <input type="hidden" :name="'plan_quantities['+i+'][qty]'" :value="row.qty">
-            </div>
-        </template>
+        {{-- Filled in prepareSubmit so plan rows always post (Alpine x-for can miss native submit). --}}
+        <div x-ref="planQuantityFields"></div>
 
         {{-- STEP 1 --}}
         <div x-show="step === 1" x-cloak class="space-y-6">
@@ -647,18 +643,18 @@
                 <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">After You Submit</h3>
                 <div class="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
                     <div class="after-step">
+                        <span class="enroll-side-icon is-red"><i class="fa-solid fa-credit-card"></i></span>
+                        <div class="text-sm font-semibold text-[color:var(--enroll-navy)]">Pay online now</div>
+                    </div>
+                    <i class="fa-solid fa-arrow-right hidden text-slate-300 sm:block"></i>
+                    <div class="after-step">
                         <span class="enroll-side-icon is-blue"><i class="fa-solid fa-laptop"></i></span>
                         <div class="text-sm font-semibold text-[color:var(--enroll-navy)]">Company portal created</div>
                     </div>
                     <i class="fa-solid fa-arrow-right hidden text-slate-300 sm:block"></i>
                     <div class="after-step">
-                        <span class="enroll-side-icon is-blue"><i class="fa-solid fa-shield-halved"></i></span>
-                        <div class="text-sm font-semibold text-[color:var(--enroll-navy)]">Internal review</div>
-                    </div>
-                    <i class="fa-solid fa-arrow-right hidden text-slate-300 sm:block"></i>
-                    <div class="after-step">
-                        <span class="enroll-side-icon is-red"><i class="fa-solid fa-file-invoice"></i></span>
-                        <div class="text-sm font-semibold text-[color:var(--enroll-navy)]">Invoice sent for payment</div>
+                        <span class="enroll-side-icon is-blue"><i class="fa-solid fa-envelope"></i></span>
+                        <div class="text-sm font-semibold text-[color:var(--enroll-navy)]">HR login emailed</div>
                     </div>
                 </div>
             </div>
@@ -792,13 +788,35 @@ function orgEnroll(cfg) {
             return true;
         },
         prepareSubmit(e) {
+            e.preventDefault();
             if (!this.authorized) {
-                e.preventDefault();
                 this.showAlert('Please authorize HERO to contact your organization before submitting.', 'Authorization required');
                 return;
             }
+            if (!this.validateStep2() || !this.validateStep3()) {
+                return;
+            }
+
+            const payload = this.selectedPlanPayload();
+            const holder = this.$refs.planQuantityFields;
+            holder.innerHTML = '';
+            payload.forEach((row, i) => {
+                const planInput = document.createElement('input');
+                planInput.type = 'hidden';
+                planInput.name = `plan_quantities[${i}][plan_id]`;
+                planInput.value = String(row.plan_id);
+                holder.appendChild(planInput);
+
+                const qtyInput = document.createElement('input');
+                qtyInput.type = 'hidden';
+                qtyInput.name = `plan_quantities[${i}][qty]`;
+                qtyInput.value = String(row.qty);
+                holder.appendChild(qtyInput);
+            });
+
             this.$refs.authorizedInput.disabled = false;
             this.submitting = true;
+            e.target.submit();
         },
     };
 }
