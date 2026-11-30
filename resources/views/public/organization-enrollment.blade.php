@@ -332,7 +332,7 @@
                     <h2 class="enroll-title font-display text-xl font-extrabold">Select Your Company Size</h2>
                     <div class="mt-6 grid gap-4 sm:grid-cols-2">
                         <button type="button" class="size-card" :class="{ 'is-active': segment === 'small_business' }"
-                                @click="segment = 'small_business'; if (employeeCount < 25 || employeeCount > 399) employeeCount = 120">
+                                @click="if (segment !== 'small_business') clearPlanSelection(); segment = 'small_business'; if (employeeCount < 25 || employeeCount > 399) employeeCount = 120">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="flex items-center gap-3">
                                     <span class="enroll-side-icon is-blue"><i class="fa-solid fa-building"></i></span>
@@ -348,7 +348,7 @@
                             </div>
                         </button>
                         <button type="button" class="size-card" :class="{ 'is-active': segment === 'corporate' }"
-                                @click="segment = 'corporate'; if (employeeCount < 400) employeeCount = 400">
+                                @click="if (segment !== 'corporate') clearPlanSelection(); segment = 'corporate'; if (employeeCount < 400) employeeCount = 400">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="flex items-center gap-3">
                                     <span class="enroll-side-icon is-red"><i class="fa-solid fa-city"></i></span>
@@ -522,8 +522,8 @@
                     <div class="enroll-side-item">
                         <span class="enroll-side-icon is-red"><i class="fa-solid fa-layer-group"></i></span>
                         <div>
-                            <div class="font-bold text-[color:var(--enroll-navy)]">Choose plans</div>
-                            <p class="mt-0.5 text-xs leading-relaxed">Select coverage types; set quantities on the summary.</p>
+                            <div class="font-bold text-[color:var(--enroll-navy)]">Choose a plan</div>
+                            <p class="mt-0.5 text-xs leading-relaxed">Pick one coverage plan; set seats on the summary.</p>
                         </div>
                     </div>
                     <div class="enroll-side-item">
@@ -540,9 +540,11 @@
         {{-- STEP 3: select plans only (no quantities) --}}
         <div x-show="step === 3" x-cloak class="space-y-5">
             <div class="enroll-card p-5">
-                <h2 class="enroll-title font-display text-xl font-extrabold">Select Coverage Plans</h2>
+                <h2 class="enroll-title font-display text-xl font-extrabold">Select Coverage Plan</h2>
                 <p class="mt-2 text-sm text-slate-600">
-                    Choose one or more plans for your company. You will set seat quantities and confirm monthly vs annual billing on the next page.
+                    Choose <strong>one</strong> plan for your
+                    <span x-text="segmentLabel().toLowerCase()"></span> enrollment.
+                    Seat quantity and monthly vs annual billing are confirmed on the next page.
                     Company size from step 1: <strong x-text="employeeCount"></strong> employees.
                 </p>
             </div>
@@ -682,7 +684,7 @@
                                         <td class="px-4 py-3">$<span x-text="unitPrice(plan).toFixed(2)"></span></td>
                                         <td class="px-4 py-3 font-semibold">$<span x-text="(unitPrice(plan) * Number(qtys[plan.id] || 0)).toFixed(2)"></span></td>
                                         <td class="px-3 py-3">
-                                            <button type="button" class="text-xs font-semibold text-[color:var(--enroll-red)]" @click="removePlan(plan.id)">Remove</button>
+                                            <button type="button" class="text-xs font-semibold text-[color:var(--enroll-navy)]" @click="step = 3">Change</button>
                                         </td>
                                     </tr>
                                 </template>
@@ -691,18 +693,17 @@
                         </div>
 
                         <div class="mt-3" x-show="unselectedPlans().length">
-                            <label class="enroll-label">Add another plan</label>
+                            <label class="enroll-label">Change plan</label>
                             <div class="flex flex-wrap gap-2">
-                                <template x-for="plan in unselectedPlans()" :key="'add-'+plan.id">
-                                    <button type="button" class="enroll-btn-secondary !py-2 !text-xs" @click="addPlan(plan.id)">
-                                        <i class="fa-solid fa-plus text-[0.65rem]"></i>
+                                <template x-for="plan in unselectedPlans()" :key="'swap-'+plan.id">
+                                    <button type="button" class="enroll-btn-secondary !py-2 !text-xs" @click="selectPlan(plan.id)">
                                         <span x-text="plan.name"></span>
                                     </button>
                                 </template>
                             </div>
                         </div>
                         <button type="button" class="mt-3 text-xs font-semibold text-[color:var(--enroll-navy)]" @click="step = 3">
-                            ← Change plan selection
+                            ← Back to plan list
                         </button>
                     </div>
 
@@ -819,8 +820,17 @@ function orgEnroll(cfg) {
             if (pill) pill.textContent = this.segmentLabel().toUpperCase() + ' ENROLLMENT';
         },
         syncSegmentFromCount() {
-            if (this.employeeCount >= 400) this.segment = 'corporate';
-            else this.segment = 'small_business';
+            const next = this.employeeCount >= 400 ? 'corporate' : 'small_business';
+            if (next !== this.segment) {
+                this.clearPlanSelection();
+                this.segment = next;
+            }
+        },
+        clearPlanSelection() {
+            Object.keys(this.selected).forEach((id) => {
+                this.selected[id] = false;
+                this.qtys[id] = 0;
+            });
         },
         activePlans() { return this.segment === 'corporate' ? this.corpPlans : this.sbPlans; },
         selectedPlans() {
@@ -829,36 +839,27 @@ function orgEnroll(cfg) {
         unselectedPlans() {
             return this.activePlans().filter(p => !this.selected[p.id]);
         },
-        togglePlan(planId) {
-            this.selected[planId] = !this.selected[planId];
-            if (!this.selected[planId]) {
-                this.qtys[planId] = 0;
-            }
-        },
-        addPlan(planId) {
+        selectPlan(planId) {
+            const previousQty = Number(this.qtys[planId] || 0);
+            this.clearPlanSelection();
             this.selected[planId] = true;
-            if (!Number(this.qtys[planId] || 0)) {
-                this.qtys[planId] = 1;
-            }
+            this.qtys[planId] = previousQty > 0 ? previousQty : (Number(this.employeeCount) || 1);
         },
-        removePlan(planId) {
-            this.selected[planId] = false;
-            this.qtys[planId] = 0;
+        togglePlan(planId) {
+            if (this.selected[planId]) {
+                this.selected[planId] = false;
+                this.qtys[planId] = 0;
+                return;
+            }
+            this.selectPlan(planId);
         },
         seedQuantitiesForSummary() {
             const picked = this.selectedPlans();
-            if (picked.length === 1) {
-                const id = picked[0].id;
-                if (!Number(this.qtys[id] || 0)) {
-                    this.qtys[id] = Number(this.employeeCount) || 1;
-                }
-                return;
+            if (picked.length !== 1) return;
+            const id = picked[0].id;
+            if (!Number(this.qtys[id] || 0)) {
+                this.qtys[id] = Number(this.employeeCount) || 1;
             }
-            picked.forEach((p) => {
-                if (!Number(this.qtys[p.id] || 0)) {
-                    this.qtys[p.id] = 1;
-                }
-            });
         },
         goToSummary() {
             if (!this.validateStep3()) return;
@@ -913,15 +914,15 @@ function orgEnroll(cfg) {
             return true;
         },
         validateStep3() {
-            if (this.selectedPlans().length === 0) {
-                this.showAlert('Select at least one coverage plan to continue.', 'No plans selected');
+            if (this.selectedPlans().length !== 1) {
+                this.showAlert('Select one coverage plan to continue.', 'Choose a plan');
                 return false;
             }
             return true;
         },
         validateStep4() {
-            if (this.selectedPlanPayload().length === 0) {
-                this.showAlert('Enter a seat quantity greater than zero for at least one selected plan.', 'Missing seat quantities');
+            if (this.selectedPlanPayload().length !== 1) {
+                this.showAlert('Enter a seat quantity greater than zero for your selected plan.', 'Missing seat quantity');
                 return false;
             }
             return true;

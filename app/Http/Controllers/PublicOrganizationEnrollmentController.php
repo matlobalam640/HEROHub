@@ -73,13 +73,18 @@ class PublicOrganizationEnrollmentController extends Controller
     }
 
     /**
+     * Website catalog only (HB-* / HC-*). Excludes legacy demo codes like SMB_TEAM / ENTERPRISE.
+     *
      * @return \Illuminate\Support\Collection<int, Plan>
      */
     private function plansFor(string $category)
     {
+        $prefix = $category === 'corporate' ? 'HC-' : 'HB-';
+
         return Plan::query()
             ->where('category', $category)
             ->where('active', true)
+            ->where('code', 'like', $prefix.'%')
             ->orderBy('sort_order')
             ->orderBy('code')
             ->get(['id', 'code', 'name', 'tier', 'price', 'price_monthly', 'features', 'min_members']);

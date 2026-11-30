@@ -52,15 +52,24 @@ class OrganizationEnrollmentRequestService
 
         if ($quantities->isEmpty()) {
             throw ValidationException::withMessages([
-                'plan_quantities' => 'Select at least one plan with a quantity greater than zero.',
+                'plan_quantities' => 'Select a plan with a quantity greater than zero.',
+            ]);
+        }
+
+        // Website enrollment is one plan per checkout; prepaid seats are for that plan only.
+        if (($data['source'] ?? null) === 'website' && $quantities->count() !== 1) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'Select exactly one coverage plan to continue.',
             ]);
         }
 
         $planIds = $quantities->pluck('plan_id')->map(fn ($id) => (int) $id)->unique()->all();
+        $catalogPrefix = $category === 'corporate' ? 'HC-' : 'HB-';
         $plans = Plan::query()
             ->whereIn('id', $planIds)
             ->where('category', $category)
             ->where('active', true)
+            ->where('code', 'like', $catalogPrefix.'%')
             ->get()
             ->keyBy('id');
 
