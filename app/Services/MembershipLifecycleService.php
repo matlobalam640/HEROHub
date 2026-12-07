@@ -21,6 +21,28 @@ class MembershipLifecycleService
 
     public const DISPATCH_SHORT_CODE = '*476';
 
+    public static function dispatchNatcom(): string
+    {
+        return (string) config('heroportal.dispatch.natcom', self::DISPATCH_NATCOM);
+    }
+
+    public static function dispatchDigicel(): string
+    {
+        return (string) config('heroportal.dispatch.digicel', self::DISPATCH_DIGICEL);
+    }
+
+    public static function dispatchShortCode(): string
+    {
+        return (string) config('heroportal.dispatch.short_code', self::DISPATCH_SHORT_CODE);
+    }
+
+    public static function memberWhatsappGroupUrl(): ?string
+    {
+        $url = trim((string) config('heroportal.member_whatsapp_group_url', ''));
+
+        return $url !== '' ? $url : null;
+    }
+
     /**
      * Mark a membership paid without activating coverage.
      * Renewals of already-enrolled / active memberships keep their lifecycle status.
@@ -352,8 +374,8 @@ class MembershipLifecycleService
 
         Mail::to($user->email)->queue(new UserMembershipEventMail(
             user: $user,
-            subjectLine: 'Enrollment successfully completed — coverage pending activation',
-            headline: 'Enrollment Successfully Completed!',
+            subjectLine: 'Welcome to HERO — enrollment successful',
+            headline: 'Enrollment successfully completed — welcome to HERO Client Rescue S.A.!',
             membershipNumber: $membership->membership_number,
             planName: $membership->plan?->name,
             detailLines: [
@@ -367,12 +389,18 @@ class MembershipLifecycleService
                             ? ' and your selected future start date.'
                             : '.'
                     ),
+                'HERO 24/7 EMERGENCY DISPATCH',
+                'Short code: '.self::dispatchShortCode(),
+                'Natcom: '.self::dispatchNatcom(),
+                'Digicel: '.self::dispatchDigicel(),
+                ...(self::memberWhatsappGroupUrl()
+                    ? ['WhatsApp security alerts: '.self::memberWhatsappGroupUrl()]
+                    : []),
             ],
             actionUrl: route('customer.membership', [], true),
-            actionLabel: 'View my membership',
-            footerNote: 'HERO Client Rescue — 24/7 Emergency DISPATCH: Natcom '.self::DISPATCH_NATCOM
-                .' · Digicel '.self::DISPATCH_DIGICEL
-                .' · Short code '.self::DISPATCH_SHORT_CODE,
+            actionLabel: 'Open membership portal',
+            footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately. Save our numbers and join the WhatsApp group for security updates.',
+            includeMemberWelcome: true,
         ));
     }
 
@@ -407,14 +435,18 @@ class MembershipLifecycleService
                 'Coverage Expiration Date: '.($membership->coverage_ends_on?->format('M j, Y') ?? '—'),
                 'Covered Members: '.(count($covered) ? implode(', ', $covered) : '—'),
                 'HERO 24/7 EMERGENCY DISPATCH',
-                'Natcom: '.self::DISPATCH_NATCOM,
-                'Digicel: '.self::DISPATCH_DIGICEL,
-                'Emergency Short Code: '.self::DISPATCH_SHORT_CODE,
+                'Short code: '.self::dispatchShortCode(),
+                'Natcom: '.self::dispatchNatcom(),
+                'Digicel: '.self::dispatchDigicel(),
                 'Please save these numbers and share them with all covered family members.',
+                ...(self::memberWhatsappGroupUrl()
+                    ? ['WhatsApp security alerts: '.self::memberWhatsappGroupUrl()]
+                    : []),
             ],
             actionUrl: route('customer.membership', [], true),
             actionLabel: 'Open membership portal',
             footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately.',
+            includeMemberWelcome: true,
         ));
 
         $membership->forceFill([

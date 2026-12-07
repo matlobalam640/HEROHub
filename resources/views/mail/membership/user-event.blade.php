@@ -17,6 +17,10 @@
         {{ $headline ?? 'There is an update on your HERO membership.' }}
     </p>
 
+    @if(!empty($includeMemberWelcome))
+        @include('mail.membership.partials.member-welcome-dispatch')
+    @endif
+
     @if(!empty($membershipNumber))
         <p style="margin:0 0 16px;color:#475569;font-size:14px;line-height:1.65;">
             <strong style="color:#0f172a;">Membership #:</strong> {{ $membershipNumber }}

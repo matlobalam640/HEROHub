@@ -29,6 +29,7 @@ class UserMembershipEventMail extends Mailable implements ShouldQueue
         public ?string $footerNote = null,
         public ?int $daysUntilRenewal = null,
         public ?string $renewalDate = null,
+        public bool $includeMemberWelcome = false,
     ) {}
 
     public function envelope(): Envelope
@@ -53,6 +54,7 @@ class UserMembershipEventMail extends Mailable implements ShouldQueue
                 'footerNote' => $this->footerNote,
                 'daysUntilRenewal' => $this->daysUntilRenewal,
                 'renewalDate' => $this->renewalDate,
+                'includeMemberWelcome' => $this->includeMemberWelcome,
             ],
         );
     }

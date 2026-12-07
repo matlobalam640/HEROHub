@@ -53,6 +53,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | 24/7 dispatch + member WhatsApp
+    |--------------------------------------------------------------------------
+    |
+    | Sent in enrollment / activation welcome emails so members can save
+    | emergency contacts and join security alert groups.
+    |
+    */
+    'dispatch' => [
+        'short_code' => env('HERO_DISPATCH_SHORT_CODE', '*476'),
+        'natcom' => env('HERO_DISPATCH_NATCOM', '+509 3333 4376'),
+        'digicel' => env('HERO_DISPATCH_DIGICEL', '+509 4922 4376'),
+    ],
+    'member_whatsapp_group_url' => env(
+        'HERO_MEMBER_WHATSAPP_GROUP_URL',
+        'https://chat.whatsapp.com/LtPRBI18bOk9psbITDy4u3'
+    ),
+
+    /*
+    |--------------------------------------------------------------------------
     | Website/payment-gateway → portal webhook
     |--------------------------------------------------------------------------
     |
