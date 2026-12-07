@@ -4,29 +4,29 @@ import 'flatpickr/dist/flatpickr.min.css';
 const DEFAULT_OPTIONS = {
     dateFormat: 'Y-m-d',
     altInput: true,
-    // Explicit day + month name reduces “Jan 1 of the year” mistakes.
     altFormat: 'd M Y',
-    // Allow typing; Haiti IDs commonly use DD/MM/YYYY.
     allowInput: true,
     disableMobile: true,
-    // Month + year dropdowns so users must choose month, not only year.
     monthSelectorType: 'dropdowns',
     animate: true,
     clickOpens: true,
     static: false,
 };
 
-const TEXT_PARSE_FORMATS = [
-    'd M Y',
-    'd F Y',
-    'j M Y',
-    'j F Y',
-    'M j, Y',
-    'F j, Y',
-    'M d, Y',
-    'F d, Y',
-    'Y-m-d',
-];
+const MONTH_INDEX = {
+    jan: 0, january: 0,
+    feb: 1, february: 1,
+    mar: 2, march: 2,
+    apr: 3, april: 3,
+    may: 4,
+    jun: 5, june: 5,
+    jul: 6, july: 6,
+    aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8,
+    oct: 9, october: 9,
+    nov: 10, november: 10,
+    dec: 11, december: 11,
+};
 
 function parseDateAttr(value) {
     if (! value) {
@@ -37,9 +37,7 @@ function parseDateAttr(value) {
         return new Date();
     }
 
-    const parsed = flatpickr.parseDate(value, 'Y-m-d');
-
-    return parsed ?? value;
+    return parseIsoYmd(value) || value;
 }
 
 function isAlpineBound(input) {
@@ -59,6 +57,36 @@ function toLocalYmd(date) {
     const d = String(date.getDate()).padStart(2, '0');
 
     return `${y}-${m}-${d}`;
+}
+
+function isValidLocalDate(year, month, day) {
+    if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2200) {
+        return false;
+    }
+
+    const date = new Date(year, month - 1, day);
+
+    return date.getFullYear() === year
+        && date.getMonth() === month - 1
+        && date.getDate() === day;
+}
+
+function makeLocalDate(year, month, day) {
+    if (! isValidLocalDate(year, month, day)) {
+        return null;
+    }
+
+    return new Date(year, month - 1, day);
+}
+
+/** Strict YYYY-MM-DD — never hand this to Flatpickr.parseDate (it misreads as d M Y). */
+function parseIsoYmd(raw) {
+    const match = String(raw || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (! match) {
+        return null;
+    }
+
+    return makeLocalDate(Number(match[1]), Number(match[2]), Number(match[3]));
 }
 
 /**
@@ -85,35 +113,40 @@ function parseNumericDate(raw) {
         month = first;
         day = second;
     } else {
-        // Ambiguous — prefer day/month/year for Haiti enrollment docs.
         day = first;
         month = second;
     }
 
-    if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900) {
-        return null;
-    }
-
-    const date = new Date(year, month - 1, day);
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-        return null;
-    }
-
-    return date;
+    return makeLocalDate(year, month, day);
 }
 
-function parseTextDate(raw) {
+/** Custom month-name parser — Flatpickr.parseDate corrupts these too. */
+function parseMonthNameDate(raw) {
     const value = String(raw || '').trim();
-    for (const format of TEXT_PARSE_FORMATS) {
-        const parsed = flatpickr.parseDate(value, format);
-        if (! parsed) {
-            continue;
+    if (! /[A-Za-z]/.test(value)) {
+        return null;
+    }
+
+    // 30 Sep 1968 / 30 September 1968
+    let match = value.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+    if (match) {
+        const month = MONTH_INDEX[match[2].toLowerCase()];
+        if (month === undefined) {
+            return null;
         }
-        // Guard against Flatpickr loosely matching numeric strings as text formats.
-        if (/^\d{1,2}[/\-.]\d{1,2}[/\-.]\d{4}$/.test(value)) {
-            continue;
+
+        return makeLocalDate(Number(match[3]), month + 1, Number(match[1]));
+    }
+
+    // Sep 30, 1968 / September 30 1968
+    match = value.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/);
+    if (match) {
+        const month = MONTH_INDEX[match[1].toLowerCase()];
+        if (month === undefined) {
+            return null;
         }
-        return parsed;
+
+        return makeLocalDate(Number(match[3]), month + 1, Number(match[2]));
     }
 
     return null;
@@ -125,13 +158,9 @@ function parseFlexibleDate(raw) {
         return null;
     }
 
-    return parseNumericDate(value) || parseTextDate(value);
+    return parseIsoYmd(value) || parseNumericDate(value) || parseMonthNameDate(value);
 }
 
-/**
- * Flatpickr altInput shows a friendly date while the real named input should
- * hold Y-m-d. Sync on blur/close/submit so Laravel receives the real value.
- */
 function syncFlatpickrValue(instance) {
     if (! instance?.input) {
         return;
@@ -152,7 +181,6 @@ function syncFlatpickrValue(instance) {
 
     const parsed = parseFlexibleDate(raw);
     if (! parsed) {
-        // Leave typed text alone so HTML5/Laravel can surface a clear error.
         return;
     }
 
@@ -166,7 +194,6 @@ function buildOptions(input) {
         appendTo: document.body,
     };
 
-    // Alpine x-model + flatpickr altInput fight over the DOM; keep a single input.
     if (isAlpineBound(input)) {
         options.altInput = false;
     }
@@ -186,6 +213,10 @@ function buildOptions(input) {
     const name = input.getAttribute('name') || input.name || '';
     const isDobField = name.includes('date_of_birth');
 
+    if (isDobField && ! options.minDate) {
+        options.minDate = new Date(1900, 0, 1);
+    }
+
     options.onChange = (_selectedDates, _dateStr, instance) => {
         if (instance.selectedDates?.length) {
             instance.input.value = toLocalYmd(instance.selectedDates[0]);
@@ -201,7 +232,6 @@ function buildOptions(input) {
     };
 
     options.onOpen = (_selectedDates, _dateStr, instance) => {
-        // Jump the calendar VIEW only — never auto-select Jan 1.
         if (isDobField && ! instance.selectedDates.length && ! instance.input.value) {
             instance.jumpToDate(new Date(new Date().getFullYear() - 30, 0, 1), false);
         }
@@ -219,13 +249,19 @@ function buildOptions(input) {
     options.onReady = (_selectedDates, _dateStr, instance) => {
         const placeholder = instance.input.getAttribute('placeholder') || 'e.g. 30/09/1968';
 
+        const initial = String(instance.input.value || '').trim();
+        const initialDate = parseFlexibleDate(initial);
+        if (initialDate) {
+            instance.setDate(initialDate, false);
+            instance.input.value = toLocalYmd(initialDate);
+        }
+
         if (instance.altInput) {
             instance.altInput.classList.add('hero-date-input-display');
             instance.altInput.style.cursor = 'pointer';
             instance.altInput.setAttribute('inputmode', 'numeric');
             instance.altInput.setAttribute('placeholder', placeholder);
 
-            // Browser skips required checks on Flatpickr's hidden original input.
             if (instance.input.hasAttribute('required')) {
                 instance.altInput.setAttribute('required', 'required');
                 instance.input.removeAttribute('required');
@@ -243,7 +279,6 @@ function buildOptions(input) {
     return options;
 }
 
-/** Bind a single input (preferred for Alpine x-for rows). */
 export function bindHeroDateInput(input) {
     if (! (input instanceof HTMLInputElement)) {
         return null;
@@ -289,7 +324,6 @@ document.addEventListener('alpine:initialized', () => {
     queueMicrotask(() => initHeroDatePickers());
 });
 
-// Ensure named Y-m-d inputs are populated before Laravel validation sees the POST.
 document.addEventListener('submit', (event) => {
     const form = event.target;
     if (form instanceof HTMLFormElement) {
