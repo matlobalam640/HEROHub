@@ -4,7 +4,7 @@
     'required' => false,
     'minDate' => null,
     'maxDate' => null,
-    'placeholder' => 'Select date',
+    'placeholder' => 'e.g. 30/09/1968',
 ])
 
 <input
