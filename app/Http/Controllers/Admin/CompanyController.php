@@ -113,6 +113,7 @@ class CompanyController extends Controller
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
         $validated = $request->validate([
+            'billing_email' => ['nullable', 'email', 'max:255'],
             'employees' => ['required', 'array', 'min:1'],
             'employees.*.first_name' => ['required', 'string', 'max:80'],
             'employees.*.last_name' => ['required', 'string', 'max:80'],
@@ -128,10 +129,17 @@ class CompanyController extends Controller
             'invoice_reference' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:80'],
             'payment_source' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:120'],
         ], [
+            'billing_email.email' => 'Enter a valid billing email address.',
             'payment_decision.required' => 'Choose whether payment still needs to be collected or is already paid.',
             'invoice_reference.required_if' => 'Enter the invoice reference for the already-paid payment.',
             'payment_source.required_if' => 'Enter the payment source for the already-paid payment.',
         ]);
+
+        if (filled((string) ($validated['billing_email'] ?? ''))) {
+            $company->forceFill([
+                'billing_email' => strtolower(trim((string) $validated['billing_email'])),
+            ])->save();
+        }
 
         $paymentDecision = $validated['payment_decision'];
         $invoiceReference = trim((string) ($validated['invoice_reference'] ?? ''));

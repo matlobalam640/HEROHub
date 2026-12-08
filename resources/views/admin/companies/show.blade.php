@@ -334,6 +334,28 @@
             </div>
             <form method="POST" action="{{ route('admin.companies.drafts.bulk', $company) }}" class="space-y-4 p-6" style="overflow: visible;">
                 @csrf
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Billing email
+                        <input
+                            type="email"
+                            name="billing_email"
+                            value="{{ old('billing_email', $company->billing_email) }}"
+                            placeholder="Company billing email"
+                            class="mt-1 w-full rounded-lg border-slate-200 text-sm normal-case tracking-normal"
+                        >
+                        <span class="mt-1 block text-[11px] font-normal text-slate-500">
+                            Used for receipts/invoice communications tied to this batch.
+                        </span>
+                    </label>
+                    <div>
+                        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Company</div>
+                        <div class="mt-1 text-sm text-slate-900 font-medium">{{ $company->name }}</div>
+                        <div class="text-[11px] text-slate-500">
+                            Current: {{ $company->billing_email ?: '—' }}
+                        </div>
+                    </div>
+                </div>
                 <div class="space-y-0">
                     <template x-for="(row, index) in rows" :key="row.key">
                         <div>
