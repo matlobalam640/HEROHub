@@ -198,7 +198,14 @@
                     </p>
                 @else
                     <p class="text-sm text-slate-600">Creates the company portal, issues a due invoice for the current plan totals, and grants prepaid seats for HR to assign.</p>
-                    <form method="POST" action="{{ route('admin.organization-enrollment-requests.convert-invoice', $request) }}" onsubmit="return confirm('Convert this lead into a due invoice and company portal?');">
+                    <form
+                        method="POST"
+                        action="{{ route('admin.organization-enrollment-requests.convert-invoice', $request) }}"
+                        data-swal-title="Convert lead to invoice?"
+                        data-swal-confirm="Convert this lead into a due invoice and company portal?"
+                        data-swal-confirm-text="Yes, convert"
+                        data-swal-cancel-text="Cancel"
+                    >
                         @csrf
                         <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white">Convert lead to invoice</button>
                     </form>
