@@ -1,0 +1,142 @@
+name: Update household payer email
+
+on:
+  workflow_dispatch:
+    inputs:
+      old_email:
+        description: Current payer / portal email
+        required: true
+        type: string
+      new_email:
+        description: Correct payer / portal email
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Update email on Lightsail
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update household order + portal user email
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -e
+            cd /var/www/herohub
+            php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+            use App\Models\HouseholdOrder;
+            use App\Models\Member;
+            use App\Models\Membership;
+            use App\Models\User;
+            use Illuminate\Support\Facades\DB;
+
+            $old = strtolower(trim('${{ inputs.old_email }}'));
+            $new = strtolower(trim('${{ inputs.new_email }}'));
+
+            if ($old === '' || $new === '' || ! filter_var($new, FILTER_VALIDATE_EMAIL)) {
+                fwrite(STDERR, "Invalid email inputs\n");
+                exit(1);
+            }
+
+            if ($old === $new) {
+                fwrite(STDERR, "old_email and new_email are the same\n");
+                exit(1);
+            }
+
+            $order = HouseholdOrder::query()
+                ->whereRaw('LOWER(payer_email) = ?', [$old])
+                ->orderByDesc('id')
+                ->first();
+
+            if (! $order) {
+                fwrite(STDERR, "Household order not found for payer_email={$old}\n");
+                exit(1);
+            }
+
+            echo "ORDER={$order->reference} id={$order->id} status={$order->status}\n";
+            echo "OLD_PAYER={$order->payer_email} account_user_id={$order->account_user_id}\n";
+
+            $oldUser = $order->account_user_id
+                ? User::query()->find($order->account_user_id)
+                : User::query()->whereRaw('LOWER(email) = ?', [$old])->first();
+
+            $existingNew = User::query()->whereRaw('LOWER(email) = ?', [$new])->first();
+
+            DB::transaction(function () use ($order, $old, $new, $oldUser, $existingNew) {
+                if ($existingNew && $oldUser && (int) $existingNew->id !== (int) $oldUser->id) {
+                    // Point household + memberships at the already-existing new email account.
+                    if (! $existingNew->hasRole('customer')) {
+                        $existingNew->assignRole('customer');
+                    }
+
+                    $order->forceFill([
+                        'payer_email' => $new,
+                        'account_user_id' => $existingNew->id,
+                    ])->save();
+
+                    Membership::query()
+                        ->where('household_order_id', $order->id)
+                        ->update(['account_user_id' => $existingNew->id]);
+
+                    Member::query()
+                        ->whereIn('membership_id', Membership::query()->where('household_order_id', $order->id)->pluck('id'))
+                        ->whereRaw('LOWER(email) = ?', [$old])
+                        ->update(['email' => $new]);
+
+                    echo "REASSIGNED_TO_EXISTING_USER={$existingNew->id}\n";
+                    return;
+                }
+
+                if ($existingNew && ! $oldUser) {
+                    $order->forceFill([
+                        'payer_email' => $new,
+                        'account_user_id' => $existingNew->id,
+                    ])->save();
+
+                    Membership::query()
+                        ->where('household_order_id', $order->id)
+                        ->update(['account_user_id' => $existingNew->id]);
+
+                    echo "LINKED_EXISTING_USER={$existingNew->id}\n";
+                    return;
+                }
+
+                if (! $oldUser) {
+                    throw new RuntimeException('Portal user for old email not found.');
+                }
+
+                if ($existingNew && (int) $existingNew->id === (int) $oldUser->id) {
+                    // Already same user; just normalize household email.
+                    $order->forceFill(['payer_email' => $new])->save();
+                    echo "USER_ALREADY_NEW_EMAIL={$oldUser->id}\n";
+                    return;
+                }
+
+                $oldUser->forceFill(['email' => $new])->save();
+                $order->forceFill(['payer_email' => $new])->save();
+
+                Member::query()
+                    ->whereIn('membership_id', Membership::query()->where('household_order_id', $order->id)->pluck('id'))
+                    ->whereRaw('LOWER(email) = ?', [$old])
+                    ->update(['email' => $new]);
+
+                echo "UPDATED_USER={$oldUser->id}\n";
+            });
+
+            $fresh = $order->fresh(['accountUser', 'memberships']);
+            echo "NEW_PAYER={$fresh->payer_email}\n";
+            echo "ACCOUNT_USER={$fresh->accountUser?->id} {$fresh->accountUser?->email}\n";
+            echo "MEMBERSHIPS=" . $fresh->memberships->count() . "\n";
+            echo "DONE\n";
+            PHP
