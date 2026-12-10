@@ -94,16 +94,13 @@
                 </p>
             </div>
 
-            @if ($payment->isDue())
+            @if ($payment->isDue() && $payment->paymentUrl())
                 <x-copyable-link
-                    :url="route('business.payments.pay.show', ['invoiceNumber' => $payment->invoice_number], true)"
-                    label="Company portal pay link"
-                    hint="Share via WhatsApp or copy for HR. They must sign in to the company portal first, then this link opens the invoice payment page."
-                />
-                <x-copyable-link
-                    :url="route('business.payments.index', [], true)"
-                    label="Company invoices page"
-                    hint="Alternate link to the full Payment history & invoices screen after HR signs in."
+                    :url="$payment->paymentUrl()"
+                    label="Invoice payment link"
+                    :hint="$payment->paymentLinkIsExpired()
+                        ? 'This link has expired. Refresh this page to generate a fresh guest payment link.'
+                        : ('Share via WhatsApp — no portal login required. Expires '.optional($payment->payment_link_expires_at)->format('M j, Y').'.')"
                 />
             @endif
 

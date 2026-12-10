@@ -168,6 +168,8 @@ class OrganizationEnrollmentLeadInvoiceTest extends TestCase
         $this->assertNotNull($payment);
         $this->assertTrue($payment->isDue());
         $this->assertEquals((float) $lead->total_amount, (float) $payment->amount);
+        $this->assertNotEmpty($payment->payment_link_token);
+        $this->assertNotNull($payment->paymentUrl());
 
         $seat = CompanyPlanSeat::query()
             ->where('company_id', $company->id)
@@ -175,6 +177,23 @@ class OrganizationEnrollmentLeadInvoiceTest extends TestCase
             ->first();
         $this->assertNotNull($seat);
         $this->assertSame(12, (int) $seat->purchased_qty);
+
+        // Guest pay link must work without a business-role login (admins get 403 on portal HR routes).
+        config([
+            'usa_payments.security_key' => 'test-security-key',
+            'usa_payments.tokenization_key' => 'test-tokenization-key',
+        ]);
+        $this->get(route('company.pay.show', ['token' => $payment->payment_link_token]))
+            ->assertOk()
+            ->assertSee('Pay company invoice', false)
+            ->assertSee($payment->invoice_number, false)
+            ->assertDontSee('USER DOES NOT HAVE THE RIGHT ROLES', false);
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.companies.payments.preview', [$company, $payment->invoice_number]))
+            ->assertOk()
+            ->assertSee('Invoice payment link', false)
+            ->assertSee(route('company.pay.show', ['token' => $payment->fresh()->payment_link_token], false), false);
 
         // Convert does not email the company invoice — staff must send from the preview page.
         Mail::assertNotQueued(CompanyInvoiceMail::class);

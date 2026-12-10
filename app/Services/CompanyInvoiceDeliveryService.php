@@ -38,6 +38,12 @@ class CompanyInvoiceDeliveryService
             ->filter()
             ->implode(', ');
 
+        $payUrl = null;
+        if ($payment->isDue()) {
+            $payUrl = app(CompanyInvoicePaymentService::class)->ensurePaymentLink($payment);
+            $payment->refresh();
+        }
+
         Mail::to($recipient)->queue(new CompanyInvoiceMail(
             user: $user,
             company: $company,
@@ -53,9 +59,11 @@ class CompanyInvoiceDeliveryService
                 $planSummary !== '' ? 'Plans: '.$planSummary : null,
                 'A PDF copy of this invoice is attached.',
             ])),
-            actionUrl: route('business.payments.index', [], true),
-            actionLabel: 'View invoices in portal',
-            footerNote: 'Sign in to the company portal to review payment options or upload wire/ACH proof of payment.',
+            actionUrl: $payUrl ?: route('business.payments.index', [], true),
+            actionLabel: $payUrl ? 'Pay invoice online' : 'View invoices in portal',
+            footerNote: $payUrl
+                ? 'Use the button above to pay this invoice securely — no portal login required. You can also sign in to the company portal later to manage employees.'
+                : 'Sign in to the company portal to review payment options or upload wire/ACH proof of payment.',
         ));
 
         return [

@@ -15,6 +15,8 @@ use Illuminate\Validation\ValidationException;
 
 class CompanyInvoicePaymentService
 {
+    public const PAYMENT_LINK_TTL_DAYS = 30;
+
     public function __construct(
         private readonly UsaPaymentsSubscriptionService $gateway = new UsaPaymentsSubscriptionService(),
     ) {}
@@ -35,6 +37,67 @@ class CompanyInvoicePaymentService
         return $payment;
     }
 
+    public function issuePaymentLink(CompanyPayment $payment): string
+    {
+        if (! $payment->isDue()) {
+            throw ValidationException::withMessages([
+                'invoice' => 'Only due invoices can receive a payment link.',
+            ]);
+        }
+
+        $expiresAt = $payment->due_at && $payment->due_at->isFuture()
+            ? $payment->due_at->copy()
+            : now()->addDays(self::PAYMENT_LINK_TTL_DAYS);
+
+        $token = Str::random(64);
+        $payment->forceFill([
+            'payment_link_token' => $token,
+            'payment_link_expires_at' => $expiresAt,
+        ])->save();
+
+        return route('company.pay.show', ['token' => $token], true);
+    }
+
+    /**
+     * Ensure a due invoice has a guest payment URL (creates/refreshes token when missing or expired).
+     */
+    public function ensurePaymentLink(CompanyPayment $payment): ?string
+    {
+        if (! $payment->isDue()) {
+            return null;
+        }
+
+        if ($payment->paymentUrl() && ! $payment->paymentLinkIsExpired()) {
+            return $payment->paymentUrl();
+        }
+
+        return $this->issuePaymentLink($payment);
+    }
+
+    public function findPayableByToken(string $token): ?CompanyPayment
+    {
+        $token = trim($token);
+        if ($token === '') {
+            return null;
+        }
+
+        $payment = CompanyPayment::query()
+            ->with(['company.ownerUser'])
+            ->where('payment_link_token', $token)
+            ->where('status', CompanyPayment::STATUS_DUE)
+            ->first();
+
+        if (! $payment) {
+            return null;
+        }
+
+        if ($payment->paymentLinkIsExpired()) {
+            return null;
+        }
+
+        return $payment;
+    }
+
     /**
      * Charge a due company invoice with a one-time USA Payments card sale.
      *
@@ -42,7 +105,7 @@ class CompanyInvoicePaymentService
      */
     public function payWithCard(
         Company $company,
-        User $payer,
+        ?User $payer,
         CompanyPayment $payment,
         string $paymentToken,
         array $billingAddress,
@@ -65,7 +128,11 @@ class CompanyInvoicePaymentService
 
         $firstName = trim((string) ($billingAddress['first_name'] ?? ''));
         $lastName = trim((string) ($billingAddress['last_name'] ?? ''));
-        $email = strtolower(trim((string) ($billingAddress['email'] ?? $payer->email)));
+        $fallbackEmail = $payer?->email
+            ?: $company->billing_email
+            ?: $company->ownerUser?->email
+            ?: '';
+        $email = strtolower(trim((string) ($billingAddress['email'] ?? $fallbackEmail)));
         if ($firstName === '' || $lastName === '' || $email === '') {
             throw ValidationException::withMessages([
                 'first_name' => 'Billing name and email are required.',
@@ -117,6 +184,8 @@ class CompanyInvoicePaymentService
                 'provider' => CompanyPayment::PROVIDER_USA_PAYMENTS,
                 'provider_reference' => $reference,
                 'paid_at' => now(),
+                'payment_link_token' => null,
+                'payment_link_expires_at' => null,
             ])->save();
 
             $paid = $locked->fresh();
@@ -164,6 +233,8 @@ class CompanyInvoicePaymentService
                     'receipt_path' => $path,
                     'payment_notes' => $notes ? Str::limit(trim($notes), 500, '') : null,
                     'paid_at' => now(),
+                    'payment_link_token' => null,
+                    'payment_link_expires_at' => null,
                 ])->save();
 
                 $paid = $locked->fresh();
