@@ -247,6 +247,15 @@
                                             </div>
                                         </td>
                                     </tr>
+                                    <tr class="bg-slate-50/70">
+                                        <td colspan="6" class="px-4 py-3">
+                                            <x-copyable-link
+                                                :url="route('business.payments.pay.show', ['invoiceNumber' => $payment->invoice_number], true)"
+                                                label="Pay link for HR ({{ $payment->invoice_number }})"
+                                                hint="Copy and share via WhatsApp. HR must be signed into the company portal for this link to work."
+                                            />
+                                        </td>
+                                    </tr>
                                 @endforeach
                             </tbody>
                         </table>
@@ -432,6 +441,15 @@
                     </form>
                 @endif
             </div>
+            @if ($cart['count'] > 0)
+                <div class="border-b border-slate-100 px-6 py-4">
+                    <x-copyable-link
+                        :url="route('business.employees.create', [], true)"
+                        label="HR portal link (pay pending employees)"
+                        hint="Copy and share via WhatsApp. HR signs into the company portal, then this page is where they pay the pending cart."
+                    />
+                </div>
+            @endif
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">

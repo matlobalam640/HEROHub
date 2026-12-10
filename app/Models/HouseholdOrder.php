@@ -85,4 +85,22 @@ class HouseholdOrder extends Model
     {
         return $this->status === self::STATUS_PAID || $this->paid_at !== null;
     }
+
+    public function paymentLinkIsExpired(): bool
+    {
+        return $this->payment_link_expires_at !== null && $this->payment_link_expires_at->isPast();
+    }
+
+    /**
+     * Absolute guest payment URL previously emailed (null if no token).
+     */
+    public function paymentUrl(): ?string
+    {
+        $token = trim((string) ($this->payment_link_token ?? ''));
+        if ($token === '') {
+            return null;
+        }
+
+        return route('household.pay.show', ['token' => $token], true);
+    }
 }

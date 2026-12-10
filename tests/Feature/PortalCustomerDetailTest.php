@@ -212,4 +212,51 @@ class PortalCustomerDetailTest extends TestCase
             ->assertSee('HERO-HH-1', false)
             ->assertSee('$874.50', false);
     }
+
+    public function test_customer_detail_shows_copyable_household_payment_link_when_awaiting_payment(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'Natalie Handal',
+            'email' => 'miquelosa@example.com',
+        ]);
+        $customer->assignRole('customer');
+
+        $token = 'hh-pay-token-copy-test-1234567890';
+        $order = HouseholdOrder::query()->create([
+            'reference' => 'HH-9BYDV7JDPZ',
+            'status' => HouseholdOrder::STATUS_AWAITING_PAYMENT,
+            'payer_first_name' => 'Natalie',
+            'payer_last_name' => 'Handal',
+            'payer_email' => 'miquelosa@example.com',
+            'payer_phone' => '+50937019739',
+            'account_user_id' => $customer->id,
+            'payment_method' => 'email_link',
+            'payment_status' => 'unpaid',
+            'payment_link_token' => $token,
+            'payment_link_expires_at' => now()->addHours(48),
+            'subtotal' => 2795.00,
+            'tax_amount' => 279.50,
+            'total_amount' => 3074.50,
+            'created_by' => $admin->id,
+        ]);
+
+        $payUrl = route('household.pay.show', ['token' => $token], false);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', $customer))
+            ->assertOk()
+            ->assertSee('awaiting payment', false)
+            ->assertSee('Payment link', false)
+            ->assertSee('Copy link', false)
+            ->assertSee($payUrl, false)
+            ->assertSee('Resend payment email', false);
+
+        $this->assertSame(
+            route('household.pay.show', ['token' => $token], true),
+            $order->fresh()->paymentUrl()
+        );
+    }
 }

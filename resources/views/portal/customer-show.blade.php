@@ -130,6 +130,36 @@
                             </div>
                         </dl>
 
+                        @if ($order->isAwaitingPayment() && $order->paymentUrl())
+                            <div class="border-t border-slate-100 px-6 py-4 space-y-3">
+                                <x-copyable-link
+                                    :url="$order->paymentUrl()"
+                                    label="Payment link"
+                                    :hint="$order->paymentLinkIsExpired()
+                                        ? 'This link has expired. Resend email below to generate a fresh link, then copy again.'
+                                        : ('Share via WhatsApp or copy for the client. Expires '.optional($order->payment_link_expires_at)->format('M j, Y g:i A').'.')"
+                                />
+                                @if ($order->payment_method === 'email_link')
+                                    <form method="POST" action="{{ route('admin.household-enrollment.resend-payment-link', $order) }}">
+                                        @csrf
+                                        <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">
+                                            Resend payment email (new link)
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        @elseif ($order->isAwaitingPayment() && $order->payment_method === 'email_link')
+                            <div class="border-t border-slate-100 px-6 py-4">
+                                <p class="text-sm text-slate-600">No payment link on file yet.</p>
+                                <form method="POST" action="{{ route('admin.household-enrollment.resend-payment-link', $order) }}" class="mt-2">
+                                    @csrf
+                                    <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">
+                                        Generate &amp; email payment link
+                                    </button>
+                                </form>
+                            </div>
+                        @endif
+
                         @if ($order->notes)
                             <div class="border-t border-slate-100 px-6 py-3 text-sm text-slate-700">
                                 <span class="font-semibold text-slate-900">Notes:</span>
