@@ -608,10 +608,17 @@ class HouseholdEnrollmentService
                 ]);
             }
 
+            $dob = trim((string) ($person['date_of_birth'] ?? ''));
+            if ($dob === '') {
+                throw ValidationException::withMessages([
+                    "lines.$lineIndex.covered_people.$pIndex.date_of_birth" => 'Date of birth is required for each covered person.',
+                ]);
+            }
+
             $out[] = [
                 'first_name' => $first,
                 'last_name' => $last,
-                'date_of_birth' => filled($person['date_of_birth'] ?? null) ? $person['date_of_birth'] : null,
+                'date_of_birth' => $dob,
                 'gender' => isset($person['gender']) ? trim((string) $person['gender']) ?: null : null,
                 'relationship' => isset($person['relationship']) ? trim((string) $person['relationship']) ?: null : null,
                 'role' => isset($person['role']) ? trim((string) $person['role']) ?: null : null,

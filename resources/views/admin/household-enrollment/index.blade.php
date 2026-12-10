@@ -205,9 +205,10 @@
                                                        class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm">
                                             </div>
                                             <div>
-                                                <label class="block text-xs text-slate-500">DOB</label>
+                                                <label class="block text-xs text-slate-500">DOB <span class="text-red-600">*</span></label>
                                                 <div class="relative mt-1">
                                                     <input type="text"
+                                                           required
                                                            class="hero-date-input w-full rounded-lg border border-slate-200 py-2 pl-2 pr-9 text-sm"
                                                            :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][date_of_birth]'"
                                                            x-model="person.date_of_birth"
@@ -319,7 +320,7 @@
                             Submit household package
                         </button>
                         <p class="mt-2 text-xs text-red-700" x-show="hasAgeErrors()" x-cloak>
-                            Fix age errors before submitting — children {{ $maxChildAge }}+ need Individual plans.
+                            Fix errors before submitting — DOB is required for every person, and children {{ $maxChildAge }}+ need Individual plans.
                         </p>
                     </div>
                 </div>
@@ -420,15 +421,14 @@
                     },
                     validatePersonAge(line, person) {
                         person.ageError = '';
-                        const rel = String(person.relationship || '').toLowerCase();
-                        const childRels = ['child', 'son', 'daughter', 'step_child', 'stepchild', 'foster_child', 'fosterchild'];
-                        if (! childRels.includes(rel)) return;
                         const age = this.ageOn(person.date_of_birth);
                         if (age === null) {
-                            person.ageError = 'Child DOB is required.';
+                            person.ageError = 'Date of birth is required.';
                             return;
                         }
-                        if (age >= this.maxChildAge) {
+                        const rel = String(person.relationship || '').toLowerCase();
+                        const childRels = ['child', 'son', 'daughter', 'step_child', 'stepchild', 'foster_child', 'fosterchild'];
+                        if (childRels.includes(rel) && age >= this.maxChildAge) {
                             person.ageError = 'Needs an Individual plan (age ' + age + ' is not under ' + this.maxChildAge + ').';
                         }
                     },

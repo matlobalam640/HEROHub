@@ -91,7 +91,7 @@ class HouseholdEnrollmentController extends Controller
             'lines.*.covered_people' => ['required', 'array', 'min:1'],
             'lines.*.covered_people.*.first_name' => ['required', 'string', 'max:80'],
             'lines.*.covered_people.*.last_name' => ['required', 'string', 'max:80'],
-            'lines.*.covered_people.*.date_of_birth' => ['nullable', 'date', 'before:today', 'after:1900-01-01'],
+            'lines.*.covered_people.*.date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01'],
             'lines.*.covered_people.*.gender' => ['nullable', 'string', 'max:40'],
             'lines.*.covered_people.*.relationship' => ['nullable', 'string', 'max:40'],
             'lines.*.covered_people.*.role' => ['nullable', 'string', 'max:40'],
