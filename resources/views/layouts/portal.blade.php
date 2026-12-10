@@ -73,8 +73,8 @@
                 navSearchItems: [
                     { label: '{{ $portalHomeLabel }}', url: '{{ $portalHomeUrl }}' },
                     { label: 'Reports', url: '{{ route('portal.coming-soon', ['page' => 'reports']) }}' },
-                    { label: 'My Membership', url: '{{ route('customer.membership') }}' },
                     { label: 'Customers', url: '{{ route('portal.coming-soon', ['page' => 'customers']) }}' },
+                    { label: 'My Membership', url: '{{ route('customer.membership') }}' },
                     { label: 'Companies', url: '{{ route('admin.companies.index') }}' },
                     { label: 'Coverage Verification', url: '{{ route('dispatch.verification') }}' },
                     @if(auth()->user()->hasAnyRole(['admin', 'dispatch']))

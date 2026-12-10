@@ -189,6 +189,7 @@ class AdminHouseholdEnrollmentTest extends TestCase
                             [
                                 'first_name' => 'Michel',
                                 'last_name' => 'Handal',
+                                'date_of_birth' => '1978-03-01',
                                 'relationship' => 'primary',
                                 'role' => 'primary',
                                 'is_primary' => '1',
@@ -209,5 +210,41 @@ class AdminHouseholdEnrollmentTest extends TestCase
 
         $this->assertSame(0, HouseholdOrder::query()->count());
         $this->assertSame(0, Membership::query()->count());
+    }
+
+    public function test_household_package_requires_date_of_birth_for_each_person(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $individual = $this->createIndividualPlan();
+
+        $this->actingAs($admin)
+            ->from(route('admin.household-enrollment.index'))
+            ->post(route('admin.household-enrollment.store'), [
+                'payer_first_name' => 'Natalie',
+                'payer_last_name' => 'Handal',
+                'payer_email' => 'natalie.handal@example.com',
+                'payment_method' => 'manual',
+                'lines' => [
+                    [
+                        'plan_id' => $individual->id,
+                        'billing_interval' => 'yearly',
+                        'auto_renew' => '1',
+                        'covered_people' => [
+                            [
+                                'first_name' => 'Michel',
+                                'last_name' => 'Handal',
+                                'relationship' => 'primary',
+                                'role' => 'primary',
+                                'is_primary' => '1',
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('admin.household-enrollment.index'))
+            ->assertSessionHasErrors(['lines.0.covered_people.0.date_of_birth']);
+
+        $this->assertSame(0, HouseholdOrder::query()->count());
     }
 }
