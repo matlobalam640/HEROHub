@@ -4,14 +4,15 @@
             ->map(fn ($line) => [
                 'plan_id' => (int) ($line['plan_id'] ?? 0),
                 'qty' => (int) ($line['qty'] ?? 0),
+                'unit_price' => (float) ($line['unit_price'] ?? 0),
             ])
             ->values()
             ->all();
         if ($planRows === []) {
-            $planRows = [['plan_id' => 0, 'qty' => 0]];
+            $planRows = [['plan_id' => 0, 'qty' => 0, 'unit_price' => 0]];
         }
         $planOptions = $plans->map(fn ($plan) => [
-            'id' => $plan->id,
+            'id' => (int) $plan->id,
             'label' => $plan->code.' — '.$plan->name,
             'price_yearly' => (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12)),
             'price_monthly' => (float) ($plan->price_monthly ?: $plan->price),
@@ -121,15 +122,16 @@
                                 <template x-for="(row, index) in rows" :key="index">
                                     <tr class="border-b border-slate-100">
                                         <td class="py-2 pr-3">
+                                            {{-- Options are Blade-rendered (not Alpine x-for) so saved plan_ids preselect correctly. --}}
                                             <select
                                                 class="w-full min-w-[16rem] rounded-xl border-slate-200 shadow-sm"
                                                 :name="`plan_quantities[${index}][plan_id]`"
                                                 x-model.number="row.plan_id"
                                             >
                                                 <option value="0">Select a plan…</option>
-                                                <template x-for="plan in plans" :key="plan.id">
-                                                    <option :value="plan.id" x-text="plan.label"></option>
-                                                </template>
+                                                @foreach ($plans as $plan)
+                                                    <option value="{{ (int) $plan->id }}">{{ $plan->code }} — {{ $plan->name }}</option>
+                                                @endforeach
                                             </select>
                                         </td>
                                         <td class="py-2 pr-3">
@@ -228,11 +230,11 @@
 
             return {
                 billingCycle: billingCycle || 'yearly',
-                rows: Array.isArray(rows) && rows.length ? rows : [{ plan_id: 0, qty: 0 }],
+                rows: Array.isArray(rows) && rows.length ? rows : [{ plan_id: 0, qty: 0, unit_price: 0 }],
                 plans: plans || [],
                 canEdit: !!canEdit,
                 addRow() {
-                    this.rows.push({ plan_id: 0, qty: 0 });
+                    this.rows.push({ plan_id: 0, qty: 0, unit_price: 0 });
                 },
                 removeRow(index) {
                     if (this.rows.length <= 1) return;
@@ -243,7 +245,9 @@
                 },
                 unitPrice(row) {
                     const plan = this.planFor(row);
-                    if (!plan) return 0;
+                    if (!plan) {
+                        return Number(row.unit_price || 0);
+                    }
                     return this.billingCycle === 'monthly' ? Number(plan.price_monthly || 0) : Number(plan.price_yearly || 0);
                 },
                 lineTotal(row) {
