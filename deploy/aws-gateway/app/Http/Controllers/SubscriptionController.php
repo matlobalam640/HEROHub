@@ -35,7 +35,7 @@ class SubscriptionController extends Controller
         ],
         'HR-03C' => [
             'yearly' => 'HR-03CY',
-            // Wix VIP Family of 4 monthly uses gateway SKU HR-03CM ($53).
+            // Wix VIP Family up to 4 monthly uses gateway SKU HR-03CM ($53).
             'monthly' => 'HR-03CM',
         ],
         'HR-03-5' => [

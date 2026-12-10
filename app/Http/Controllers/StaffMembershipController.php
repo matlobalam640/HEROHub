@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Membership;
+use App\Support\MembershipPaymentHistory;
 use Illuminate\View\View;
 
 class StaffMembershipController extends Controller
@@ -35,6 +36,7 @@ class StaffMembershipController extends Controller
         return view('portal.membership-show', [
             'membership' => $membership,
             'coveredPeople' => $coveredPeople,
+            'paymentHistory' => MembershipPaymentHistory::for($membership),
         ]);
     }
 }

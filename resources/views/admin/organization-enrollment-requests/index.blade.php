@@ -31,7 +31,16 @@
                                     <div class="text-xs text-slate-500">{{ $row->contact_email }}</div>
                                 </td>
                                 <td class="px-4 py-3">
-                                    <div class="capitalize">{{ $row->payment_status }}</div>
+                                    <div class="font-medium text-slate-800">
+                                        @if ($row->payment_preference === 'wire')
+                                            Wire / Check
+                                        @elseif ($row->payment_preference === 'card')
+                                            Card
+                                        @else
+                                            —
+                                        @endif
+                                    </div>
+                                    <div class="capitalize text-xs text-slate-500">{{ str_replace('_', ' ', (string) $row->payment_status) }}</div>
                                     <div class="text-xs text-slate-500">${{ number_format((float) $row->total_amount, 2) }}</div>
                                 </td>
                                 <td class="px-4 py-3 capitalize">{{ str_replace('_', ' ', $row->status) }}</td>

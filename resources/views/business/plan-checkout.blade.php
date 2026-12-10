@@ -82,14 +82,23 @@
                                class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
                     </div>
 
-                    <div>
-                        <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Card</label>
-                        <div id="usa-payments-ccnumber" class="rounded-lg border border-slate-200 bg-white px-3 py-3"></div>
-                        <div class="mt-2 grid grid-cols-2 gap-3">
-                            <div id="usa-payments-ccexp" class="rounded-lg border border-slate-200 bg-white px-3 py-3"></div>
-                            <div id="usa-payments-cvv" class="rounded-lg border border-slate-200 bg-white px-3 py-3"></div>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Card number</label>
+                            <div id="usa-payments-ccnumber" class="collectjs-field"></div>
                         </div>
-                        <p id="usa-payments-error" class="mt-2 hidden text-sm text-red-600"></p>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Expiration</label>
+                                <div id="usa-payments-ccexp" class="collectjs-field"></div>
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">CVV</label>
+                                <div id="usa-payments-cvv" class="collectjs-field"></div>
+                            </div>
+                        </div>
+                        <p class="text-[11px] leading-relaxed text-slate-500">Processed securely by USA Payments. HERO never sees or stores the full card number.</p>
+                        <p id="usa-payments-error" class="hidden text-sm text-red-600"></p>
                     </div>
 
                     <button type="submit" id="usa-payments-submit"
@@ -127,6 +136,41 @@
             </div>
         </div>
 
+        <style>
+            .collectjs-field {
+                position: relative;
+                display: block;
+                box-sizing: border-box;
+                min-height: 2.75rem;
+                height: 2.75rem;
+                overflow: hidden;
+                border-radius: 0.5rem;
+                border: 1px solid #e2e8f0;
+                background: #f8fafc;
+                transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+            }
+            .collectjs-field:focus-within {
+                border-color: var(--hero-primary, #1e3a5f);
+                background: #fff;
+                box-shadow: 0 0 0 3px color-mix(in srgb, var(--hero-primary, #1e3a5f) 18%, transparent);
+            }
+            .collectjs-field.is-invalid {
+                border-color: #ef4444;
+            }
+            .collectjs-field iframe {
+                display: block !important;
+                box-sizing: border-box !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                height: 2.625rem !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: 0 !important;
+                outline: 0 !important;
+                background: transparent !important;
+                box-shadow: none !important;
+            }
+        </style>
         <script src="{{ $collectJsUrl }}" data-tokenization-key="{{ $tokenizationKey }}"></script>
         <script>
             (function () {
@@ -136,13 +180,71 @@
                 const submitBtn = document.getElementById('usa-payments-submit');
                 if (!form || typeof CollectJS === 'undefined') return;
 
+                const noBorderCss = {
+                    'border-style': 'none',
+                    'border-width': '0px',
+                    'border-color': 'transparent',
+                    'border-radius': '0px',
+                    'outline-style': 'none',
+                    'outline-width': '0px',
+                    'outline-color': 'transparent',
+                    'box-shadow': 'none',
+                };
+
                 CollectJS.configure({
                     paymentSelector: '#usa-payments-submit',
                     variant: 'inline',
+                    styleSniffer: false,
+                    googleFont: 'Inter:400',
+                    customCss: Object.assign({
+                        'background-color': 'transparent',
+                        'height': '42px',
+                        'line-height': '42px',
+                        'padding': '0px 12px',
+                        'margin-top': '0px',
+                        'margin-bottom': '0px',
+                        'font-size': '14px',
+                        'font-family': 'Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
+                        'font-weight': '400',
+                        'color': '#0f172a',
+                        'vertical-align': 'middle',
+                    }, noBorderCss),
+                    placeholderCss: {
+                        'color': '#94a3b8',
+                        'font-size': '14px',
+                    },
+                    focusCss: Object.assign({}, noBorderCss),
+                    validCss: Object.assign({}, noBorderCss),
+                    invalidCss: Object.assign({
+                        'color': '#b91c1c',
+                    }, noBorderCss),
                     fields: {
-                        ccnumber: { selector: '#usa-payments-ccnumber', title: 'Card number', placeholder: 'Card number' },
-                        ccexp: { selector: '#usa-payments-ccexp', title: 'Exp', placeholder: 'MM / YY' },
-                        cvv: { selector: '#usa-payments-cvv', title: 'CVV', placeholder: 'CVV' },
+                        ccnumber: {
+                            selector: '#usa-payments-ccnumber',
+                            title: 'Card number',
+                            placeholder: '•••• •••• •••• ••••',
+                        },
+                        ccexp: {
+                            selector: '#usa-payments-ccexp',
+                            title: 'Expiration',
+                            placeholder: 'MM / YY',
+                        },
+                        cvv: {
+                            selector: '#usa-payments-cvv',
+                            title: 'CVV',
+                            placeholder: 'CVV',
+                        },
+                    },
+                    fieldsAvailableCallback: function () {
+                        ['usa-payments-ccnumber', 'usa-payments-ccexp', 'usa-payments-cvv'].forEach(function (id) {
+                            const host = document.getElementById(id);
+                            const iframe = host && host.querySelector('iframe');
+                            if (!iframe) return;
+                            iframe.setAttribute('frameborder', '0');
+                            iframe.setAttribute('scrolling', 'no');
+                            iframe.style.border = '0';
+                            iframe.style.outline = '0';
+                        });
                     },
                     callback: function (response) {
                         if (!response || !response.token) {

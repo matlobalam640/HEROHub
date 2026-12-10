@@ -45,6 +45,10 @@ class PublicOrganizationEnrollmentController extends Controller
             'plan_quantities' => ['required', 'array', 'min:1'],
             'plan_quantities.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
             'plan_quantities.*.qty' => ['required', 'integer', 'min:0', 'max:100000'],
+            'payment_preference' => ['required', Rule::in([
+                OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_CARD,
+                OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE,
+            ])],
             'authorized' => ['accepted'],
         ]);
 
@@ -55,6 +59,11 @@ class PublicOrganizationEnrollmentController extends Controller
             'ip_address' => $request->ip(),
             'user_agent' => (string) $request->userAgent(),
         ]);
+
+        if ($record->isWireLead()) {
+            return redirect()
+                ->route('public.organization-enrollment.inquiry-thanks', ['reference' => $record->reference]);
+        }
 
         return redirect()
             ->route('public.organization-enrollment.pay.show', ['token' => $record->payment_token])
@@ -68,6 +77,18 @@ class PublicOrganizationEnrollmentController extends Controller
             ->firstOrFail();
 
         return view('public.organization-enrollment-thanks', [
+            'request' => $request,
+        ]);
+    }
+
+    public function inquiryThanks(string $reference): View
+    {
+        $request = OrganizationEnrollmentRequest::query()
+            ->where('reference', $reference)
+            ->where('payment_preference', OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE)
+            ->firstOrFail();
+
+        return view('public.organization-enrollment-inquiry-thanks', [
             'request' => $request,
         ]);
     }

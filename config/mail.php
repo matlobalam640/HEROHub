@@ -130,6 +130,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Organization lead notifications
+    |--------------------------------------------------------------------------
+    |
+    | Wire/check website inquiries create an organization lead and notify this
+    | address so sales can assign a salesperson in the portal.
+    |
+    */
+
+    'org_lead_notify' => env('ORG_LEAD_NOTIFY_EMAIL', 'hunter@halofirm.com'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Markdown Mail Settings
     |--------------------------------------------------------------------------
     |

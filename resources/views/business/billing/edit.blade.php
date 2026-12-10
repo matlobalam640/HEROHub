@@ -308,33 +308,43 @@
                     fieldsReady = false;
                     setCardSectionLoading(true);
 
+                    const noBorderCss = {
+                        'border-style': 'none',
+                        'border-width': '0px',
+                        'border-color': 'transparent',
+                        'border-radius': '0px',
+                        'outline-style': 'none',
+                        'outline-width': '0px',
+                        'outline-color': 'transparent',
+                        'box-shadow': 'none',
+                    };
+
                     CollectJS.configure({
                         variant: 'inline',
                         styleSniffer: false,
                         googleFont: 'Inter:400',
-                        customCss: {
-                            'border': '0',
-                            'border-radius': '0',
+                        customCss: Object.assign({
                             'background-color': 'transparent',
                             'height': '42px',
                             'line-height': '42px',
-                            'padding': '0 14px',
+                            'padding': '0px 14px',
+                            'margin-top': '0px',
+                            'margin-bottom': '0px',
                             'font-size': '14px',
                             'font-family': 'Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
+                            'font-weight': '400',
                             'color': '#0f172a',
-                            'box-shadow': 'none',
-                            'outline': 'none',
-                            'width': '100%',
-                        },
+                            'vertical-align': 'middle',
+                        }, noBorderCss),
                         placeholderCss: {
                             'color': '#94a3b8',
                             'font-size': '14px',
                         },
-                        focusCss: {
-                            'outline': 'none',
-                            'border': '0',
-                            'box-shadow': 'none',
-                        },
+                        focusCss: Object.assign({}, noBorderCss),
+                        validCss: Object.assign({}, noBorderCss),
+                        invalidCss: Object.assign({
+                            'color': '#b91c1c',
+                        }, noBorderCss),
                         fields: {
                             ccnumber: {
                                 selector: '#usa-payments-ccnumber',

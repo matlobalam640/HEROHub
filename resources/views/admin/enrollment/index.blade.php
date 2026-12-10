@@ -7,8 +7,12 @@
                     <h1 class="hero-dispatch-hero__title">Enroll walk-in member</h1>
                     <p class="hero-dispatch-hero__lead">Add members who visit the office. Collect card payment on this device, email a secure payment link, or activate for cash/check. TCA (10%) applies unless you mark the membership tax-exempt.</p>
                 </div>
-                <div class="hidden shrink-0 sm:block" aria-hidden="true">
-                    <span class="hero-dispatch-hero__icon">
+                <div class="flex shrink-0 flex-wrap items-center gap-2">
+                    <a href="{{ route('admin.household-enrollment.index') }}"
+                       class="rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-semibold text-white hover:bg-white/20">
+                        Household package →
+                    </a>
+                    <span class="hero-dispatch-hero__icon hidden sm:inline-flex" aria-hidden="true">
                         <i class="fa-solid fa-id-card" aria-hidden="true"></i>
                     </span>
                 </div>

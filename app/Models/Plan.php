@@ -94,7 +94,7 @@ class Plan extends Model
     }
 
     /**
-     * Retail family plans (e.g. Family of 4) require the extended coverage application form.
+     * Retail family plans (e.g. Family up to 4) require the extended coverage application form.
      */
     public function requiresExtendedCoverageForm(): bool
     {
@@ -162,7 +162,7 @@ class Plan extends Model
         $included = (int) ($this->included_members ?? 0);
 
         if ($included >= 4) {
-            return 'Family of '.$included.' plan';
+            return 'Family up to '.$included.' plan';
         }
 
         if ($this->coverageFormVariant() === 'family') {
@@ -195,7 +195,7 @@ class Plan extends Model
     }
 
     /**
-     * People included in the base plan price (e.g. Family of 4).
+     * People included in the base plan price (e.g. Family up to 4).
      */
     public function includedMemberCapacity(): int
     {

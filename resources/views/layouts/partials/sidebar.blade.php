@@ -315,6 +315,15 @@
                         </a>
                     </li>
                     <li class="sidebar-menu-item">
+                        <a href="{{ route('admin.household-enrollment.index') }}"
+                           class="sidebar-link group {{ request()->routeIs('admin.household-enrollment.*') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('admin.household-enrollment.*')) aria-current="page" data-nav-active @endif
+                           title="Build mixed family + individual household packages">
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-people-roof fa-fw" aria-hidden="true"></i></span>
+                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Household package</span>
+                        </a>
+                    </li>
+                    <li class="sidebar-menu-item">
                         <a href="{{ route('admin.business-enrollment.index') }}"
                            class="sidebar-link group {{ request()->routeIs('admin.business-enrollment.*') ? 'sidebar-link-active' : '' }}"
                            @if(request()->routeIs('admin.business-enrollment.*')) aria-current="page" data-nav-active @endif

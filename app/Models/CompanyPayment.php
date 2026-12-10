@@ -11,6 +11,14 @@ class CompanyPayment extends Model
 
     public const STATUS_DUE = 'due';
 
+    public const PROVIDER_USA_PAYMENTS = 'usa_payments';
+
+    public const PROVIDER_WIRE = 'wire';
+
+    public const PROVIDER_RECURRING = 'recurring';
+
+    public const PROVIDER_EXTERNAL = 'external';
+
     protected $fillable = [
         'company_id',
         'invoice_number',
@@ -24,6 +32,8 @@ class CompanyPayment extends Model
         'status',
         'provider',
         'provider_reference',
+        'receipt_path',
+        'payment_notes',
         'paid_at',
         'due_at',
     ];
@@ -40,5 +50,20 @@ class CompanyPayment extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function isDue(): bool
+    {
+        return $this->status === self::STATUS_DUE;
+    }
+
+    public function isPaid(): bool
+    {
+        return $this->status === self::STATUS_PAID;
+    }
+
+    public function hasReceipt(): bool
+    {
+        return filled($this->receipt_path);
     }
 }

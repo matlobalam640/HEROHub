@@ -35,7 +35,68 @@
             @else
                 @php
                     $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+                    $householdMemberships = $householdMemberships ?? collect();
+                    $showHouseholdWindow = $householdMemberships->count() > 1;
                 @endphp
+
+                @if($showHouseholdWindow)
+                    <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-md shadow-slate-200/50 ring-1 ring-slate-100">
+                        <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-[color:var(--dashboard-gold-soft)] px-6 py-4">
+                            <div>
+                                <div class="text-sm font-semibold uppercase tracking-wide text-slate-900">Household package</div>
+                                <div class="text-xs text-slate-500">
+                                    All memberships under this login
+                                    @if($householdOrder)
+                                        · Ref <span class="font-mono">{{ $householdOrder->reference }}</span>
+                                    @endif
+                                </div>
+                            </div>
+                            @if($householdOrder)
+                                <a href="{{ route('customer.membership.household-invoice') }}"
+                                   data-no-page-loader
+                                   class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:border-hero-primary hover:text-hero-primary">
+                                    <i class="fa-solid fa-file-pdf text-red-600" aria-hidden="true"></i>
+                                    Combined invoice PDF
+                                </a>
+                            @endif
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                            @foreach($householdMemberships as $hm)
+                                @php
+                                    $hmPrimary = $hm->members->firstWhere('is_primary', true) ?? $hm->members->first();
+                                    $covered = collect([$hmPrimary ? trim($hmPrimary->first_name.' '.$hmPrimary->last_name) : null])
+                                        ->merge($hm->dependents->where('relationship', '!=', 'visitor')->map(fn ($d) => trim($d->first_name.' '.$d->last_name)))
+                                        ->filter()
+                                        ->implode(', ');
+                                    $isSelected = (int) $hm->id === (int) $membership->id;
+                                @endphp
+                                <div class="flex flex-wrap items-start justify-between gap-3 px-6 py-4 {{ $isSelected ? 'bg-slate-50' : '' }}">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <div class="font-medium text-slate-900">{{ $hm->plan?->name ?? 'Plan' }}</div>
+                                            @include('portal.partials.membership-status-badge', ['status' => $hm->status])
+                                            @if($hm->auto_renew)
+                                                <span class="text-xs font-semibold text-emerald-700">Auto-renew</span>
+                                            @endif
+                                        </div>
+                                        <div class="mt-1 font-mono text-xs text-slate-500">{{ $hm->membership_number }}</div>
+                                        <div class="mt-1 text-sm text-slate-600">{{ $covered !== '' ? $covered : '—' }}</div>
+                                    </div>
+                                    <div class="flex flex-wrap gap-2">
+                                        <a href="{{ route('customer.membership', ['membership' => $hm->id]) }}"
+                                           class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-hero-primary hover:text-hero-primary">
+                                            {{ $isSelected ? 'Viewing' : 'Select' }}
+                                        </a>
+                                        <a href="{{ route('customer.membership.coverage', ['membership' => $hm->id]) }}"
+                                           class="rounded-lg bg-hero-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-hero-primary-hover">
+                                            Coverage form
+                                        </a>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
 
                 @if($card)
                     <div id="digital-membership-card" class="scroll-mt-28 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-md shadow-slate-200/50 ring-1 ring-slate-100">
@@ -121,7 +182,7 @@
                                 <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
                                     <p class="font-semibold">Complete enrollment to start your waiting period</p>
                                     <p class="mt-1">Payment alone does not activate coverage. The 120-hour wait begins only after you submit the coverage form.</p>
-                                    <a href="{{ route('customer.membership.coverage') }}" class="mt-2 inline-flex font-semibold text-[color:var(--hero-primary)] underline">Open coverage form</a>
+                                    <a href="{{ route('customer.membership.coverage', ['membership' => $membership->id]) }}" class="mt-2 inline-flex font-semibold text-[color:var(--hero-primary)] underline">Open coverage form</a>
                                 </div>
                             @endif
 

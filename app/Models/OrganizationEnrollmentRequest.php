@@ -22,6 +22,10 @@ class OrganizationEnrollmentRequest extends Model
 
     public const STATUS_DECLINED = 'declined';
 
+    public const PAYMENT_PREFERENCE_CARD = 'card';
+
+    public const PAYMENT_PREFERENCE_WIRE = 'wire';
+
     protected $fillable = [
         'reference',
         'segment',
@@ -41,6 +45,7 @@ class OrganizationEnrollmentRequest extends Model
         'tax_amount',
         'total_amount',
         'authorized',
+        'payment_preference',
         'payment_token',
         'payment_status',
         'payment_provider',
@@ -73,6 +78,17 @@ class OrganizationEnrollmentRequest extends Model
     public function isPaid(): bool
     {
         return $this->payment_status === 'paid';
+    }
+
+    public function isWireLead(): bool
+    {
+        return $this->payment_preference === self::PAYMENT_PREFERENCE_WIRE;
+    }
+
+    public function isCardCheckout(): bool
+    {
+        return $this->payment_preference === self::PAYMENT_PREFERENCE_CARD
+            || ($this->payment_preference === null && $this->payment_status === 'unpaid');
     }
 
     public function partner(): BelongsTo

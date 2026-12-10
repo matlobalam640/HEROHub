@@ -79,7 +79,7 @@ return [
         ],
 
         // Annual family VIP of 4: yearly $795 / monthly $83
-        // NOTE: gateway labels HR-03CM as "Individual" but Wix VIP Family of 4 uses it.
+        // NOTE: gateway labels HR-03CM as "Individual" but Wix VIP Family up to 4 uses it.
         // True individual VIP monthly is HR-02CM ($53).
         'HR-03C' => [
             'yearly' => 'HR-03CY',

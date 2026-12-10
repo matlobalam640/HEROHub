@@ -33,6 +33,7 @@ class Membership extends Model
         'account_user_id',
         'company_id',
         'partner_id',
+        'household_order_id',
         'coverage_starts_on',
         'coverage_ends_on',
         'auto_renew',
@@ -118,6 +119,11 @@ class Membership extends Model
     public function partner(): BelongsTo
     {
         return $this->belongsTo(Partner::class);
+    }
+
+    public function householdOrder(): BelongsTo
+    {
+        return $this->belongsTo(HouseholdOrder::class);
     }
 
     public function members(): HasMany

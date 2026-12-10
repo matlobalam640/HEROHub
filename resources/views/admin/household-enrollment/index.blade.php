@@ -1,0 +1,416 @@
+<x-portal-layout>
+    <div class="space-y-6">
+        <div class="hero-dispatch-hero">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <div class="hero-dispatch-hero__eyebrow">Dispatch · Household package</div>
+                    <h1 class="hero-dispatch-hero__title">Household multi-membership</h1>
+                    <p class="hero-dispatch-hero__lead">
+                        Build a mixed retail package for one payer (e.g. Family up to 4 + Individual VIP for adult children).
+                        One portal login, one combined invoice. Children on family plans must be under {{ $maxChildAge }}.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{{ route('admin.enrollment.index') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-hero-primary hover:text-hero-primary">
+                        Single walk-in →
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        @if (session('status'))
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                {{ session('status') }}
+            </div>
+        @endif
+
+        @if ($enrollmentResult)
+            <div class="hero-portal-panel overflow-hidden">
+                <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                    <div class="text-sm font-semibold text-slate-900">Household package submitted</div>
+                </div>
+                <div class="space-y-3 p-6 text-sm text-slate-700">
+                    <p><strong>{{ $enrollmentResult['payer_name'] }}</strong> — {{ $enrollmentResult['email'] }}</p>
+                    <p>Reference: <span class="font-mono">{{ $enrollmentResult['reference'] }}</span>
+                        · {{ (int) ($enrollmentResult['line_count'] ?? 0) }} plan line(s)</p>
+                    <p>Payment:
+                        @if (($enrollmentResult['payment_method'] ?? '') === 'usa_payments')
+                            USA Payments (card on device)
+                        @elseif (($enrollmentResult['payment_method'] ?? '') === 'email_link')
+                            Email payment link (awaiting payer payment)
+                        @else
+                            Manual / cash / check
+                        @endif
+                    </p>
+                    @if (!empty($enrollmentResult['amounts']))
+                        @php $resultExempt = ! empty($enrollmentResult['tax_exempt']); @endphp
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                            <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold">${{ number_format((float) $enrollmentResult['amounts']['base'], 2) }}</span></div>
+                            <div class="flex justify-between gap-3">
+                                <span>{{ $resultExempt ? 'Tax exempt' : ('TCA ('.number_format(($taxRate ?? 0.10) * 100, 0).'%)') }}</span>
+                                <span class="font-semibold">${{ number_format((float) $enrollmentResult['amounts']['tax'], 2) }}</span>
+                            </div>
+                            <div class="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><span>Total</span><span>${{ number_format((float) $enrollmentResult['amounts']['total'], 2) }}</span></div>
+                        </div>
+                    @endif
+                    @if (($enrollmentResult['payment_method'] ?? '') === 'email_link' && !empty($enrollmentResult['order_id']))
+                        <form method="POST" action="{{ route('admin.household-enrollment.resend-payment-link', $enrollmentResult['order_id']) }}" class="pt-1">
+                            @csrf
+                            <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">Resend payment email</button>
+                        </form>
+                    @endif
+                    @if (!empty($enrollmentResult['payment_url']))
+                        <p class="break-all text-xs text-slate-500">Link: {{ $enrollmentResult['payment_url'] }}</p>
+                    @endif
+                </div>
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                <ul class="list-disc space-y-1 pl-5">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        @if ($plans->isEmpty())
+            <div class="hero-portal-panel p-6 text-sm text-amber-900">
+                No active plans are available. Activate retail catalog plans before building a household package.
+            </div>
+        @else
+            <form method="POST" action="{{ route('admin.household-enrollment.store') }}"
+                  class="space-y-6"
+                  x-data="householdBuilder({
+                      planMeta: @js($planMeta),
+                      planPricing: @js($planPricing),
+                      taxRate: {{ (float) ($taxRate ?? 0.10) }},
+                      maxChildAge: {{ (int) $maxChildAge }},
+                      taxExempt: {{ old('tax_exempt') ? 'true' : 'false' }},
+                      usaPaymentsEnabled: {{ $usaPaymentsEnabled ? 'true' : 'false' }},
+                  })">
+                @csrf
+
+                <div class="hero-portal-panel overflow-hidden">
+                    <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                        <div class="text-sm font-semibold text-slate-900">Payer (portal login)</div>
+                        <div class="text-xs text-slate-500">Owns every membership in this package under one email</div>
+                    </div>
+                    <div class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700">First name</label>
+                            <input type="text" name="payer_first_name" required value="{{ old('payer_first_name') }}"
+                                   class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700">Last name</label>
+                            <input type="text" name="payer_last_name" required value="{{ old('payer_last_name') }}"
+                                   class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700">Portal email</label>
+                            <input type="email" name="payer_email" required value="{{ old('payer_email') }}"
+                                   class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700">Phone</label>
+                            <input type="text" name="payer_phone" value="{{ old('payer_phone') }}"
+                                   class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700">Notes (optional)</label>
+                            <textarea name="notes" rows="2" class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">{{ old('notes') }}</textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hero-portal-panel overflow-hidden">
+                    <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
+                        <div>
+                            <div class="text-sm font-semibold text-slate-900">Package lines</div>
+                            <div class="text-xs text-slate-500">Add one line per plan. Adult children ({{ $maxChildAge }}+) get Individual lines, not family dependents.</div>
+                        </div>
+                        <button type="button" @click="addLine()"
+                                class="rounded-xl bg-hero-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover">
+                            Add plan line
+                        </button>
+                    </div>
+
+                    <div class="space-y-6 p-6">
+                        <template x-for="(line, lineIndex) in lines" :key="line.key">
+                            <div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                                <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+                                    <div class="text-sm font-semibold text-slate-900">
+                                        Line <span x-text="lineIndex + 1"></span>
+                                        <span class="ml-2 font-normal text-slate-500" x-text="linePlanLabel(line)"></span>
+                                    </div>
+                                    <button type="button" class="text-sm font-semibold text-red-700 hover:underline"
+                                            @click="removeLine(lineIndex)" x-show="lines.length > 1">Remove</button>
+                                </div>
+
+                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-xs font-medium uppercase tracking-wide text-slate-500">Plan</label>
+                                        <select :name="'lines['+lineIndex+'][plan_id]'" x-model="line.plan_id" required
+                                                @change="onPlanChange(line)"
+                                                class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+                                            <option value="">Select plan</option>
+                                            <template x-for="plan in Object.values(planMeta)" :key="plan.id">
+                                                <option :value="String(plan.id)" x-text="plan.label"></option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-medium uppercase tracking-wide text-slate-500">Billing</label>
+                                        <select :name="'lines['+lineIndex+'][billing_interval]'" x-model="line.billing_interval"
+                                                class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+                                            <option value="yearly">Annual</option>
+                                            <option value="monthly">Monthly</option>
+                                            <option value="onetime">One-time</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <label class="mt-3 inline-flex items-center gap-2 text-sm text-slate-700">
+                                    <input type="checkbox" :name="'lines['+lineIndex+'][auto_renew]'" value="1"
+                                           x-model="line.auto_renew"
+                                           class="rounded border-slate-300 text-hero-primary focus:ring-hero-primary">
+                                    Auto-renew this line
+                                </label>
+
+                                <div class="mt-4 space-y-3">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Covered people</div>
+                                        <button type="button" class="text-xs font-semibold text-hero-primary hover:underline"
+                                                x-show="canAddPerson(line)"
+                                                @click="addPerson(line)">Add person</button>
+                                    </div>
+
+                                    <template x-for="(person, personIndex) in line.people" :key="person.key">
+                                        <div class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-6">
+                                            <div class="sm:col-span-2">
+                                                <label class="block text-xs text-slate-500">First name</label>
+                                                <input type="text" required
+                                                       :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][first_name]'"
+                                                       x-model="person.first_name"
+                                                       class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm">
+                                            </div>
+                                            <div class="sm:col-span-2">
+                                                <label class="block text-xs text-slate-500">Last name</label>
+                                                <input type="text" required
+                                                       :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][last_name]'"
+                                                       x-model="person.last_name"
+                                                       class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm">
+                                            </div>
+                                            <div>
+                                                <label class="block text-xs text-slate-500">DOB</label>
+                                                <input type="date"
+                                                       :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][date_of_birth]'"
+                                                       x-model="person.date_of_birth"
+                                                       class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm">
+                                            </div>
+                                            <div>
+                                                <label class="block text-xs text-slate-500">Role</label>
+                                                <select :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][relationship]'"
+                                                        x-model="person.relationship"
+                                                        @change="person.role = person.relationship; validatePersonAge(line, person)"
+                                                        class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm">
+                                                    <option value="primary">Primary</option>
+                                                    <option value="spouse">Spouse / partner</option>
+                                                    <option value="child">Child</option>
+                                                    <option value="step_child">Step child</option>
+                                                    <option value="foster_child">Foster child</option>
+                                                </select>
+                                                <input type="hidden" :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][role]'" :value="person.relationship">
+                                                <input type="hidden" :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][is_primary]'" :value="person.relationship === 'primary' ? 1 : 0">
+                                            </div>
+                                            <div class="sm:col-span-6" x-show="person.ageError" x-cloak>
+                                                <p class="text-sm font-semibold text-red-700" x-text="person.ageError"></p>
+                                            </div>
+                                            <div class="sm:col-span-6 flex justify-end" x-show="line.people.length > 1 && person.relationship !== 'primary'">
+                                                <button type="button" class="text-xs font-semibold text-red-700 hover:underline"
+                                                        @click="removePerson(line, personIndex)">Remove person</button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <p class="mt-3 text-sm text-slate-600">
+                                    Line total:
+                                    <span class="font-semibold text-slate-900" x-text="'$' + money(lineBase(line))"></span>
+                                </p>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="hero-portal-panel overflow-hidden">
+                    <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                        <div class="text-sm font-semibold text-slate-900">Payment &amp; totals</div>
+                    </div>
+                    <div class="grid grid-cols-1 gap-6 p-6 lg:grid-cols-2">
+                        <div class="space-y-3">
+                            <label class="block text-sm font-medium text-slate-700">Payment method</label>
+                            <div class="space-y-2 text-sm">
+                                <label class="flex items-center gap-2">
+                                    <input type="radio" name="payment_method" value="email_link" x-model="paymentMethod"
+                                           :disabled="! usaPaymentsEnabled" @checked(old('payment_method', 'email_link') === 'email_link')>
+                                    Email secure payment link
+                                </label>
+                                <label class="flex items-center gap-2">
+                                    <input type="radio" name="payment_method" value="usa_payments" x-model="paymentMethod"
+                                           :disabled="! usaPaymentsEnabled" @checked(old('payment_method') === 'usa_payments')>
+                                    Card on this device
+                                </label>
+                                <label class="flex items-center gap-2">
+                                    <input type="radio" name="payment_method" value="manual" x-model="paymentMethod"
+                                           @checked(old('payment_method') === 'manual')>
+                                    Cash / check (activate now)
+                                </label>
+                            </div>
+                            @if(auth()->user()->hasRole('admin'))
+                                <label class="mt-4 inline-flex items-center gap-2 text-sm text-slate-700">
+                                    <input type="checkbox" name="tax_exempt" value="1" x-model="taxExempt"
+                                           class="rounded border-slate-300 text-hero-primary focus:ring-hero-primary">
+                                    Tax exempt (waive TCA)
+                                </label>
+                            @endif
+                        </div>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                            <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold" x-text="'$' + money(subtotal())"></span></div>
+                            <div class="flex justify-between gap-3">
+                                <span x-text="taxExempt ? 'Tax exempt' : ('TCA (' + Math.round(taxRate * 100) + '%)')"></span>
+                                <span class="font-semibold" x-text="'$' + money(taxAmount())"></span>
+                            </div>
+                            <div class="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 text-base font-bold">
+                                <span>Total</span><span x-text="'$' + money(total())"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="border-t border-slate-100 px-6 py-4">
+                        <button type="submit"
+                                class="rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover"
+                                :disabled="hasAgeErrors() || lines.length === 0"
+                                :class="(hasAgeErrors() || lines.length === 0) && 'opacity-50 cursor-not-allowed'">
+                            Submit household package
+                        </button>
+                        <p class="mt-2 text-xs text-red-700" x-show="hasAgeErrors()" x-cloak>
+                            Fix age errors before submitting — children {{ $maxChildAge }}+ need Individual plans.
+                        </p>
+                    </div>
+                </div>
+            </form>
+        @endif
+    </div>
+
+    @push('scripts')
+        <script>
+            function householdBuilder(config) {
+                const uid = () => Math.random().toString(36).slice(2, 10);
+                const blankPerson = (relationship = 'primary') => ({
+                    key: uid(),
+                    first_name: '',
+                    last_name: '',
+                    date_of_birth: '',
+                    relationship,
+                    role: relationship,
+                    ageError: '',
+                });
+                const blankLine = () => ({
+                    key: uid(),
+                    plan_id: '',
+                    billing_interval: 'yearly',
+                    auto_renew: true,
+                    people: [blankPerson('primary')],
+                });
+
+                return {
+                    ...config,
+                    paymentMethod: @js(old('payment_method', $usaPaymentsEnabled ? 'email_link' : 'manual')),
+                    lines: [blankLine()],
+                    addLine() { this.lines.push(blankLine()); },
+                    removeLine(index) { if (this.lines.length > 1) this.lines.splice(index, 1); },
+                    onPlanChange(line) {
+                        const meta = this.planMeta[String(line.plan_id)] || null;
+                        if (meta && meta.billing_interval === 'one_time') {
+                            line.billing_interval = 'onetime';
+                            line.auto_renew = false;
+                        }
+                        if (meta && ! meta.is_family && line.people.length > 1) {
+                            line.people = [line.people[0]];
+                            line.people[0].relationship = 'primary';
+                        }
+                        line.people.forEach((p) => this.validatePersonAge(line, p));
+                    },
+                    linePlanLabel(line) {
+                        const meta = this.planMeta[String(line.plan_id)];
+                        return meta ? meta.name : '';
+                    },
+                    canAddPerson(line) {
+                        const meta = this.planMeta[String(line.plan_id)];
+                        if (! meta || ! meta.is_family) return false;
+                        return line.people.length < (meta.capacity || 4);
+                    },
+                    addPerson(line) {
+                        if (! this.canAddPerson(line)) return;
+                        line.people.push(blankPerson(line.people.length === 0 ? 'primary' : 'spouse'));
+                    },
+                    removePerson(line, index) {
+                        if (line.people.length <= 1) return;
+                        line.people.splice(index, 1);
+                    },
+                    ageOn(dob) {
+                        if (! dob) return null;
+                        const birth = new Date(dob + 'T00:00:00');
+                        const today = new Date();
+                        let age = today.getFullYear() - birth.getFullYear();
+                        const m = today.getMonth() - birth.getMonth();
+                        if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+                        return age;
+                    },
+                    validatePersonAge(line, person) {
+                        person.ageError = '';
+                        const rel = String(person.relationship || '').toLowerCase();
+                        const childRels = ['child', 'son', 'daughter', 'step_child', 'stepchild', 'foster_child', 'fosterchild'];
+                        if (! childRels.includes(rel)) return;
+                        const age = this.ageOn(person.date_of_birth);
+                        if (age === null) {
+                            person.ageError = 'Child DOB is required.';
+                            return;
+                        }
+                        if (age >= this.maxChildAge) {
+                            person.ageError = 'Needs an Individual plan (age ' + age + ' is not under ' + this.maxChildAge + ').';
+                        }
+                    },
+                    hasAgeErrors() {
+                        return this.lines.some((line) => line.people.some((p) => {
+                            this.validatePersonAge(line, p);
+                            return !!p.ageError;
+                        }));
+                    },
+                    lineBase(line) {
+                        if (! line.plan_id) return 0;
+                        const byInterval = this.planPricing[String(line.plan_id)] || {};
+                        const priced = byInterval[line.billing_interval] || null;
+                        return Number(priced?.base || 0);
+                    },
+                    subtotal() {
+                        return this.lines.reduce((sum, line) => sum + this.lineBase(line), 0);
+                    },
+                    taxAmount() {
+                        if (this.taxExempt) return 0;
+                        return Math.round(this.subtotal() * this.taxRate * 100) / 100;
+                    },
+                    total() {
+                        return Math.round((this.subtotal() + this.taxAmount()) * 100) / 100;
+                    },
+                    money(value) {
+                        return Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    },
+                };
+            }
+        </script>
+    @endpush
+</x-portal-layout>

@@ -9,18 +9,32 @@
             border-radius: 999px;
             background: linear-gradient(
                 90deg,
-                rgba(196, 173, 34, 0.15) 0%,
-                #c4ad22 16%,
-                #dec328 50%,
-                #c4ad22 84%,
-                rgba(196, 173, 34, 0.15) 100%
+                rgba(202, 6, 0, 0.12) 0%,
+                #ca0600 18%,
+                #0b2a8f 55%,
+                #ca0600 82%,
+                rgba(11, 42, 143, 0.12) 100%
             );
             box-shadow:
                 0 1px 0 rgba(255, 255, 255, 0.9),
-                0 2px 6px rgba(20, 29, 53, 0.08);
+                0 2px 6px rgba(11, 42, 143, 0.08);
         }
     </style>
-    <div class="space-y-6" x-data="adminEmployeeDraftTable()" @keydown.escape.window="closePlanMenu()">
+    @php
+        $initialPanel = 'pending';
+        if ($errors->any()) {
+            if ($errors->hasAny(['tax_exempt', 'tax_exempt_note'])) {
+                $initialPanel = 'tax';
+            } elseif ($errors->has('file')) {
+                $initialPanel = 'csv';
+            } elseif (old('employees') !== null || $errors->has('employees') || $errors->has('billing_email') || $errors->has('payment_decision')) {
+                $initialPanel = 'add';
+            } elseif ($errors->hasAny(['invoice_reference', 'payment_source', 'receipt', 'payment_notes'])) {
+                $initialPanel = 'markPaid';
+            }
+        }
+    @endphp
+    <div class="space-y-6" x-data="adminEmployeeDraftTable(@js($initialPanel))" @keydown.escape.window="closePlanMenu()">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
                 <div class="text-sm font-medium text-hero-primary">Admin · Companies</div>
@@ -30,17 +44,19 @@
                     @if ($company->ownerUser)
                         · HR person: {{ $company->ownerUser->name }} ({{ $company->ownerUser->email }})
                     @endif
+                    ·
+                    @if ($company->tax_exempt)
+                        <span class="font-semibold text-emerald-700">Tax exempt</span>
+                    @else
+                        <span class="text-slate-600">Taxed (TCA)</span>
+                    @endif
+                    @if ($cart['count'] > 0)
+                        · Cart: <strong>{{ $cart['count'] }}</strong> pending · <strong>${{ number_format($cart['total'], 2) }}</strong>
+                    @endif
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('admin.companies.index') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">← Companies</a>
-                @if ($company->ownerUser)
-                    <form method="POST" action="{{ route('admin.companies.reset-password', $company) }}">
-                        @csrf
-                        <input type="hidden" name="password_mode" value="generate">
-                        <button type="submit" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Reset Password</button>
-                    </form>
-                @endif
             </div>
         </div>
 
@@ -52,19 +68,293 @@
         @endif
 
         <div class="hero-portal-panel overflow-hidden">
-            <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
-                <div>
-                    <div class="text-sm font-semibold text-slate-900">Tax exempt (TCA)</div>
-                    <p class="mt-1 text-xs text-slate-500">Default is taxed (10% TCA). Exemption is rare and admin-only — companies cannot self-declare.</p>
+            <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 bg-white px-4 pt-3 sm:px-5">
+                <nav class="-mb-px flex flex-wrap gap-1" aria-label="Company actions" role="tablist">
+                    <button type="button"
+                            role="tab"
+                            @click="openPanel('pending')"
+                            :aria-selected="panel === 'pending'"
+                            class="inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition"
+                            :class="panel === 'pending'
+                                ? 'border-[color:var(--hero-secondary)] text-[color:var(--hero-primary)]'
+                                : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[color:var(--hero-primary)]'">
+                        <i class="fa-solid fa-list text-xs opacity-70" aria-hidden="true"></i>
+                        Pending drafts
+                        @if ($cart['count'] > 0)
+                            <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{{ $cart['count'] }}</span>
+                        @endif
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            @click="openPanel('invoices')"
+                            :aria-selected="panel === 'invoices'"
+                            class="inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition"
+                            :class="panel === 'invoices'
+                                ? 'border-[color:var(--hero-secondary)] text-[color:var(--hero-primary)]'
+                                : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[color:var(--hero-primary)]'">
+                        <i class="fa-solid fa-file-invoice text-xs opacity-70" aria-hidden="true"></i>
+                        Invoices
+                        @if ($duePayments->isNotEmpty())
+                            <span class="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">{{ $duePayments->count() }}</span>
+                        @endif
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            @click="openPanel('payments')"
+                            :aria-selected="panel === 'payments'"
+                            class="inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition"
+                            :class="panel === 'payments'
+                                ? 'border-[color:var(--hero-secondary)] text-[color:var(--hero-primary)]'
+                                : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[color:var(--hero-primary)]'">
+                        <i class="fa-solid fa-file-invoice-dollar text-xs opacity-70" aria-hidden="true"></i>
+                        Payments
+                        @if ($historyPayments->isNotEmpty())
+                            <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{{ $historyPayments->count() }}</span>
+                        @endif
+                    </button>
+                    @if (auth()->user()?->hasRole('admin'))
+                        <button type="button"
+                                role="tab"
+                                @click="openPanel('tax')"
+                                :aria-selected="panel === 'tax'"
+                                class="inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition"
+                                :class="panel === 'tax'
+                                    ? 'border-[color:var(--hero-secondary)] text-[color:var(--hero-primary)]'
+                                    : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[color:var(--hero-primary)]'">
+                            <i class="fa-solid fa-percent text-xs opacity-70" aria-hidden="true"></i>
+                            Tax exemption
+                        </button>
+                    @endif
+                    <button type="button"
+                            role="tab"
+                            @click="openPanel('add')"
+                            :aria-selected="panel === 'add'"
+                            class="inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition"
+                            :class="panel === 'add'
+                                ? 'border-[color:var(--hero-secondary)] text-[color:var(--hero-primary)]'
+                                : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[color:var(--hero-primary)]'">
+                        <i class="fa-solid fa-user-plus text-xs opacity-70" aria-hidden="true"></i>
+                        Add employee
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            @click="openPanel('csv')"
+                            :aria-selected="panel === 'csv'"
+                            class="inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition"
+                            :class="panel === 'csv'
+                                ? 'border-[color:var(--hero-secondary)] text-[color:var(--hero-primary)]'
+                                : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[color:var(--hero-primary)]'">
+                        <i class="fa-solid fa-file-csv text-xs opacity-70" aria-hidden="true"></i>
+                        Add via CSV
+                    </button>
+                    @if ($cart['count'] > 0)
+                        <button type="button"
+                                role="tab"
+                                @click="openPanel('markPaid')"
+                                :aria-selected="panel === 'markPaid'"
+                                class="inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition"
+                                :class="panel === 'markPaid'
+                                    ? 'border-amber-500 text-amber-900'
+                                    : 'border-transparent text-amber-800/80 hover:border-amber-300 hover:text-amber-900'">
+                            <i class="fa-solid fa-receipt text-xs opacity-70" aria-hidden="true"></i>
+                            Mark pending as paid
+                            <span class="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">{{ $cart['count'] }}</span>
+                        </button>
+                    @endif
+                </nav>
+                <div class="mb-2.5 flex flex-wrap items-center gap-2">
+                    @if ($company->tax_exempt)
+                        <a href="{{ route('admin.companies.tax-exempt-confirmation', $company) }}"
+                           data-no-page-loader
+                           onclick="return confirm('Download the tax-exempt confirmation PDF for {{ addslashes($company->name) }}?')"
+                           class="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-[color:var(--hero-primary)]">
+                            <i class="fa-solid fa-file-pdf text-red-600" aria-hidden="true"></i>
+                            Tax-exempt PDF
+                        </a>
+                    @endif
+                    @if ($company->ownerUser)
+                        <form method="POST"
+                              action="{{ route('admin.companies.reset-password', $company) }}"
+                              data-swal-confirm="A new temporary password will be generated and emailed to {{ $company->ownerUser->email }}."
+                              data-swal-title="Reset password for {{ $company->ownerUser->name }}?"
+                              data-swal-confirm-text="Yes, reset password"
+                              data-swal-cancel-text="Cancel">
+                            @csrf
+                            <input type="hidden" name="password_mode" value="generate">
+                            <button type="submit"
+                                    class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-red-300 hover:bg-red-50 hover:text-red-700">
+                                <i class="fa-solid fa-key text-[10px] opacity-70" aria-hidden="true"></i>
+                                Reset Password
+                            </button>
+                        </form>
+                    @endif
                 </div>
-                @if ($company->tax_exempt)
-                    <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">Tax exempt</span>
-                @else
-                    <span class="inline-flex items-center rounded-full bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">Taxed (default)</span>
-                @endif
             </div>
-            <div class="space-y-4 p-6">
-                @if (auth()->user()?->hasRole('admin'))
+            <p class="bg-slate-50/80 px-4 py-2.5 text-xs text-slate-500 sm:px-5">
+                Business employees do not get portal logins — HR downloads membership cards. Only the selected tab’s content is shown below.
+            </p>
+        </div>
+
+        {{-- Invoices (due / upcoming) --}}
+        <div x-show="panel === 'invoices'" x-cloak class="space-y-6">
+            @if ($duePayments->isNotEmpty())
+                <div class="hero-portal-panel overflow-hidden">
+                    <div class="hero-panel-header border-b border-amber-100 px-6 py-4">
+                        <div class="text-sm font-semibold text-slate-900">Unpaid invoices</div>
+                        <p class="mt-1 text-xs text-slate-500">Due company invoices visible to HR in the business portal.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-slate-200 text-sm">
+                            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <tr>
+                                    <th class="w-12 px-4 py-3">#</th>
+                                    <th class="px-4 py-3">Invoice</th>
+                                    <th class="px-4 py-3">Description</th>
+                                    <th class="px-4 py-3">Due</th>
+                                    <th class="px-4 py-3">Amount</th>
+                                    <th class="px-4 py-3"></th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($duePayments as $payment)
+                                    <tr>
+                                        <td class="px-4 py-3 tabular-nums text-slate-500">{{ $loop->iteration }}</td>
+                                        <td class="px-4 py-3 font-mono text-xs">{{ $payment->invoice_number }}</td>
+                                        <td class="px-4 py-3">
+                                            <div class="text-slate-900">{{ $payment->description ?: 'Company invoice' }}</div>
+                                            @if ($payment->employee_count)
+                                                <div class="text-xs text-slate-500">{{ $payment->employee_count }} employee(s) · {{ $payment->billing_interval ?: '—' }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <span class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">Due</span>
+                                            <div class="mt-1 text-xs text-slate-500">{{ $payment->due_at?->format('M j, Y') ?? '—' }}</div>
+                                        </td>
+                                        <td class="px-4 py-3 font-semibold text-slate-900">${{ number_format((float) $payment->amount, 2) }}</td>
+                                        <td class="px-4 py-3">
+                                            <a href="{{ route('admin.companies.payments.invoice', [$company, $payment->invoice_number]) }}"
+                                               download="HERO-company-invoice-{{ $payment->invoice_number }}.pdf"
+                                               data-no-page-loader
+                                               class="text-xs font-semibold text-hero-primary hover:underline">Download PDF</a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @elseif ($upcomingInvoice)
+                <div class="hero-portal-panel overflow-hidden">
+                    <div class="hero-panel-header border-b border-sky-100 px-6 py-4">
+                        <div class="text-sm font-semibold text-slate-900">Upcoming invoice</div>
+                        <p class="mt-1 text-xs text-slate-500">Preview of the next recurring company invoice (not due yet).</p>
+                    </div>
+                    <div class="flex flex-wrap items-start justify-between gap-4 px-6 py-5">
+                        <div>
+                            <div class="font-mono text-xs text-slate-500">{{ $upcomingInvoice['invoice_number'] }}</div>
+                            <div class="mt-1 text-sm font-semibold text-slate-900">
+                                Recurring company invoice — {{ $upcomingInvoice['unit_label'] }} ({{ $upcomingInvoice['interval'] }})
+                            </div>
+                            <div class="mt-1 text-xs text-slate-500">
+                                {{ $upcomingInvoice['employee_count'] }} employee(s)
+                                · Due {{ $upcomingInvoice['due_at']->format('M j, Y') }}
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-xs text-slate-500">Estimated total</div>
+                            <div class="text-xl font-semibold text-slate-900">${{ number_format((float) $upcomingInvoice['total'], 2) }}</div>
+                            <div class="text-xs text-slate-500">
+                                Subtotal ${{ number_format((float) $upcomingInvoice['subtotal'], 2) }}
+                                · Tax ${{ number_format((float) $upcomingInvoice['tax'], 2) }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @else
+                <div class="hero-portal-panel overflow-hidden">
+                    <div class="px-6 py-10 text-center text-sm text-slate-500">No unpaid or upcoming invoices for this company.</div>
+                </div>
+            @endif
+        </div>
+
+        {{-- Payment history --}}
+        <div x-show="panel === 'payments'" x-cloak class="hero-portal-panel overflow-hidden">
+            <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                <div class="text-sm font-semibold text-slate-900">Payment records</div>
+                <p class="mt-1 text-xs text-slate-500">Paid invoices from employee cart, company billing, wire settlements, and external payments.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <tr>
+                            <th class="w-12 px-4 py-3">#</th>
+                            <th class="px-4 py-3">Invoice</th>
+                            <th class="px-4 py-3">Description</th>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Paid</th>
+                            <th class="px-4 py-3">Amount</th>
+                            <th class="px-4 py-3"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($historyPayments as $payment)
+                            <tr>
+                                <td class="px-4 py-3 tabular-nums text-slate-500">{{ $loop->iteration }}</td>
+                                <td class="px-4 py-3 font-mono text-xs">{{ $payment->invoice_number }}</td>
+                                <td class="px-4 py-3">
+                                    <div class="text-slate-900">{{ $payment->description ?: 'Company payment' }}</div>
+                                    @if ($payment->employee_count)
+                                        <div class="text-xs text-slate-500">{{ $payment->employee_count }} employee(s) · {{ $payment->billing_interval ?: '—' }}</div>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3">
+                                    <span class="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">{{ ucfirst((string) $payment->status) }}</span>
+                                    @if ($payment->provider)
+                                        <div class="mt-1 text-xs text-slate-500">{{ str_replace('_', ' ', (string) $payment->provider) }}</div>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3 text-slate-700">
+                                    <div>{{ $payment->paid_at?->format('M j, Y g:i A') ?? '—' }}</div>
+                                    @if ($payment->provider_reference)
+                                        <div class="text-xs text-slate-500">Ref: {{ $payment->provider_reference }}</div>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3 font-semibold text-slate-900">${{ number_format((float) $payment->amount, 2) }}</td>
+                                <td class="px-4 py-3">
+                                    <div class="flex flex-col gap-1">
+                                        <a href="{{ route('admin.companies.payments.invoice', [$company, $payment->invoice_number]) }}"
+                                           download="HERO-company-invoice-{{ $payment->invoice_number }}.pdf"
+                                           data-no-page-loader
+                                           class="text-xs font-semibold text-hero-primary hover:underline">Invoice PDF</a>
+                                        @if ($payment->hasReceipt())
+                                            <a href="{{ route('admin.companies.payments.receipt', [$company, $payment->invoice_number]) }}"
+                                               data-no-page-loader
+                                               class="text-xs font-semibold text-slate-600 hover:underline">View receipt</a>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="px-4 py-10 text-center text-slate-500">No payment records yet for this company.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {{-- Tax exemption panel --}}
+        @if (auth()->user()?->hasRole('admin'))
+            <div x-show="panel === 'tax'" x-cloak class="rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+                    <div>
+                        <div class="text-sm font-semibold text-slate-900">Tax exempt (TCA)</div>
+                        <p class="mt-1 text-xs text-slate-500">Default is taxed (10% TCA). Exemption is rare and admin-only.</p>
+                    </div>
+                    <button type="button" @click="openPanel('pending')" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Close</button>
+                </div>
+                <div class="space-y-4 p-6">
                     <form method="POST" action="{{ route('admin.companies.tax-exempt', $company) }}" class="space-y-3">
                         @csrf
                         <label class="flex items-start gap-3">
@@ -72,7 +362,7 @@
                                    class="mt-1 rounded border-slate-300 text-hero-primary focus:ring-hero-primary">
                             <span class="text-sm text-slate-700">
                                 <span class="font-semibold text-slate-900">Mark company tax-exempt</span>
-                                <span class="mt-0.5 block text-xs text-slate-500">Applies to employee drafts, cart checkout, and invoices for this company. Leave unchecked to keep standard TCA.</span>
+                                <span class="mt-0.5 block text-xs text-slate-500">Applies to employee drafts, cart checkout, and invoices for this company.</span>
                             </span>
                         </label>
                         <div>
@@ -90,49 +380,17 @@
                                 @endif
                             </p>
                         @endif
-                        <button type="submit" class="rounded-xl bg-hero-primary px-3 py-2 text-xs font-semibold text-white hover:bg-hero-primary-hover">
+                        <button type="submit"
+                                class="rounded-xl bg-hero-primary px-3 py-2 text-xs font-semibold text-white hover:bg-hero-primary-hover"
+                                onclick="return confirm('Save tax exemption settings for {{ addslashes($company->name) }}?')">
                             Save tax exemption
                         </button>
                     </form>
-                @else
-                    <p class="text-sm text-slate-600">
-                        @if ($company->tax_exempt)
-                            This company is tax-exempt. Only an admin can change that setting.
-                        @else
-                            This company is billed with standard TCA. Only an admin can grant tax exemption.
-                        @endif
-                    </p>
-                    @if ($company->tax_exempt_set_at)
-                        <p class="text-xs text-slate-500">
-                            Set {{ $company->tax_exempt_set_at->format('M j, Y g:i A') }}
-                            @if ($company->taxExemptSetBy)
-                                by {{ $company->taxExemptSetBy->name }}
-                            @endif
-                        </p>
-                    @endif
-                @endif
-                @if ($company->tax_exempt)
-                    <a href="{{ route('admin.companies.tax-exempt-confirmation', $company) }}"
-                       data-no-page-loader
-                       class="inline-flex text-sm font-semibold text-hero-primary hover:underline">
-                        Download tax-exempt confirmation PDF
-                    </a>
-                @endif
+                </div>
             </div>
-        </div>
+        @endif
 
-        <div class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
-            Add employees on behalf of this business below (table or CSV). Each row needs a plan. Business employees do not get portal logins — HR downloads membership cards. Staged employees stay unpaid until HR pays the cart from the company portal.
-            @if ($cart['count'] > 0)
-                · Current cart: <strong>{{ $cart['count'] }}</strong> employee(s) · <strong>${{ number_format($cart['total'], 2) }}</strong>
-                @if (! empty($cart['exempt']))
-                    (tax exempt)
-                @else
-                    incl. tax
-                @endif
-            @endif
-        </div>
-
+        <div x-show="panel === 'pending'" x-cloak class="space-y-6">
         <div class="hero-portal-panel overflow-hidden">
             <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
                 <div>
@@ -142,7 +400,11 @@
                 @if ($cart['count'] > 0 && $company->ownerUser)
                     <form method="POST" action="{{ route('admin.companies.notify-hr', $company) }}">
                         @csrf
-                        <button type="submit" class="rounded-xl bg-hero-primary px-3 py-2 text-xs font-semibold text-white hover:bg-hero-primary-hover">
+                        <button type="submit"
+                                class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold shadow-sm hover:border-[color:var(--hero-primary)]"
+                                style="color:#141d35"
+                                onclick="return confirm('Email the payment summary for {{ $cart['count'] }} pending employee(s) (${{ number_format($cart['total'], 2) }}) to {{ addslashes($company->ownerUser->email) }}?')">
+                            <i class="fa-solid fa-envelope" aria-hidden="true"></i>
                             Email HR payment summary
                         </button>
                     </form>
@@ -152,6 +414,7 @@
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <tr>
+                            <th class="w-12 px-4 py-3">#</th>
                             <th class="px-4 py-3">Name</th>
                             <th class="px-4 py-3">Email</th>
                             <th class="px-4 py-3">Plan</th>
@@ -165,6 +428,7 @@
                         @forelse ($cart['lines'] as $line)
                             @php $draft = $line['draft']; @endphp
                             <tr>
+                                <td class="px-4 py-3 tabular-nums text-slate-500">{{ $loop->iteration }}</td>
                                 <td class="px-4 py-3 font-medium text-slate-900">{{ $draft->fullName() }}</td>
                                 <td class="px-4 py-3 text-slate-600">{{ $draft->email }}</td>
                                 <td class="px-4 py-3 text-slate-700">{{ $draft->plan?->name ?? '—' }} <span class="font-mono text-xs text-slate-400">({{ $draft->plan?->code }})</span></td>
@@ -172,7 +436,12 @@
                                 <td class="px-4 py-3 text-slate-600">{{ $draft->billing_interval }}</td>
                                 <td class="px-4 py-3 font-mono text-xs">${{ number_format($line['total'], 2) }}</td>
                                 <td class="px-4 py-3">
-                                    <form method="POST" action="{{ route('admin.companies.drafts.destroy', [$company, $draft]) }}" onsubmit="return confirm('Remove this draft?')">
+                                    <form method="POST"
+                                          action="{{ route('admin.companies.drafts.destroy', [$company, $draft]) }}"
+                                          data-swal-confirm="Remove {{ $draft->fullName() }} from the pending employee drafts list? This cannot be undone."
+                                          data-swal-title="Remove employee draft?"
+                                          data-swal-confirm-text="Yes, remove"
+                                          data-swal-cancel-text="Cancel">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="text-xs font-semibold text-red-600 hover:underline">Remove</button>
@@ -181,7 +450,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="px-4 py-6 text-center text-slate-500">No pending drafts yet.</td>
+                                <td colspan="8" class="px-4 py-6 text-center text-slate-500">No pending drafts yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -194,39 +463,109 @@
                 </div>
             @endif
         </div>
+        </div>
 
-        <div
-            class="rounded-2xl border border-slate-200/80 bg-white shadow-sm"
-            x-data="{
-                paymentDecision: '{{ old('payment_decision', 'needs_collect') }}',
-                invoiceReference: @js(old('invoice_reference', '')),
-                paymentSource: @js(old('payment_source', '')),
-                fileName: '',
-                clearFile() {
-                    this.fileName = '';
-                    if (this.$refs.csvFile) {
-                        this.$refs.csvFile.value = '';
-                    }
-                },
-            }"
-        >
+        @if ($cart['count'] > 0)
+            <div x-show="panel === 'markPaid'" x-cloak>
+                <div class="rounded-2xl border border-slate-200/80 bg-white shadow-sm" x-data="{ receiptName: '' }">
+                    <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+                        <div>
+                            <div class="text-sm font-semibold text-slate-900">Mark pending employees as already paid</div>
+                            <p class="mt-1 text-xs text-slate-500">
+                                Record external payment for all <strong>{{ $cart['count'] }}</strong> pending employee(s)
+                                (total <strong>${{ number_format($cart['total'], 2) }}</strong>) and activate them now.
+                            </p>
+                        </div>
+                        <button type="button" @click="openPanel('pending')" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Close</button>
+                    </div>
+                    <form method="POST" action="{{ route('admin.companies.drafts.activate-paid', $company) }}" enctype="multipart/form-data" class="space-y-5 p-6">
+                        @csrf
+                        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                Invoice / wire reference *
+                                <input type="text" name="invoice_reference" required maxlength="80" value="{{ old('invoice_reference') }}"
+                                       placeholder="External invoice / receipt #"
+                                       class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm normal-case tracking-normal text-slate-900 focus:border-hero-primary focus:bg-white focus:ring-hero-primary">
+                            </label>
+                            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                Payment source *
+                                <input type="text" name="payment_source" required maxlength="120" value="{{ old('payment_source') }}"
+                                       placeholder="e.g. Wire transfer, bank deposit"
+                                       class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm normal-case tracking-normal text-slate-900 focus:border-hero-primary focus:bg-white focus:ring-hero-primary">
+                            </label>
+                        </div>
+
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Notes <span class="font-normal normal-case tracking-normal text-slate-400">(optional)</span>
+                            <input type="text" name="payment_notes" maxlength="500" value="{{ old('payment_notes') }}"
+                                   placeholder="Bank name, payment date, or other details"
+                                   class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm normal-case tracking-normal text-slate-900 focus:border-hero-primary focus:bg-white focus:ring-hero-primary">
+                        </label>
+
+                        <div>
+                            <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Proof of payment / receipt *</div>
+                            <div class="mt-1.5 flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3">
+                                <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-hero-primary px-3 py-2 text-xs font-semibold text-white hover:bg-hero-primary-hover">
+                                    <i class="fa-solid fa-upload" aria-hidden="true"></i>
+                                    Choose file
+                                    <input type="file" name="receipt" required accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                                           class="sr-only"
+                                           @change="receiptName = $event.target.files?.[0]?.name || ''">
+                                </label>
+                                <span class="min-w-0 flex-1 truncate text-sm text-slate-600" x-text="receiptName || 'No file chosen'"></span>
+                            </div>
+                            <p class="mt-1.5 text-[11px] text-slate-500">PDF or image, max 10 MB.</p>
+                            @error('receipt')
+                                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                            <p class="text-xs text-slate-500">HR will be notified that payment was recorded and employees were activated.</p>
+                            <button type="submit" class="rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover"
+                                    onclick="return confirm('Activate all {{ $cart['count'] }} pending employee(s) as already paid?')">
+                                Activate all pending as paid
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
+
+        <div x-show="panel === 'csv'" x-cloak>
+            <div
+                class="rounded-2xl border border-slate-200/80 bg-white shadow-sm"
+                x-data="{
+                    paymentDecision: '{{ old('payment_decision', 'needs_collect') }}',
+                    invoiceReference: @js(old('invoice_reference', '')),
+                    paymentSource: @js(old('payment_source', '')),
+                    fileName: '',
+                    clearFile() {
+                        this.fileName = '';
+                        if (this.$refs.csvFile) {
+                            this.$refs.csvFile.value = '';
+                        }
+                    },
+                }"
+            >
             <div class="border-b border-slate-100 px-6 py-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <div class="text-sm font-semibold text-slate-900">Upload CSV</div>
+                    <div class="text-sm font-semibold text-slate-900">Add employees via CSV</div>
                     <p class="mt-1 text-xs text-slate-500">
-                        Required columns: <span class="font-mono">first_name, last_name, plan_code, billing_interval</span>
-                        (<span class="font-mono">yearly</span>, <span class="font-mono">monthly</span>, or <span class="font-mono">onetime</span>).
+                        Required: <span class="font-mono">first_name, last_name, plan_code, billing_interval</span>.
                         Optional: <span class="font-mono">email, date_of_birth, arrival_date, phone, position, duty_station</span>.
-                        Business employees do not get portal logins. All rows must share the same billing interval.
                     </p>
                 </div>
-                <a
-                    href="{{ route('admin.companies.drafts.csv-template', $company) }}"
-                    data-no-page-loader
-                    class="inline-flex shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                >
-                    Download template
-                </a>
+                <div class="flex items-center gap-2">
+                    <a
+                        href="{{ route('admin.companies.drafts.csv-template', $company) }}"
+                        data-no-page-loader
+                        class="inline-flex shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                    >
+                        Download template
+                    </a>
+                    <button type="button" @click="openPanel('pending')" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Close</button>
+                </div>
             </div>
             <form
                 method="POST"
@@ -314,6 +653,23 @@
                                 class="mt-1 w-full rounded-lg border-slate-200 text-sm normal-case tracking-normal"
                             >
                         </label>
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 sm:col-span-2">
+                            Notes (optional)
+                            <input type="text" name="payment_notes" maxlength="500" value="{{ old('payment_notes') }}"
+                                   placeholder="Bank name, payment date, or other details"
+                                   class="mt-1 w-full rounded-lg border-slate-200 text-sm normal-case tracking-normal">
+                        </label>
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 sm:col-span-2">
+                            Proof of payment / receipt *
+                            <input
+                                type="file"
+                                name="receipt"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                                :required="paymentDecision === 'already_paid'"
+                                class="mt-1 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-hero-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-hero-primary-hover"
+                            >
+                            <span class="mt-1 block text-[11px] font-normal normal-case tracking-normal text-slate-500">PDF or image of the wire / bank receipt (max 10 MB).</span>
+                        </label>
                     </div>
                 </div>
 
@@ -322,17 +678,22 @@
                         type="submit"
                         class="rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover"
                         x-text="paymentDecision === 'already_paid' ? 'Upload CSV & activate' : 'Upload CSV & notify HR'"
+                        @click="if (!confirm(paymentDecision === 'already_paid' ? 'Upload CSV and activate these employees as already paid?' : 'Upload CSV and notify HR about pending payment?')) $event.preventDefault()"
                     ></button>
                 </div>
             </form>
+            </div>
         </div>
 
-        <div class="rounded-2xl border border-slate-200/80 bg-white shadow-sm" style="overflow: visible;">
-            <div class="border-b border-slate-100 px-6 py-4">
-                <div class="text-sm font-semibold text-slate-900">Add employees on behalf of business</div>
-                <p class="mt-1 text-xs text-slate-500">Plan is required on every row. All rows must share the same billing interval. Choose whether payment still needs collecting (HR pays in portal) or is already paid outside the portal.</p>
+        <div x-show="panel === 'add'" x-cloak class="rounded-2xl border border-slate-200/80 bg-white shadow-sm" style="overflow: visible;">
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+                <div>
+                    <div class="text-sm font-semibold text-slate-900">Add employee</div>
+                    <p class="mt-1 text-xs text-slate-500">Plan is required on every row. Email is optional. Choose whether payment still needs collecting or is already paid.</p>
+                </div>
+                <button type="button" @click="openPanel('pending')" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Close</button>
             </div>
-            <form method="POST" action="{{ route('admin.companies.drafts.bulk', $company) }}" class="space-y-4 p-6" style="overflow: visible;">
+            <form method="POST" action="{{ route('admin.companies.drafts.bulk', $company) }}" enctype="multipart/form-data" class="space-y-4 p-6" style="overflow: visible;">
                 @csrf
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -504,7 +865,7 @@
                             </div>
 
                             <div class="mt-2 flex justify-end" x-show="rows.length > 1">
-                                <button type="button" class="text-xs font-semibold text-red-600 hover:underline" x-on:click="removeRow(index)">Remove</button>
+                                <button type="button" class="text-xs font-semibold text-red-600 hover:underline" x-on:click="removeRow(index)">Remove row</button>
                             </div>
                         </div>
                         <div class="hero-gold-divider" x-show="index < rows.length - 1" x-cloak aria-hidden="true"></div>
@@ -559,6 +920,23 @@
                                 class="mt-1 w-full rounded-lg border-slate-200 text-sm normal-case tracking-normal"
                             >
                         </label>
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 sm:col-span-2">
+                            Notes (optional)
+                            <input type="text" name="payment_notes" maxlength="500" value="{{ old('payment_notes') }}"
+                                   placeholder="Bank name, payment date, or other details"
+                                   class="mt-1 w-full rounded-lg border-slate-200 text-sm normal-case tracking-normal">
+                        </label>
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 sm:col-span-2">
+                            Proof of payment / receipt *
+                            <input
+                                type="file"
+                                name="receipt"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                                :required="paymentDecision === 'already_paid'"
+                                class="mt-1 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-hero-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-hero-primary-hover"
+                            >
+                            <span class="mt-1 block text-[11px] font-normal normal-case tracking-normal text-slate-500">PDF or image of the wire / bank receipt (max 10 MB). Activates these rows plus any existing pending cart employees.</span>
+                        </label>
                     </div>
                 </div>
 
@@ -573,6 +951,7 @@
                         type="submit"
                         class="rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover"
                         x-text="paymentDecision === 'already_paid' ? 'Save & activate (already paid)' : 'Save drafts & notify HR'"
+                        @click="if (!confirm(paymentDecision === 'already_paid' ? 'Save these employees and activate them as already paid?' : 'Save these employee drafts and notify HR about pending payment?')) $event.preventDefault()"
                     ></button>
                 </div>
                 <p class="text-xs text-slate-500">
@@ -583,7 +962,7 @@
             </form>
         </div>
 
-        <div class="hero-portal-panel overflow-hidden">
+        <div x-show="panel === 'pending'" x-cloak class="hero-portal-panel overflow-hidden">
             <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
                 <div class="text-sm font-semibold text-slate-900">Active / existing memberships</div>
             </div>
@@ -591,6 +970,7 @@
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <tr>
+                            <th class="w-12 px-4 py-3">#</th>
                             <th class="px-4 py-3">Member</th>
                             <th class="px-4 py-3">Membership #</th>
                             <th class="px-4 py-3">Plan</th>
@@ -601,6 +981,7 @@
                         @forelse ($employees as $membership)
                             @php $mem = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first(); @endphp
                             <tr>
+                                <td class="px-4 py-3 tabular-nums text-slate-500">{{ $loop->iteration }}</td>
                                 <td class="px-4 py-3">
                                     <div class="font-medium text-slate-900">{{ $mem ? trim($mem->first_name.' '.$mem->last_name) : '—' }}</div>
                                     <div class="text-xs text-slate-500">{{ $mem?->email ?? '—' }}</div>
@@ -611,7 +992,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="px-4 py-6 text-center text-slate-500">No paid memberships yet.</td>
+                                <td colspan="5" class="px-4 py-6 text-center text-slate-500">No paid memberships yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -636,7 +1017,7 @@
     @endphp
 
     <script>
-        function adminEmployeeDraftTable() {
+        function adminEmployeeDraftTable(initialPanel = 'pending') {
             const defaultInterval = @js($cart['interval'] ?? 'yearly');
             const planOptions = @js($planSelectOptions);
             const taxRate = @js($taxRate);
@@ -655,6 +1036,10 @@
             });
 
             return {
+                panel: initialPanel || 'pending',
+                openPanel(name) {
+                    this.panel = name || 'pending';
+                },
                 rows: [makeRow(defaultInterval)],
                 plans: planOptions,
                 taxRate,
@@ -767,10 +1152,30 @@
                     this.rows.push(makeRow(interval));
                     this.$nextTick(() => window.initHeroDatePickers && window.initHeroDatePickers());
                 },
-                removeRow(index) {
-                    if (this.rows.length > 1) {
-                        this.rows.splice(index, 1);
+                async removeRow(index) {
+                    if (this.rows.length <= 1) {
+                        return;
                     }
+                    const row = this.rows[index] || {};
+                    const label = [row.first_name, row.last_name].filter(Boolean).join(' ').trim() || `row ${index + 1}`;
+                    const ok = window.Swal
+                        ? (await window.Swal.fire({
+                            title: 'Remove this employee row?',
+                            text: `Remove ${label} from the form before saving?`,
+                            icon: 'warning',
+                            showCancelButton: true,
+                            focusCancel: true,
+                            confirmButtonColor: '#141d35',
+                            cancelButtonColor: '#64748b',
+                            confirmButtonText: 'Yes, remove',
+                            cancelButtonText: 'Cancel',
+                            reverseButtons: true,
+                        })).isConfirmed
+                        : window.confirm(`Remove ${label} from the form before saving?`);
+                    if (!ok) {
+                        return;
+                    }
+                    this.rows.splice(index, 1);
                 },
             };
         }

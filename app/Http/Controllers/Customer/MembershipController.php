@@ -8,9 +8,12 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Services\StripeMembershipPlanChangeCheckoutService;
 use App\Services\UsaPaymentsMembershipCheckoutService;
+use App\Support\CoverageProfileRequirement;
+use App\Support\DependentAgePolicy;
 use App\Support\HouseholdDependentFormOptions;
 use App\Support\InvoicePdfPresenter;
 use App\Support\MembershipCardPresenter;
+use App\Support\MembershipPaymentHistory;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,12 +26,17 @@ class MembershipController extends Controller
     public function show(Request $request)
     {
         $membership = $this->membershipFor($request);
+        $householdMemberships = $membership
+            ? CoverageProfileRequirement::householdMemberships($membership)
+            : collect();
 
         $card = $membership ? MembershipCardPresenter::from($membership) : null;
 
         return view('customer.membership.show', [
             'membership' => $membership,
             'card' => $card,
+            'householdMemberships' => $householdMemberships,
+            'householdOrder' => $membership?->householdOrder,
         ]);
     }
 
@@ -244,6 +252,13 @@ class MembershipController extends Controller
 
         $validated = $request->validate(HouseholdDependentFormOptions::singleDependentValidationRules());
 
+        DependentAgePolicy::assertChildEligible(
+            $validated['relationship'] ?? null,
+            $validated['date_of_birth'] ?? null,
+            null,
+            'date_of_birth',
+        );
+
         $membership->dependents()->create([
             'first_name' => trim($validated['first_name']),
             'last_name' => trim($validated['last_name']),
@@ -313,7 +328,7 @@ class MembershipController extends Controller
         $membership = $this->membershipFor($request);
         abort_unless($membership, 404);
 
-        $payments = $this->buildPaymentHistory($membership);
+        $payments = MembershipPaymentHistory::for($membership);
         $invoice = $payments->firstWhere('invoice', $invoiceRef);
         abort_unless($invoice, 404);
 
@@ -328,12 +343,42 @@ class MembershipController extends Controller
         return $pdf->download('HERO-invoice-'.$invoiceRef.'.pdf');
     }
 
+    public function downloadHouseholdInvoice(Request $request)
+    {
+        $membership = $this->membershipFor($request);
+        abort_unless($membership?->household_order_id, 404);
+
+        $order = $membership->householdOrder()->with(['lines.plan', 'lines.membership', 'memberships.members', 'accountUser'])->first();
+        abort_unless($order && (int) $order->account_user_id === (int) $request->user()->id, 404);
+        abort_unless($order->isPaid(), 404);
+
+        $pdf = Pdf::loadView('customer.membership.household-invoice-pdf', [
+            'order' => $order,
+            'brand' => InvoicePdfPresenter::brand(),
+            'payerName' => $order->payerFullName(),
+        ]);
+        $pdf->setPaper('a4', 'portrait');
+
+        $safeRef = preg_replace('/[^A-Za-z0-9_-]+/', '-', $order->reference) ?: 'household';
+
+        return $pdf->download('HERO-household-invoice-'.$safeRef.'.pdf');
+    }
+
     public function payments(Request $request)
     {
         $membership = $this->membershipFor($request);
         abort_unless($membership, 404);
 
-        $payments = $this->buildPaymentHistory($membership);
+        $payments = MembershipPaymentHistory::for($membership)->map(fn (array $row) => [
+            'invoice' => $row['invoice'],
+            'period' => $row['period'],
+            'paid_at' => $row['paid_at_label'],
+            'amount' => $row['amount_label'],
+            'status' => $row['status'],
+            'description' => $row['description'],
+            'method' => $row['method'],
+            'provider_reference' => $row['provider_reference'],
+        ]);
 
         return view('customer.membership.payments', [
             'membership' => $membership,
@@ -398,30 +443,27 @@ class MembershipController extends Controller
 
     private function membershipFor(Request $request): ?Membership
     {
-        return Membership::query()
-            ->with(['plan', 'members', 'dependents', 'company'])
+        $preferredId = $request->integer('membership') ?: (int) $request->session()->get('active_membership_id');
+        $membership = Membership::query()
+            ->with(['plan', 'members', 'dependents', 'company', 'householdOrder.lines.plan'])
             ->where('account_user_id', $request->user()->id)
+            ->when($preferredId, fn ($q) => $q->whereKey($preferredId))
             ->orderByDesc('id')
             ->first();
-    }
 
-    private function buildPaymentHistory(Membership $membership): Collection
-    {
-        $amount = (float) ($membership->plan?->price_monthly ?? $membership->plan?->price ?? 0);
-        if ($amount <= 0) {
-            $amount = 49;
+        if (! $membership && $preferredId) {
+            $membership = Membership::query()
+                ->with(['plan', 'members', 'dependents', 'company', 'householdOrder.lines.plan'])
+                ->where('account_user_id', $request->user()->id)
+                ->orderByDesc('id')
+                ->first();
         }
 
-        return collect(range(0, 5))->map(function (int $monthOffset) use ($membership, $amount) {
-            $period = now()->startOfMonth()->subMonths($monthOffset);
+        if ($membership) {
+            $request->session()->put('active_membership_id', $membership->id);
+        }
 
-            return [
-                'invoice' => sprintf('INV-%s-%s', $membership->id, $period->format('Ym')),
-                'period' => $period->format('M Y'),
-                'paid_at' => $period->copy()->addDays(2)->toDateString(),
-                'amount' => number_format($amount, 2),
-                'status' => 'paid',
-            ];
-        });
+        return $membership;
     }
+
 }

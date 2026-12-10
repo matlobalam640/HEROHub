@@ -22,20 +22,27 @@
   }
 
   :root {
-    /* Hero Sentinel design system — Primary #141D35 · Secondary #CA0600 · Tertiary #DEC328 */
-    --hero-primary: #141d35;
-    --hero-primary-hover: #101828;
-    --hero-primary-pressed: #0a0f1c;
-    --hero-primary-soft: #eef0f4;
-    --hero-primary-muted: rgba(20, 29, 53, 0.12);
-    --hero-primary-ring: rgba(20, 29, 53, 0.28);
+    /*
+     | HERO 2026 brand — aligned to heroclientrescue.com + /enroll/organization
+     | Navy #0B2A8F · CTA Red #CA0600 · Accent Red #C41230 · Ink #141D35 · Gold (VIP only)
+     */
+    --hero-primary: #0b2a8f;
+    --hero-primary-hover: #071f6b;
+    --hero-primary-pressed: #051652;
+    --hero-primary-soft: #eef2ff;
+    --hero-primary-muted: rgba(11, 42, 143, 0.12);
+    --hero-primary-ring: rgba(11, 42, 143, 0.28);
 
     --hero-secondary: #ca0600;
     --hero-secondary-hover: #a80500;
     --hero-secondary-soft: rgba(202, 6, 0, 0.1);
     --hero-secondary-ring: rgba(202, 6, 0, 0.28);
 
-    /* Tertiary gold gradient (VIP cards, panel washes, icon buttons) */
+    /* Enroll accent red (underlines, highlights) */
+    --hero-brand-red: #c41230;
+    --hero-brand-red-deep: #9e0f28;
+
+    /* Tertiary gold kept for VIP / premium surfaces only */
     --hero-accent-teal: #3ecfca;
     --hero-accent-teal-soft: rgba(62, 207, 202, 0.14);
     --hero-accent-gold: #dec328;
@@ -76,7 +83,7 @@
     --insta-orange: var(--hero-accent-gold);
     --insta-red: var(--hero-secondary);
     --insta-green: #10b981;
-    --insta-page-bg: #f5f6f8;
+    --insta-page-bg: #f7f8fb;
 
     /* Marketing site accents (heroclientrescue.com) */
     --hero-marketing-red: var(--hero-secondary);
@@ -84,14 +91,14 @@
     --hero-marketing-gold: var(--hero-gold-500);
 
     /* Charts / semantic accents */
-    --palette-navy: #141d35;
+    --palette-navy: #0b2a8f;
     --palette-crimson: var(--hero-secondary);
     --palette-orange: #ff8a65;
     --palette-gold: var(--hero-gold-500);
 
-    --palette-navy-600: #141d35;
-    --palette-navy-800: #0a0f1c;
-    --palette-navy-soft: #eef0f4;
+    --palette-navy-600: #0b2a8f;
+    --palette-navy-800: #071f6b;
+    --palette-navy-soft: #eef2ff;
 
     --palette-crimson-600: var(--hero-secondary);
     --palette-crimson-soft: #fef2f2;
@@ -102,17 +109,17 @@
     --palette-gold-soft: #faf6eb;
 
     --hero-ink: #141d35;
-    --portal-accent: var(--hero-accent-gold);
+    --portal-accent: var(--hero-secondary);
 
-    /* Portal dashboard accents */
-    --dashboard-orange: var(--hero-gold-600);
-    --dashboard-orange-soft: var(--palette-gold-soft);
-    --dashboard-orange-ring: var(--hero-accent-gold-ring);
+    /* Portal dashboard accents — red-forward (marketing CTAs) */
+    --dashboard-orange: var(--hero-secondary);
+    --dashboard-orange-soft: var(--hero-secondary-soft);
+    --dashboard-orange-ring: var(--hero-secondary-ring);
 
-    --dashboard-secondary: var(--hero-accent-gold);
-    --dashboard-secondary-600: var(--hero-gold-600);
-    --dashboard-secondary-soft: var(--hero-accent-gold-soft);
-    --dashboard-secondary-ring: var(--hero-accent-gold-ring);
+    --dashboard-secondary: var(--hero-secondary);
+    --dashboard-secondary-600: var(--hero-secondary-hover);
+    --dashboard-secondary-soft: var(--hero-secondary-soft);
+    --dashboard-secondary-ring: var(--hero-secondary-ring);
 
     --dashboard-crimson: var(--hero-secondary);
     --dashboard-crimson-soft: var(--hero-secondary-soft);
@@ -121,39 +128,39 @@
 
     /* Sidebar — light rail */
     --sidebar-surface: #ffffff;
-    --sidebar-surface-elevated: #f4f5f7;
-    --sidebar-border: rgba(20, 29, 53, 0.1);
+    --sidebar-surface-elevated: #f4f6fa;
+    --sidebar-border: rgba(11, 42, 143, 0.1);
     --sidebar-text: rgba(20, 29, 53, 0.72);
     --sidebar-text-strong: #141d35;
     --sidebar-section: rgba(20, 29, 53, 0.48);
-    --sidebar-menu-active: #141d35;
-    --sidebar-menu-active-bg: rgba(20, 29, 53, 0.06);
-    --sidebar-menu-active-bg-hover: rgba(20, 29, 53, 0.1);
-    --sidebar-pill-bg: rgba(20, 29, 53, 0.04);
-    --sidebar-pill-hover: rgba(20, 29, 53, 0.08);
-    --sidebar-active-accent: var(--hero-gold-500);
+    --sidebar-menu-active: #0b2a8f;
+    --sidebar-menu-active-bg: rgba(11, 42, 143, 0.06);
+    --sidebar-menu-active-bg-hover: rgba(11, 42, 143, 0.1);
+    --sidebar-pill-bg: rgba(11, 42, 143, 0.04);
+    --sidebar-pill-hover: rgba(11, 42, 143, 0.08);
+    --sidebar-active-accent: #ffffff;
 
     /* Dashboard ambience */
-    --hero-dashboard-glow: rgba(20, 29, 53, 0.12);
-    --hero-dashboard-glow-strong: rgba(20, 29, 53, 0.2);
-    --hero-dashboard-glow-soft: rgba(20, 29, 53, 0.06);
-    --hero-dashboard-ambient: rgba(222, 195, 40, 0.1);
+    --hero-dashboard-glow: rgba(11, 42, 143, 0.12);
+    --hero-dashboard-glow-strong: rgba(11, 42, 143, 0.2);
+    --hero-dashboard-glow-soft: rgba(11, 42, 143, 0.06);
+    --hero-dashboard-ambient: rgba(202, 6, 0, 0.08);
 
-    /* Chart palette — Sentinel colors */
-    --vuexy-primary: var(--hero-accent-gold);
+    /* Chart palette */
+    --vuexy-primary: var(--hero-primary);
     --vuexy-success: #10b981;
     --vuexy-warning: var(--hero-gold-500);
     --vuexy-danger: var(--hero-secondary);
     --vuexy-info: #5eb3ff;
     --vuexy-secondary: #94a3b8;
     --dashboard-chart-1: var(--hero-primary);
-    --dashboard-chart-2: var(--hero-accent-gold);
-    --dashboard-chart-3: var(--hero-secondary);
+    --dashboard-chart-2: var(--hero-secondary);
+    --dashboard-chart-3: var(--hero-accent-gold);
     --dashboard-chart-4: var(--hero-accent-sky);
     --dashboard-chart-5: var(--vuexy-success);
     --dashboard-chart-6: var(--hero-accent-coral);
     --dashboard-chart-7: var(--vuexy-secondary);
-    --dashboard-chart-8: #1e2a45;
+    --dashboard-chart-8: #071f6b;
 
     /* ─── 2026 SaaS design system (8px grid) ─── */
     --space-section: 5rem;
@@ -166,13 +173,14 @@
     --glass-surface: rgba(255, 255, 255, 0.72);
     --glass-border: rgba(255, 255, 255, 0.55);
     --glass-blur: 16px;
-    --shadow-soft: 0 1px 2px rgba(20, 29, 53, 0.04), 0 8px 24px -12px rgba(20, 29, 53, 0.12);
-    --shadow-elevated: 0 4px 6px -2px rgba(20, 29, 53, 0.06), 0 24px 48px -24px rgba(20, 29, 53, 0.18);
+    --shadow-soft: 0 1px 2px rgba(11, 42, 143, 0.04), 0 8px 24px -12px rgba(11, 42, 143, 0.12);
+    --shadow-elevated: 0 4px 6px -2px rgba(11, 42, 143, 0.06), 0 24px 48px -24px rgba(11, 42, 143, 0.18);
     --shadow-glow-gold: var(--hero-gold-shadow);
-    --gradient-brand: linear-gradient(180deg, #141d35 0%, #101828 100%);
-    --gradient-cta: linear-gradient(180deg, #141d35 0%, #0a0f1c 100%);
-    --gradient-mesh-a: radial-gradient(ellipse 70% 55% at 100% -5%, rgba(222, 195, 40, 0.12), transparent 55%);
-    --gradient-mesh-b: radial-gradient(ellipse 55% 45% at 0% 0%, rgba(20, 29, 53, 0.06), transparent 50%);
+    --gradient-brand: linear-gradient(135deg, var(--hero-brand-red-deep) 0%, var(--hero-secondary) 40%, var(--hero-primary) 120%);
+    --gradient-cta: linear-gradient(180deg, #d9100c 0%, var(--hero-secondary) 55%, var(--hero-secondary-hover) 100%);
+    --gradient-header: linear-gradient(135deg, #9e0f28 0%, #ca0600 38%, #0b2a8f 120%);
+    --gradient-mesh-a: radial-gradient(ellipse 70% 55% at 100% -5%, rgba(202, 6, 0, 0.08), transparent 55%);
+    --gradient-mesh-b: radial-gradient(ellipse 55% 45% at 0% 0%, rgba(11, 42, 143, 0.08), transparent 50%);
     --transition-fast: 150ms cubic-bezier(0.2, 0.7, 0.2, 1);
     --transition-smooth: 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -379,7 +387,7 @@
   .portal-sidebar a.sidebar-link--pill[aria-current='page']:hover .sidebar-icon,
   .portal-sidebar a.sidebar-link--pill[data-nav-active] .sidebar-icon,
   .portal-sidebar a.sidebar-link--pill[data-nav-active]:hover .sidebar-icon {
-    color: var(--hero-gold-500);
+    color: #ffffff;
     opacity: 1;
   }
 
@@ -418,7 +426,7 @@
   .portal-sidebar a.sidebar-link:not(.sidebar-link--pill)[aria-current='page']:hover .sidebar-icon,
   .portal-sidebar a.sidebar-link:not(.sidebar-link--pill)[data-nav-active] .sidebar-icon,
   .portal-sidebar a.sidebar-link:not(.sidebar-link--pill)[data-nav-active]:hover .sidebar-icon {
-    color: var(--hero-gold-500);
+    color: #ffffff;
     opacity: 1;
   }
 
@@ -961,13 +969,13 @@
   .dashboard-activity-icon--membership,
   .dashboard-activity-icon--sale {
     background: var(--hero-primary);
-    color: var(--hero-accent-gold);
-    box-shadow: 0 4px 12px -4px rgba(20, 29, 53, 0.4);
+    color: #ffffff;
+    box-shadow: 0 4px 12px -4px rgba(11, 42, 143, 0.4);
   }
 
   .dashboard-activity-icon--membership i,
   .dashboard-activity-icon--sale i {
-    color: var(--hero-accent-gold);
+    color: #ffffff;
   }
 
   /* Plan catalog — Edit plan button contrasts with card background (plain CSS for reliable deploy) */
@@ -1013,24 +1021,23 @@
     border-color: #3b4253 !important;
   }
 
-  /* ─── Hero Sentinel header (Stitch-inspired) ─── */
+  /* ─── Hero brand header (marketing + enroll red→navy) ─── */
   .hero-site-brand-bar {
     position: sticky;
     top: 0;
     z-index: 50;
-    background: var(--hero-primary);
-    box-shadow: 0 4px 24px -10px rgba(20, 29, 53, 0.45);
+    background: var(--gradient-header);
+    box-shadow: 0 8px 28px -12px rgba(158, 15, 40, 0.55);
     --hero-header-total: 4.1875rem;
   }
 
   .hero-site-brand-bar__strip {
-    height: 3px;
+    height: 2px;
     background: linear-gradient(
       90deg,
-      var(--hero-secondary) 0%,
-      var(--hero-secondary) 38%,
-      var(--hero-gold-500) 38%,
-      var(--hero-gold-500) 100%
+      rgba(255, 255, 255, 0.35),
+      rgba(255, 255, 255, 0.05) 40%,
+      transparent
     );
   }
 
@@ -1063,8 +1070,8 @@
     width: 6px;
     height: 6px;
     border-radius: 9999px;
-    background: var(--hero-gold-500);
-    box-shadow: 0 0 8px rgba(222, 195, 40, 0.65);
+    background: #ffffff;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
   }
 
   .hero-site-brand-bar__title {
@@ -1095,7 +1102,7 @@
   }
 
   .hero-site-brand-bar__nav a:focus-visible {
-    outline: 2px solid var(--hero-gold-500);
+    outline: 2px solid rgba(255, 255, 255, 0.85);
     outline-offset: 2px;
   }
 
@@ -1147,8 +1154,8 @@
 
   .hero-panel-header {
     @apply border-b border-slate-200/70 px-6 py-5;
-    background: linear-gradient(180deg, #ffffff 0%, #f8f9fb 100%);
-    box-shadow: inset 0 -2px 0 var(--hero-gold-500);
+    background: linear-gradient(180deg, #ffffff 0%, #f7f8fb 100%);
+    box-shadow: inset 0 -2px 0 var(--hero-secondary);
   }
 
   .hero-profile-section-icon {
@@ -1188,16 +1195,16 @@
   }
 
   .hero-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-primary-ring)] focus:ring-offset-2;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-[color:var(--hero-secondary-ring)] focus:ring-offset-2;
     background: var(--gradient-cta);
-    box-shadow: 0 8px 24px -8px rgba(20, 29, 53, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    box-shadow: 0 8px 24px -8px rgba(202, 6, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
     transition: transform var(--transition-fast), box-shadow var(--transition-fast), filter var(--transition-fast);
   }
 
   .hero-btn-primary:hover {
     transform: translateY(-1px);
-    filter: brightness(1.06);
-    box-shadow: 0 12px 28px -10px rgba(20, 29, 53, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    filter: brightness(1.05);
+    box-shadow: 0 12px 28px -10px rgba(202, 6, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
 
   .hero-btn-primary:active {
@@ -1486,12 +1493,12 @@
   .guest-auth-feature-icon {
     @apply inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg;
     background: var(--hero-primary);
-    color: var(--hero-accent-gold);
-    box-shadow: 0 6px 18px -6px rgba(20, 29, 53, 0.45);
+    color: #ffffff;
+    box-shadow: 0 6px 18px -6px rgba(11, 42, 143, 0.45);
   }
 
   .guest-auth-feature-icon i {
-    color: var(--hero-accent-gold);
+    color: #ffffff;
   }
 
   .hero-auth-eyebrow {
@@ -1517,7 +1524,7 @@
     background: var(--gradient-cta) !important;
     border: none !important;
     color: #ffffff !important;
-    box-shadow: 0 10px 28px -10px rgba(20, 29, 53, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+    box-shadow: 0 10px 28px -10px rgba(202, 6, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
     transition: transform var(--transition-fast), box-shadow var(--transition-fast), filter var(--transition-fast) !important;
   }
 
@@ -1548,9 +1555,9 @@
   }
 
   .hero-empty-state__icon {
-    @apply mb-4 flex h-14 w-14 items-center justify-center rounded-2xl text-xl text-[color:var(--hero-primary)];
-    background: var(--gradient-gold);
-    box-shadow: var(--hero-gold-shadow);
+    @apply mb-4 flex h-14 w-14 items-center justify-center rounded-2xl text-xl text-white;
+    background: var(--hero-primary);
+    box-shadow: 0 8px 24px -8px rgba(11, 42, 143, 0.4);
   }
 
   .hero-alert {

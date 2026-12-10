@@ -19,7 +19,9 @@
             <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ $errors->first() }}</div>
         @endif
 
-        @php($availablePrepaid = ($prepaidInventory ?? collect())->filter(fn ($seat) => $seat->remaining() > 0))
+        @php
+            $availablePrepaid = ($prepaidInventory ?? collect())->filter(fn ($seat) => $seat->remaining() > 0);
+        @endphp
         @if($availablePrepaid->isNotEmpty())
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
                 <div class="font-semibold">Prepaid seats available</div>
@@ -142,7 +144,9 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($cart['lines'] as $line)
-                            @php $draft = $line['draft']; @endphp
+                            @php
+                                $draft = $line['draft'];
+                            @endphp
                             <tr>
                                 <td class="px-4 py-3">
                                     <div class="font-medium text-slate-900">{{ $draft->fullName() }}</div>
@@ -153,7 +157,12 @@
                                 <td class="px-4 py-3 text-slate-600">{{ $draft->billing_interval }}</td>
                                 <td class="px-4 py-3 font-mono text-xs">${{ number_format($line['total'], 2) }}</td>
                                 <td class="px-4 py-3 text-right">
-                                    <form method="POST" action="{{ route('business.employees.drafts.destroy', $draft) }}" onsubmit="return confirm('Remove this draft?')">
+                                    <form method="POST"
+                                          action="{{ route('business.employees.drafts.destroy', $draft) }}"
+                                          data-swal-confirm="Remove {{ $draft->fullName() }} from the pending drafts list? This cannot be undone."
+                                          data-swal-title="Remove employee draft?"
+                                          data-swal-confirm-text="Yes, remove"
+                                          data-swal-cancel-text="Cancel">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="text-xs font-semibold text-red-700 hover:underline">Remove</button>
