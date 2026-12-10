@@ -145,4 +145,29 @@ class Membership extends Model
     {
         return $this->hasOne(MembershipCoverageProfile::class);
     }
+
+    public function isAwaitingEmailPayment(): bool
+    {
+        return $this->enrollment_payment_method === 'email_link'
+            && $this->paid_at === null
+            && filled($this->payment_link_token);
+    }
+
+    public function paymentLinkIsExpired(): bool
+    {
+        return $this->payment_link_expires_at !== null && $this->payment_link_expires_at->isPast();
+    }
+
+    /**
+     * Absolute guest walk-in payment URL previously emailed (null if no token).
+     */
+    public function paymentUrl(): ?string
+    {
+        $token = trim((string) ($this->payment_link_token ?? ''));
+        if ($token === '') {
+            return null;
+        }
+
+        return route('walk-in.pay.show', ['token' => $token], true);
+    }
 }

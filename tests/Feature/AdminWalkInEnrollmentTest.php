@@ -152,7 +152,8 @@ class AdminWalkInEnrollmentTest extends TestCase
                 'email' => 'pay.later@example.com',
             ])
             ->assertRedirect(route('admin.enrollment.index'))
-            ->assertSessionHas('status');
+            ->assertSessionHas('status')
+            ->assertSessionHas('walk_in_enrollment_result.payment_url');
 
         $membership = Membership::query()->whereHas('accountUser', fn ($q) => $q->where('email', 'pay.later@example.com'))->first();
         $this->assertNotNull($membership);
@@ -160,8 +161,32 @@ class AdminWalkInEnrollmentTest extends TestCase
         $this->assertSame('email_link', $membership->enrollment_payment_method);
         $this->assertNotEmpty($membership->payment_link_token);
         $this->assertEquals(219.99, (float) $membership->payment_total_amount);
+        $this->assertSame(
+            route('walk-in.pay.show', ['token' => $membership->payment_link_token], true),
+            $membership->paymentUrl()
+        );
 
         Mail::assertQueued(\App\Mail\Membership\UserMembershipEventMail::class);
+
+        $payUrl = route('walk-in.pay.show', ['token' => $membership->payment_link_token], false);
+
+        $this->actingAs($admin)
+            ->withSession([
+                'walk_in_enrollment_result' => [
+                    'membership_id' => $membership->id,
+                    'membership_number' => $membership->membership_number,
+                    'member_name' => 'Pay Later',
+                    'email' => 'pay.later@example.com',
+                    'payment_method' => 'email_link',
+                    'payment_url' => $membership->paymentUrl(),
+                    'amounts' => ['base' => 199.99, 'tax' => 20.00, 'total' => 219.99],
+                ],
+            ])
+            ->get(route('admin.enrollment.index'))
+            ->assertOk()
+            ->assertSee('Payment link', false)
+            ->assertSee('Copy link', false)
+            ->assertSee($payUrl, false);
 
         $this->get(route('walk-in.pay.show', ['token' => $membership->payment_link_token]))
             ->assertOk()

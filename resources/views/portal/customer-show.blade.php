@@ -331,6 +331,16 @@
                             </div>
                         </div>
 
+                        @if ($membership->isAwaitingEmailPayment() && $membership->paymentUrl())
+                            <x-copyable-link
+                                :url="$membership->paymentUrl()"
+                                label="Walk-in payment link"
+                                :hint="$membership->paymentLinkIsExpired()
+                                    ? 'This link has expired. Open the membership and resend the payment email for a fresh link.'
+                                    : ('Copy for WhatsApp. Expires '.optional($membership->payment_link_expires_at)->format('M j, Y g:i A').'.')"
+                            />
+                        @endif
+
                         <dl class="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
                             <div>
                                 <dt class="text-xs text-slate-500">Primary member</dt>

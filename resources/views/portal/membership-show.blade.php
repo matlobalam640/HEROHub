@@ -113,8 +113,51 @@
                         {{ optional($membership->coverage_ends_on)->toFormattedDateString() ?? '—' }}
                     </dd>
                 </div>
+                @if ($membership->enrollment_payment_method)
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
+                        <dt class="membership-show-label text-sm">Enrollment payment</dt>
+                        <dd class="membership-show-value text-sm font-medium capitalize">
+                            {{ str_replace('_', ' ', (string) $membership->enrollment_payment_method) }}
+                            @if (! $membership->paid_at)
+                                · awaiting payment
+                            @endif
+                        </dd>
+                    </div>
+                @endif
             </dl>
         </div>
+
+        @if ($membership->isAwaitingEmailPayment() && $membership->paymentUrl())
+            <div class="membership-show-panel space-y-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <div>
+                    <div class="text-sm font-semibold text-slate-900">Payment link</div>
+                    <p class="membership-show-muted mt-1 text-xs">Copy and share via WhatsApp when the client asks for the email payment link.</p>
+                </div>
+                <x-copyable-link
+                    :url="$membership->paymentUrl()"
+                    label="Walk-in payment link"
+                    :hint="$membership->paymentLinkIsExpired()
+                        ? 'This link has expired. Resend the payment email to generate a fresh link, then copy again.'
+                        : ('Expires '.optional($membership->payment_link_expires_at)->format('M j, Y g:i A').'.')"
+                />
+                <form method="POST" action="{{ route('admin.enrollment.resend-payment-link', $membership) }}">
+                    @csrf
+                    <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">
+                        Resend payment email (new link)
+                    </button>
+                </form>
+            </div>
+        @elseif ($membership->enrollment_payment_method === 'email_link' && ! $membership->paid_at)
+            <div class="membership-show-panel space-y-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <p class="text-sm text-slate-700">No payment link on file yet for this walk-in.</p>
+                <form method="POST" action="{{ route('admin.enrollment.resend-payment-link', $membership) }}">
+                    @csrf
+                    <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">
+                        Generate &amp; email payment link
+                    </button>
+                </form>
+            </div>
+        @endif
 
         <div class="membership-show-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
