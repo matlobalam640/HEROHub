@@ -33,7 +33,8 @@ class PortalGlobalSearchController extends Controller
                 $query->where('email', 'like', $escaped)
                     ->orWhere('name', 'like', $escaped);
             })
-            ->orderBy('name')
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->limit(5)
             ->get(['id', 'name', 'email'])
             ->each(function (User $customer) use (&$results) {
@@ -54,6 +55,7 @@ class PortalGlobalSearchController extends Controller
                     ->orWhereHas('accountUser', fn (Builder $uq) => $uq->where('email', 'like', $escaped)->orWhere('name', 'like', $escaped))
                     ->orWhereHas('company', fn (Builder $cq) => $cq->where('name', 'like', $escaped));
             })
+            ->latest('created_at')
             ->orderByDesc('id')
             ->limit(8)
             ->get()

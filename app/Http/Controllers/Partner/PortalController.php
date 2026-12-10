@@ -32,7 +32,8 @@ class PortalController extends Controller
         $recentSales = PartnerSale::query()
             ->where('partner_id', $partner->id)
             ->with(['plan', 'membership.members'])
-            ->orderByDesc('sold_at')
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->limit(8)
             ->get();
 

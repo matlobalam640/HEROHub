@@ -36,7 +36,8 @@ class SalesController extends Controller
                         });
                 });
             })
-            ->orderByDesc('sold_at')
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
 

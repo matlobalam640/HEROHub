@@ -59,7 +59,8 @@ class ComingSoonController extends Controller
                             ->orWhere('email', 'like', $like);
                     });
                 })
-                ->orderBy('name')
+                ->latest('created_at')
+                ->orderByDesc('id')
                 ->paginate(25)
                 ->withQueryString()
                 ->withPath(route('portal.coming-soon', ['page' => 'settings']));
@@ -85,7 +86,8 @@ class ComingSoonController extends Controller
                         ->orWhere('billing_email', 'like', $like);
                 });
             })
-            ->orderBy('name')
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->limit(100)
             ->get();
     }
@@ -100,7 +102,8 @@ class ComingSoonController extends Controller
                         ->orWhereHas('user', fn ($u) => $u->where('email', 'like', $like)->orWhere('name', 'like', $like));
                 });
             })
-            ->orderBy('name')
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->limit(100)
             ->get();
     }
@@ -127,6 +130,7 @@ class ComingSoonController extends Controller
                         });
                 });
             })
+            ->latest('created_at')
             ->orderByDesc('id')
             ->limit(100)
             ->get();
@@ -147,7 +151,8 @@ class ComingSoonController extends Controller
                         });
                 });
             })
-            ->orderBy('name')
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->limit(100)
             ->get();
     }

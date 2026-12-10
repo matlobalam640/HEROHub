@@ -37,7 +37,8 @@ class OrganizationEnrollmentRequestController extends Controller
                         ->orWhereHas('partner', fn ($p) => $p->where('name', 'like', $like));
                 });
             })
-            ->latest()
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->paginate(25)
             ->withQueryString();
 

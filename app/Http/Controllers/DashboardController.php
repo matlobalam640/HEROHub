@@ -59,7 +59,8 @@ class DashboardController extends Controller
 
         $recentMemberships = Membership::query()
             ->with(['plan', 'company', 'partner', 'primaryMember', 'accountUser'])
-            ->latest('id')
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->limit(10)
             ->get();
 
