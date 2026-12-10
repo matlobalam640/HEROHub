@@ -140,7 +140,7 @@
 
                     <div class="space-y-6 p-6">
                         <template x-for="(line, lineIndex) in lines" :key="line.key">
-                            <div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                            <div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4" data-household-line>
                                 <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
                                     <div class="text-sm font-semibold text-slate-900">
                                         Line <span x-text="lineIndex + 1"></span>
@@ -206,10 +206,32 @@
                                             </div>
                                             <div>
                                                 <label class="block text-xs text-slate-500">DOB</label>
-                                                <input type="date"
-                                                       :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][date_of_birth]'"
-                                                       x-model="person.date_of_birth"
-                                                       class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm">
+                                                <div class="relative mt-1">
+                                                    <input type="text"
+                                                           class="hero-date-input w-full rounded-lg border border-slate-200 py-2 pl-2 pr-9 text-sm"
+                                                           :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][date_of_birth]'"
+                                                           x-model="person.date_of_birth"
+                                                           data-max-date="today"
+                                                           data-alpine-date="1"
+                                                           autocomplete="off"
+                                                           placeholder="e.g. 30/09/1968"
+                                                           x-init="$nextTick(() => { window.bindHeroDateInput?.($el); })"
+                                                           @click.prevent="$el._flatpickr ? $el._flatpickr.open() : window.bindHeroDateInput?.($el)?.open()"
+                                                           @change="validatePersonAge(line, person)"
+                                                           @input="validatePersonAge(line, person)">
+                                                    <button type="button"
+                                                            class="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-slate-500 hover:text-hero-primary"
+                                                            tabindex="-1"
+                                                            @click.prevent="
+                                                                const input = $el.previousElementSibling;
+                                                                if (!input) return;
+                                                                const fp = input._flatpickr || window.bindHeroDateInput?.(input);
+                                                                fp?.open();
+                                                            "
+                                                            aria-label="Open calendar">
+                                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                                    </button>
+                                                </div>
                                             </div>
                                             <div>
                                                 <label class="block text-xs text-slate-500">Role</label>
@@ -330,8 +352,18 @@
                     ...config,
                     paymentMethod: @js(old('payment_method', $usaPaymentsEnabled ? 'email_link' : 'manual')),
                     lines: [blankLine()],
+                    destroyDatePickers(root) {
+                        root?.querySelectorAll?.('input.hero-date-input').forEach((input) => {
+                            input._flatpickr?.destroy();
+                        });
+                    },
                     addLine() { this.lines.push(blankLine()); },
-                    removeLine(index) { if (this.lines.length > 1) this.lines.splice(index, 1); },
+                    removeLine(index) {
+                        if (this.lines.length <= 1) return;
+                        const lineEls = this.$el?.querySelectorAll?.('[data-household-line]');
+                        this.destroyDatePickers(lineEls?.[index]);
+                        this.lines.splice(index, 1);
+                    },
                     onPlanChange(line) {
                         const meta = this.planMeta[String(line.plan_id)] || null;
                         if (meta && meta.billing_interval === 'one_time') {
@@ -363,11 +395,27 @@
                     },
                     ageOn(dob) {
                         if (! dob) return null;
-                        const birth = new Date(dob + 'T00:00:00');
+                        const raw = String(dob).trim();
+                        let birth = null;
+                        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+                            birth = new Date(raw + 'T00:00:00');
+                        } else {
+                            const m = raw.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+                            if (m) {
+                                const d = Number(m[1]);
+                                const mo = Number(m[2]);
+                                const y = Number(m[3]);
+                                // Prefer DD/MM/YYYY (portal Flatpickr display), fall back if invalid month.
+                                birth = mo > 12
+                                    ? new Date(y, d - 1, mo)
+                                    : new Date(y, mo - 1, d);
+                            }
+                        }
+                        if (! birth || Number.isNaN(birth.getTime())) return null;
                         const today = new Date();
                         let age = today.getFullYear() - birth.getFullYear();
-                        const m = today.getMonth() - birth.getMonth();
-                        if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+                        const monthDiff = today.getMonth() - birth.getMonth();
+                        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) age--;
                         return age;
                     },
                     validatePersonAge(line, person) {
