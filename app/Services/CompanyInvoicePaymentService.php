@@ -119,7 +119,10 @@ class CompanyInvoicePaymentService
                 'paid_at' => now(),
             ])->save();
 
-            return $locked->fresh();
+            $paid = $locked->fresh();
+            app(OrganizationEnrollmentRequestService::class)->syncLeadPaidFromInvoice($paid);
+
+            return $paid;
         });
     }
 
@@ -163,7 +166,10 @@ class CompanyInvoicePaymentService
                     'paid_at' => now(),
                 ])->save();
 
-                return $locked->fresh();
+                $paid = $locked->fresh();
+                app(OrganizationEnrollmentRequestService::class)->syncLeadPaidFromInvoice($paid);
+
+                return $paid;
             });
         } catch (\Throwable $e) {
             Storage::disk('local')->delete($path);

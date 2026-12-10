@@ -282,6 +282,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/{organizationEnrollmentRequest}', [OrganizationEnrollmentRequestController::class, 'show'])->name('show');
         Route::post('/{organizationEnrollmentRequest}/assign-partner', [OrganizationEnrollmentRequestController::class, 'assignPartner'])->name('assign-partner');
         Route::post('/{organizationEnrollmentRequest}/status', [OrganizationEnrollmentRequestController::class, 'updateStatus'])->name('status');
+        Route::post('/{organizationEnrollmentRequest}/plans', [OrganizationEnrollmentRequestController::class, 'updatePlans'])->name('plans');
+        Route::post('/{organizationEnrollmentRequest}/convert-invoice', [OrganizationEnrollmentRequestController::class, 'convertInvoice'])->name('convert-invoice');
     });
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/enrollment')->name('admin.enrollment.')->group(function () {

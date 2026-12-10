@@ -52,53 +52,11 @@ class OrganizationEnrollmentRequestService
             ? OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE
             : OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_CARD;
 
-        $quantities = collect($data['plan_quantities'] ?? [])
-            ->filter(fn ($row) => (int) ($row['qty'] ?? 0) > 0)
-            ->values();
-
-        if ($quantities->isEmpty()) {
-            throw ValidationException::withMessages([
-                'plan_quantities' => 'Select at least one plan with a quantity greater than zero.',
-            ]);
-        }
-
-        $planIds = $quantities->pluck('plan_id')->map(fn ($id) => (int) $id)->unique()->all();
-        $catalogPrefix = $category === 'corporate' ? 'HC-' : 'HB-';
-        $plans = Plan::query()
-            ->whereIn('id', $planIds)
-            ->where('category', $category)
-            ->where('active', true)
-            ->where('code', 'like', $catalogPrefix.'%')
-            ->get()
-            ->keyBy('id');
-
-        if ($plans->count() !== count($planIds)) {
-            throw ValidationException::withMessages([
-                'plan_quantities' => 'One or more selected plans are invalid for this enrollment type.',
-            ]);
-        }
-
-        $lines = [];
-        $subtotal = 0.0;
-        foreach ($quantities as $row) {
-            $plan = $plans->get((int) $row['plan_id']);
-            $qty = (int) $row['qty'];
-            $unit = $billingCycle === 'monthly'
-                ? (float) ($plan->price_monthly ?: $plan->price)
-                : (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12));
-            $lineTotal = round($unit * $qty, 2);
-            $subtotal += $lineTotal;
-            $lines[] = [
-                'plan_id' => $plan->id,
-                'code' => $plan->code,
-                'name' => $plan->name,
-                'qty' => $qty,
-                'unit_price' => round($unit, 2),
-                'line_total' => $lineTotal,
-            ];
-        }
-
-        $taxSplit = TcaTax::split($subtotal);
+        $priced = $this->pricePlanQuantities(
+            planQuantities: $data['plan_quantities'] ?? [],
+            category: $category,
+            billingCycle: $billingCycle,
+        );
         $isWire = $preference === OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE;
 
         $record = OrganizationEnrollmentRequest::create([
@@ -112,13 +70,13 @@ class OrganizationEnrollmentRequestService
             'contact_email' => strtolower(trim($data['contact_email'])),
             'contact_phone' => isset($data['contact_phone']) ? trim((string) $data['contact_phone']) ?: null : null,
             'address' => isset($data['address']) ? trim((string) $data['address']) ?: null : null,
-            'employee_count' => $employeeCount,
+            'employee_count' => $employeeCount ?? $priced['seat_count'],
             'billing_cycle' => $billingCycle,
             'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
-            'plan_quantities' => $lines,
-            'subtotal' => $taxSplit['base'],
-            'tax_amount' => $taxSplit['tax'],
-            'total_amount' => $taxSplit['total'],
+            'plan_quantities' => $priced['lines'],
+            'subtotal' => $priced['tax_split']['base'],
+            'tax_amount' => $priced['tax_split']['tax'],
+            'total_amount' => $priced['tax_split']['total'],
             'authorized' => (bool) ($data['authorized'] ?? false),
             'payment_preference' => $preference,
             'payment_token' => $isWire ? null : Str::random(48),
@@ -376,6 +334,211 @@ class OrganizationEnrollmentRequestService
         return $request->fresh(['partner']);
     }
 
+    /**
+     * Update selected plans / employee counts on an open lead and recalculate totals.
+     *
+     * @param  array{
+     *     billing_cycle?: string,
+     *     plan_quantities: array<int, array{plan_id:int, qty:int}>,
+     * }  $data
+     */
+    public function updatePlanQuantities(OrganizationEnrollmentRequest $request, array $data): OrganizationEnrollmentRequest
+    {
+        if ($request->converted_company_id || $request->status === OrganizationEnrollmentRequest::STATUS_CONVERTED) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'Plans cannot be changed after this lead has been converted to an invoice.',
+            ]);
+        }
+
+        if ($request->isPaid()) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'Plans cannot be changed after payment.',
+            ]);
+        }
+
+        if ($request->status === OrganizationEnrollmentRequest::STATUS_DECLINED) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'Declined leads cannot be edited.',
+            ]);
+        }
+
+        $billingCycle = ($data['billing_cycle'] ?? $request->billing_cycle ?? 'yearly') === 'monthly'
+            ? 'monthly'
+            : 'yearly';
+        $priced = $this->pricePlanQuantities(
+            planQuantities: $data['plan_quantities'] ?? [],
+            category: $request->planCategory(),
+            billingCycle: $billingCycle,
+        );
+
+        $request->forceFill([
+            'billing_cycle' => $billingCycle,
+            'plan_quantities' => $priced['lines'],
+            'employee_count' => $priced['seat_count'],
+            'subtotal' => $priced['tax_split']['base'],
+            'tax_amount' => $priced['tax_split']['tax'],
+            'total_amount' => $priced['tax_split']['total'],
+            'status' => $request->status === OrganizationEnrollmentRequest::STATUS_SUBMITTED
+                ? OrganizationEnrollmentRequest::STATUS_IN_REVIEW
+                : $request->status,
+        ])->save();
+
+        return $request->fresh();
+    }
+
+    /**
+     * Create the company portal and a due invoice from a wire/check lead.
+     *
+     * @return array{request: OrganizationEnrollmentRequest, company: Company, owner: User, payment: CompanyPayment}
+     */
+    public function convertToInvoice(OrganizationEnrollmentRequest $request, User $actor): array
+    {
+        if ($request->status === OrganizationEnrollmentRequest::STATUS_CONVERTED && $request->converted_company_id) {
+            throw ValidationException::withMessages([
+                'status' => 'This lead was already converted to an invoice.',
+            ]);
+        }
+
+        if ($request->converted_company_id || filled($request->invoice_number)) {
+            throw ValidationException::withMessages([
+                'status' => 'This lead already has a company invoice.',
+            ]);
+        }
+
+        if ($request->isPaid()) {
+            throw ValidationException::withMessages([
+                'payment' => 'This enrollment is already paid. Use convert after payment is recorded.',
+            ]);
+        }
+
+        if ($request->status === OrganizationEnrollmentRequest::STATUS_DECLINED) {
+            throw ValidationException::withMessages([
+                'status' => 'Declined leads cannot be converted.',
+            ]);
+        }
+
+        $seatCount = (int) collect($request->plan_quantities ?? [])->sum(fn ($line) => (int) ($line['qty'] ?? 0));
+        if ($seatCount < 1) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'Add at least one plan with employees before converting to an invoice.',
+            ]);
+        }
+
+        $nameParts = preg_split('/\s+/', trim($request->contact_name), 2) ?: [];
+        $first = $nameParts[0] ?? 'HR';
+        $last = $nameParts[1] ?? 'Contact';
+
+        return DB::transaction(function () use ($request, $actor, $seatCount, $first, $last) {
+            $result = app(BusinessEnrollmentService::class)->enrollPendingCompany([
+                'company_name' => $request->company_name,
+                'billing_email' => $request->contact_email,
+                'company_phone' => $request->contact_phone,
+                'address_line1' => $request->address,
+                'hr_first_name' => $first,
+                'hr_last_name' => $last,
+                'hr_email' => $request->contact_email,
+                'hr_phone' => $request->contact_phone,
+                'employees' => [],
+            ], $actor);
+
+            /** @var Company $company */
+            $company = $result['company'];
+            $company->forceFill([
+                'partner_id' => $request->partner_id,
+                'partner_assigned_at' => $request->partner_id ? ($request->partner_assigned_at ?? now()) : null,
+                'seat_limit' => max(1, $seatCount),
+                'subscribed_interval' => $request->billing_cycle,
+                'billing_provider' => CompanyPayment::PROVIDER_WIRE,
+            ])->save();
+
+            $invoiceNumber = sprintf('ORG-%d-%s', $company->id, now()->format('YmdHis'));
+            $payment = CompanyPayment::create([
+                'company_id' => $company->id,
+                'invoice_number' => $invoiceNumber,
+                'description' => 'Organization enrollment '.$request->reference.' ('.$seatCount.' seat'.($seatCount === 1 ? '' : 's').')',
+                'employee_count' => max(1, $seatCount),
+                'billing_interval' => $request->billing_cycle ?: 'yearly',
+                'subtotal' => (float) $request->subtotal,
+                'tax' => (float) $request->tax_amount,
+                'amount' => (float) $request->total_amount,
+                'currency' => 'USD',
+                'status' => CompanyPayment::STATUS_DUE,
+                'provider' => CompanyPayment::PROVIDER_WIRE,
+                'due_at' => now()->addDays(30),
+            ]);
+
+            $request->forceFill([
+                'invoice_number' => $invoiceNumber,
+                'payment_status' => 'awaiting_wire',
+                'status' => OrganizationEnrollmentRequest::STATUS_CONVERTED,
+                'converted_company_id' => $company->id,
+                'converted_by' => $actor->id,
+                'converted_at' => now(),
+            ])->save();
+
+            // Prepaid seats are available once the invoice is issued; payment remains due.
+            app(CompanyPlanSeatService::class)->grantFromEnrollment(
+                $company->fresh(),
+                $request->fresh(),
+                $payment,
+            );
+
+            PortalInvite::notifyAdmins(
+                subject: 'Admin alert: organization lead invoiced — '.$company->name,
+                headline: 'An organization enrollment lead was converted into a due invoice.',
+                detailLines: [
+                    'Company: '.$company->name,
+                    'Reference: '.$request->reference,
+                    'Segment: '.$request->segmentLabel(),
+                    'Invoice #: '.$invoiceNumber,
+                    'Amount due: $'.number_format((float) $request->total_amount, 2).' USD',
+                    'HR: '.$result['owner']->name.' <'.$result['owner']->email.'>',
+                    'Billing cycle: '.$request->billing_cycle,
+                ],
+                actionUrl: route('admin.companies.show', $company, true),
+                actionLabel: 'Open company in admin',
+            );
+
+            return [
+                'request' => $request->fresh(['convertedCompany']),
+                'company' => $company->fresh(['ownerUser']),
+                'owner' => $result['owner'],
+                'payment' => $payment,
+            ];
+        });
+    }
+
+    /**
+     * When a due org-enrollment invoice is marked paid, sync the lead + commission.
+     */
+    public function syncLeadPaidFromInvoice(CompanyPayment $payment): void
+    {
+        if (! $payment->isPaid() || ! filled($payment->invoice_number)) {
+            return;
+        }
+
+        $request = OrganizationEnrollmentRequest::query()
+            ->where('invoice_number', $payment->invoice_number)
+            ->first();
+        if (! $request || $request->isPaid()) {
+            return;
+        }
+
+        $request->forceFill([
+            'payment_status' => 'paid',
+            'payment_provider' => $payment->provider ?: CompanyPayment::PROVIDER_WIRE,
+            'payment_reference' => $payment->provider_reference,
+            'paid_at' => $payment->paid_at ?? now(),
+        ])->save();
+
+        if ($request->partner_id && $request->converted_company_id) {
+            $this->recordLeadCommission(
+                $request->fresh(['partner']),
+                Company::query()->find($request->converted_company_id),
+            );
+        }
+    }
+
     public function convertToCompany(OrganizationEnrollmentRequest $request, User $actor): array
     {
         if ($request->status === OrganizationEnrollmentRequest::STATUS_CONVERTED && $request->converted_company_id) {
@@ -515,6 +678,69 @@ class OrganizationEnrollmentRequestService
             'commission_amount' => round($saleAmount * ($percent / 100), 2),
             'sold_at' => now(),
         ]);
+    }
+
+    /**
+     * @param  array<int, array{plan_id?:int|string, qty?:int|string}>  $planQuantities
+     * @return array{
+     *     lines: list<array{plan_id:int, code:string, name:string, qty:int, unit_price:float, line_total:float}>,
+     *     tax_split: array{base:float, tax:float, total:float},
+     *     seat_count: int
+     * }
+     */
+    private function pricePlanQuantities(array $planQuantities, string $category, string $billingCycle): array
+    {
+        $quantities = collect($planQuantities)
+            ->filter(fn ($row) => (int) ($row['qty'] ?? 0) > 0)
+            ->values();
+
+        if ($quantities->isEmpty()) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'Select at least one plan with a quantity greater than zero.',
+            ]);
+        }
+
+        $planIds = $quantities->pluck('plan_id')->map(fn ($id) => (int) $id)->unique()->all();
+        $catalogPrefix = $category === 'corporate' ? 'HC-' : 'HB-';
+        $plans = Plan::query()
+            ->whereIn('id', $planIds)
+            ->where('category', $category)
+            ->where('active', true)
+            ->where('code', 'like', $catalogPrefix.'%')
+            ->get()
+            ->keyBy('id');
+
+        if ($plans->count() !== count($planIds)) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'One or more selected plans are invalid for this enrollment type.',
+            ]);
+        }
+
+        $lines = [];
+        $subtotal = 0.0;
+        foreach ($quantities as $row) {
+            $plan = $plans->get((int) $row['plan_id']);
+            $qty = (int) $row['qty'];
+            $unit = $billingCycle === 'monthly'
+                ? (float) ($plan->price_monthly ?: $plan->price)
+                : (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12));
+            $lineTotal = round($unit * $qty, 2);
+            $subtotal += $lineTotal;
+            $lines[] = [
+                'plan_id' => $plan->id,
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'qty' => $qty,
+                'unit_price' => round($unit, 2),
+                'line_total' => $lineTotal,
+            ];
+        }
+
+        return [
+            'lines' => $lines,
+            'tax_split' => TcaTax::split($subtotal),
+            'seat_count' => (int) collect($lines)->sum('qty'),
+        ];
     }
 
     private function resolveSegment(?string $segment, ?int $employeeCount): string
