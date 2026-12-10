@@ -237,10 +237,14 @@
                                         </td>
                                         <td class="px-4 py-3 font-semibold text-slate-900">${{ number_format((float) $payment->amount, 2) }}</td>
                                         <td class="px-4 py-3">
-                                            <a href="{{ route('admin.companies.payments.invoice', [$company, $payment->invoice_number]) }}"
-                                               download="HERO-company-invoice-{{ $payment->invoice_number }}.pdf"
-                                               data-no-page-loader
-                                               class="text-xs font-semibold text-hero-primary hover:underline">Download PDF</a>
+                                            <div class="flex flex-wrap gap-2">
+                                                <a href="{{ route('admin.companies.payments.preview', [$company, $payment->invoice_number]) }}"
+                                                   class="text-xs font-semibold text-hero-primary hover:underline">Open / send</a>
+                                                <a href="{{ route('admin.companies.payments.invoice', [$company, $payment->invoice_number]) }}"
+                                                   download="HERO-company-invoice-{{ $payment->invoice_number }}.pdf"
+                                                   data-no-page-loader
+                                                   class="text-xs font-semibold text-slate-600 hover:underline">PDF</a>
+                                            </div>
                                         </td>
                                     </tr>
                                 @endforeach

@@ -197,13 +197,13 @@
                         <a href="{{ route('admin.companies.show', $request->converted_company_id) }}" class="font-semibold text-[color:var(--hero-primary)] hover:underline">{{ $request->convertedCompany?->name ?? 'the company portal' }}</a>.
                     </p>
                 @else
-                    <p class="text-sm text-slate-600">Creates the company portal, issues a due invoice for the current plan totals, and grants prepaid seats for HR to assign.</p>
+                    <p class="text-sm text-slate-600">Creates the company portal and a due invoice, then opens the invoice so you can send it to the company or download the PDF. Email is not sent until you choose Send invoice.</p>
                     <form
                         method="POST"
                         action="{{ route('admin.organization-enrollment-requests.convert-invoice', $request) }}"
                         data-swal-title="Convert lead to invoice?"
-                        data-swal-confirm="Convert this lead into a due invoice and company portal?"
-                        data-swal-confirm-text="Yes, convert"
+                        data-swal-confirm="Create the company portal and invoice, then open it for send/download? No email is sent yet."
+                        data-swal-confirm-text="Yes, create invoice"
                         data-swal-cancel-text="Cancel"
                     >
                         @csrf

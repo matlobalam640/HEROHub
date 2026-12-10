@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\Company\CompanyInvoiceMail;
 use App\Models\Company;
 use App\Models\CompanyPayment;
 use App\Models\CompanyPlanSeat;
@@ -134,11 +135,15 @@ class OrganizationEnrollmentLeadInvoiceTest extends TestCase
         $lead->refresh();
         $company = Company::query()->where('name', 'Lead Invoice Co')->first();
         $this->assertNotNull($company);
-        $response->assertRedirect(route('admin.companies.show', $company));
+        $this->assertNotNull($lead->invoice_number);
+        $response->assertRedirect(route('admin.companies.payments.preview', [
+            $company,
+            $lead->invoice_number,
+        ]));
+        $response->assertSessionHas('status');
 
         $this->assertSame(OrganizationEnrollmentRequest::STATUS_CONVERTED, $lead->status);
         $this->assertSame($company->id, $lead->converted_company_id);
-        $this->assertNotNull($lead->invoice_number);
         $this->assertSame('awaiting_wire', $lead->payment_status);
 
         $payment = CompanyPayment::query()
@@ -155,6 +160,40 @@ class OrganizationEnrollmentLeadInvoiceTest extends TestCase
             ->first();
         $this->assertNotNull($seat);
         $this->assertSame(12, (int) $seat->purchased_qty);
+
+        // Convert does not email the company invoice — staff must send from the preview page.
+        Mail::assertNotQueued(CompanyInvoiceMail::class);
+    }
+
+    public function test_admin_can_send_converted_invoice_email(): void
+    {
+        $plan = $this->createBusinessPlan();
+        $lead = $this->makeLead($plan, 4);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->post(route('admin.organization-enrollment-requests.convert-invoice', $lead))
+            ->assertRedirect();
+
+        $lead->refresh();
+        $company = Company::query()->findOrFail($lead->converted_company_id);
+
+        $this->actingAs($admin)
+            ->get(route('admin.companies.payments.preview', [$company, $lead->invoice_number]))
+            ->assertOk()
+            ->assertSee($lead->invoice_number, false)
+            ->assertSee('Send invoice', false)
+            ->assertSee('Download PDF', false);
+
+        $this->actingAs($admin)
+            ->post(route('admin.companies.payments.send', [$company, $lead->invoice_number]))
+            ->assertRedirect(route('admin.companies.payments.preview', [$company, $lead->invoice_number]))
+            ->assertSessionHas('status');
+
+        Mail::assertQueued(CompanyInvoiceMail::class, function (CompanyInvoiceMail $mail) use ($company, $lead) {
+            return $mail->company->is($company)
+                && $mail->payment->invoice_number === $lead->invoice_number;
+        });
     }
 
     public function test_cannot_edit_plans_after_convert(): void
