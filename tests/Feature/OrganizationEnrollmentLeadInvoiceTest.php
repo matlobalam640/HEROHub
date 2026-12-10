@@ -1,0 +1,213 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\CompanyPayment;
+use App\Models\CompanyPlanSeat;
+use App\Models\OrganizationEnrollmentRequest;
+use App\Models\Plan;
+use App\Models\User;
+use App\Support\TcaTax;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class OrganizationEnrollmentLeadInvoiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Mail::fake();
+    }
+
+    private function createBusinessPlan(array $overrides = []): Plan
+    {
+        return Plan::create(array_merge([
+            'code' => 'HB-01',
+            'name' => 'Workplace Coverage - On-Site',
+            'category' => 'business',
+            'tier' => 'workplace',
+            'sort_order' => 10,
+            'billing_interval' => 'yearly',
+            'price' => 32.00,
+            'price_monthly' => 3.33,
+            'min_members' => 25,
+            'max_members' => null,
+            'currency' => 'USD',
+            'active' => true,
+        ], $overrides));
+    }
+
+    private function makeLead(Plan $plan, int $qty = 10): OrganizationEnrollmentRequest
+    {
+        $unit = (float) $plan->price;
+        $lineTotal = round($unit * $qty, 2);
+        $tax = TcaTax::split($lineTotal);
+
+        return OrganizationEnrollmentRequest::query()->create([
+            'reference' => 'OER-TESTLEAD01',
+            'segment' => OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS,
+            'status' => OrganizationEnrollmentRequest::STATUS_SUBMITTED,
+            'company_name' => 'Lead Invoice Co',
+            'contact_name' => 'Jamie Contact',
+            'contact_email' => 'jamie@leadinvoice.test',
+            'contact_phone' => '555-0100',
+            'employee_count' => $qty,
+            'billing_cycle' => 'yearly',
+            'plan_quantities' => [[
+                'plan_id' => $plan->id,
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'qty' => $qty,
+                'unit_price' => $unit,
+                'line_total' => $lineTotal,
+            ]],
+            'subtotal' => $tax['base'],
+            'tax_amount' => $tax['tax'],
+            'total_amount' => $tax['total'],
+            'authorized' => true,
+            'payment_preference' => OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE,
+            'payment_status' => 'awaiting_wire',
+            'source' => 'website',
+        ]);
+    }
+
+    private function admin(): User
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        return $admin;
+    }
+
+    public function test_admin_can_update_lead_plans_and_employee_counts(): void
+    {
+        $planA = $this->createBusinessPlan();
+        $planB = $this->createBusinessPlan([
+            'code' => 'HB-02',
+            'name' => 'Workplace Coverage - Virtual',
+            'price' => 28.00,
+            'price_monthly' => 2.90,
+            'sort_order' => 20,
+        ]);
+        $lead = $this->makeLead($planA, 10);
+
+        $response = $this->actingAs($this->admin())
+            ->post(route('admin.organization-enrollment-requests.plans', $lead), [
+                'billing_cycle' => 'yearly',
+                'plan_quantities' => [
+                    ['plan_id' => $planA->id, 'qty' => 25],
+                    ['plan_id' => $planB->id, 'qty' => 5],
+                ],
+            ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status');
+
+        $lead->refresh();
+        $this->assertSame(OrganizationEnrollmentRequest::STATUS_IN_REVIEW, $lead->status);
+        $this->assertSame(30, $lead->employee_count);
+        $this->assertCount(2, $lead->plan_quantities);
+        $this->assertSame(25, (int) $lead->plan_quantities[0]['qty']);
+        $this->assertSame(5, (int) $lead->plan_quantities[1]['qty']);
+
+        $expectedSubtotal = round((32.00 * 25) + (28.00 * 5), 2);
+        $expected = TcaTax::split($expectedSubtotal);
+        $this->assertEquals($expected['base'], (float) $lead->subtotal);
+        $this->assertEquals($expected['tax'], (float) $lead->tax_amount);
+        $this->assertEquals($expected['total'], (float) $lead->total_amount);
+    }
+
+    public function test_admin_can_convert_lead_to_due_invoice(): void
+    {
+        $plan = $this->createBusinessPlan();
+        $lead = $this->makeLead($plan, 12);
+
+        $response = $this->actingAs($this->admin())
+            ->post(route('admin.organization-enrollment-requests.convert-invoice', $lead));
+
+        $lead->refresh();
+        $company = Company::query()->where('name', 'Lead Invoice Co')->first();
+        $this->assertNotNull($company);
+        $response->assertRedirect(route('admin.companies.show', $company));
+
+        $this->assertSame(OrganizationEnrollmentRequest::STATUS_CONVERTED, $lead->status);
+        $this->assertSame($company->id, $lead->converted_company_id);
+        $this->assertNotNull($lead->invoice_number);
+        $this->assertSame('awaiting_wire', $lead->payment_status);
+
+        $payment = CompanyPayment::query()
+            ->where('company_id', $company->id)
+            ->where('invoice_number', $lead->invoice_number)
+            ->first();
+        $this->assertNotNull($payment);
+        $this->assertTrue($payment->isDue());
+        $this->assertEquals((float) $lead->total_amount, (float) $payment->amount);
+
+        $seat = CompanyPlanSeat::query()
+            ->where('company_id', $company->id)
+            ->where('plan_id', $plan->id)
+            ->first();
+        $this->assertNotNull($seat);
+        $this->assertSame(12, (int) $seat->purchased_qty);
+    }
+
+    public function test_cannot_edit_plans_after_convert(): void
+    {
+        $plan = $this->createBusinessPlan();
+        $lead = $this->makeLead($plan, 8);
+
+        $this->actingAs($this->admin())
+            ->post(route('admin.organization-enrollment-requests.convert-invoice', $lead))
+            ->assertRedirect();
+
+        $this->actingAs($this->admin())
+            ->post(route('admin.organization-enrollment-requests.plans', $lead), [
+                'billing_cycle' => 'yearly',
+                'plan_quantities' => [
+                    ['plan_id' => $plan->id, 'qty' => 99],
+                ],
+            ])
+            ->assertSessionHasErrors('plan_quantities');
+
+        $lead->refresh();
+        $this->assertSame(8, (int) ($lead->plan_quantities[0]['qty'] ?? 0));
+    }
+
+    public function test_marking_invoice_paid_syncs_lead_payment_status(): void
+    {
+        Storage::fake('local');
+
+        $plan = $this->createBusinessPlan();
+        $lead = $this->makeLead($plan, 5);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->post(route('admin.organization-enrollment-requests.convert-invoice', $lead))
+            ->assertRedirect();
+
+        $lead->refresh();
+        $company = Company::query()->findOrFail($lead->converted_company_id);
+        $payment = CompanyPayment::query()
+            ->where('invoice_number', $lead->invoice_number)
+            ->firstOrFail();
+
+        app(\App\Services\CompanyInvoicePaymentService::class)->markPaidWithReceipt(
+            $company,
+            $payment,
+            UploadedFile::fake()->create('wire-receipt.pdf', 40, 'application/pdf'),
+            'WIRE-REF-1',
+            'Paid by wire',
+        );
+
+        $lead->refresh();
+        $this->assertSame('paid', $lead->payment_status);
+        $this->assertSame('WIRE-REF-1', $lead->payment_reference);
+        $this->assertNotNull($lead->paid_at);
+    }
+}

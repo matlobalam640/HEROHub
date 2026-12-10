@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\OrganizationEnrollmentRequest;
 use App\Models\Partner;
+use App\Models\Plan;
 use App\Services\OrganizationEnrollmentRequestService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -54,9 +55,30 @@ class OrganizationEnrollmentRequestController extends Controller
     {
         $organizationEnrollmentRequest->load(['partner', 'assignedBy', 'convertedCompany', 'convertedBy']);
 
+        $catalogPrefix = $organizationEnrollmentRequest->planCategory() === 'corporate' ? 'HC-' : 'HB-';
+        $plans = Plan::query()
+            ->where('category', $organizationEnrollmentRequest->planCategory())
+            ->where('active', true)
+            ->where('code', 'like', $catalogPrefix.'%')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'price', 'price_monthly']);
+
+        $canEditPlans = ! $organizationEnrollmentRequest->converted_company_id
+            && $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_CONVERTED
+            && $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_DECLINED
+            && ! $organizationEnrollmentRequest->isPaid();
+
+        $canConvertInvoice = $canEditPlans
+            && collect($organizationEnrollmentRequest->plan_quantities ?? [])
+                ->sum(fn ($line) => (int) ($line['qty'] ?? 0)) > 0;
+
         return view('admin.organization-enrollment-requests.show', [
             'request' => $organizationEnrollmentRequest,
             'partners' => Partner::query()->where('active', true)->orderBy('name')->get(),
+            'plans' => $plans,
+            'canEditPlans' => $canEditPlans,
+            'canConvertInvoice' => $canConvertInvoice,
         ]);
     }
 
@@ -99,6 +121,35 @@ class OrganizationEnrollmentRequestController extends Controller
         $organizationEnrollmentRequest->update(['status' => $validated['status']]);
 
         return back()->with('status', 'Status updated.');
+    }
+
+    public function updatePlans(
+        Request $httpRequest,
+        OrganizationEnrollmentRequest $organizationEnrollmentRequest,
+        OrganizationEnrollmentRequestService $service,
+    ) {
+        $validated = $httpRequest->validate([
+            'billing_cycle' => ['required', Rule::in(['yearly', 'monthly'])],
+            'plan_quantities' => ['required', 'array', 'min:1'],
+            'plan_quantities.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'plan_quantities.*.qty' => ['required', 'integer', 'min:0', 'max:100000'],
+        ]);
+
+        $service->updatePlanQuantities($organizationEnrollmentRequest, $validated);
+
+        return back()->with('status', 'Plans and employee counts updated.');
+    }
+
+    public function convertInvoice(
+        Request $httpRequest,
+        OrganizationEnrollmentRequest $organizationEnrollmentRequest,
+        OrganizationEnrollmentRequestService $service,
+    ) {
+        $result = $service->convertToInvoice($organizationEnrollmentRequest, $httpRequest->user());
+
+        return redirect()
+            ->route('admin.companies.show', $result['company']->id)
+            ->with('status', 'Invoice '.$result['payment']->invoice_number.' created for '.$result['company']->name.'. Amount due: $'.number_format((float) $result['payment']->amount, 2).'.');
     }
 
     public function convert(

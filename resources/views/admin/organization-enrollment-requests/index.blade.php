@@ -25,7 +25,6 @@
                             <th class="px-4 py-3">Payment</th>
                             <th class="px-4 py-3">Status</th>
                             <th class="px-4 py-3">Salesperson</th>
-                            <th class="px-4 py-3"></th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">
@@ -61,13 +60,10 @@
                                 </td>
                                 <td class="px-4 py-3 capitalize">{{ str_replace('_', ' ', $row->status) }}</td>
                                 <td class="px-4 py-3">{{ $row->partner?->name ?? '—' }}</td>
-                                <td class="px-4 py-3 text-right">
-                                    <a href="{{ route('admin.organization-enrollment-requests.show', $row) }}" class="font-semibold text-[color:var(--hero-primary)] hover:underline">Open</a>
-                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="px-4 py-8 text-center text-slate-500">No organization enrollment leads yet.</td>
+                                <td colspan="7" class="px-4 py-8 text-center text-slate-500">No organization enrollment leads yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
