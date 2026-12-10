@@ -21,6 +21,7 @@ use App\Http\Controllers\Business\PlanCheckoutController as BusinessPlanCheckout
 use App\Http\Controllers\Business\SmallBusinessEnrollmentController;
 use App\Http\Controllers\Business\PortalController as BusinessPortalController;
 use App\Http\Controllers\ComingSoonController;
+use App\Http\Controllers\StaffCustomerController;
 use App\Http\Controllers\StaffMembershipController;
 use App\Http\Controllers\Customer\CoverageInformationController;
 use App\Http\Controllers\Customer\MembershipController;
@@ -299,6 +300,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/checkout', [HouseholdEnrollmentController::class, 'submitCheckout'])->name('checkout.submit');
         Route::post('/{householdOrder}/resend-payment-link', [HouseholdEnrollmentController::class, 'resendPaymentLink'])->name('resend-payment-link');
     });
+
+    Route::get('/portal/customers/{user}', [StaffCustomerController::class, 'show'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('portal.customers.show');
 
     Route::get('/portal/memberships/{membership}', [StaffMembershipController::class, 'show'])
         ->middleware(['verified', 'role:admin|dispatch'])

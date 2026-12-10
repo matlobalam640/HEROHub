@@ -32,8 +32,10 @@
                 ['label' => 'Coverage ends', 'value' => optional($membership->coverage_ends_on)->toFormattedDateString() ?? '—'],
             ],
             'toolbarLink' => [
-                'href' => route('portal.coming-soon', ['page' => 'customers']),
-                'label' => 'Back to customers',
+                'href' => $membership->accountUser
+                    ? route('portal.customers.show', $membership->accountUser)
+                    : route('portal.coming-soon', ['page' => 'customers']),
+                'label' => $membership->accountUser ? 'Back to customer' : 'Back to customers',
                 'icon' => 'fa-solid fa-arrow-left',
             ],
         ])

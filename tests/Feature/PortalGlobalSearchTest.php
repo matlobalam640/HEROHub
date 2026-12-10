@@ -24,16 +24,18 @@ class PortalGlobalSearchTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('admin');
 
-        User::factory()->create([
+        $customer = User::factory()->create([
             'name' => 'Acoduret Test',
             'email' => 'acoduret@gmail.com',
-        ])->assignRole('customer');
+        ]);
+        $customer->assignRole('customer');
 
         $this->actingAs($admin)
             ->getJson(route('portal.search', ['q' => 'acoduret@gmail.com']))
             ->assertOk()
             ->assertJsonFragment(['label' => 'Acoduret Test'])
-            ->assertJsonFragment(['meta' => 'acoduret@gmail.com']);
+            ->assertJsonFragment(['meta' => 'acoduret@gmail.com'])
+            ->assertJsonFragment(['url' => route('portal.customers.show', $customer)]);
     }
 
     public function test_customer_cannot_use_live_portal_search(): void

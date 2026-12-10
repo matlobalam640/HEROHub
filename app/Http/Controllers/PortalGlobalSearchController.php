@@ -41,7 +41,7 @@ class PortalGlobalSearchController extends Controller
                     'kind' => 'customer',
                     'label' => $customer->name ?: $customer->email,
                     'meta' => $customer->email,
-                    'url' => route('dispatch.verification', ['q' => $customer->email]),
+                    'url' => route('portal.customers.show', $customer),
                 ];
             });
 
