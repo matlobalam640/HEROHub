@@ -18,7 +18,19 @@ class StaffCustomerController extends Controller
 
         $user->load([
             'memberships' => fn ($q) => $q
-                ->with(['plan', 'company', 'partner', 'primaryMember'])
+                ->with([
+                    'plan',
+                    'company',
+                    'partner',
+                    'primaryMember',
+                    'members',
+                    'dependents',
+                    'householdOrder.lines.plan',
+                ])
+                ->latest('created_at')
+                ->orderByDesc('id'),
+            'householdOrders' => fn ($q) => $q
+                ->with(['lines.plan', 'lines.membership', 'createdBy'])
                 ->latest('created_at')
                 ->orderByDesc('id'),
         ]);
@@ -26,6 +38,7 @@ class StaffCustomerController extends Controller
         return view('portal.customer-show', [
             'customer' => $user,
             'memberships' => $user->memberships,
+            'householdOrders' => $user->householdOrders,
         ]);
     }
 }

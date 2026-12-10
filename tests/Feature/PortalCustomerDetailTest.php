@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\HouseholdOrder;
+use App\Models\HouseholdOrderLine;
 use App\Models\Member;
+use App\Models\MemberDependent;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
@@ -98,5 +101,115 @@ class PortalCustomerDetailTest extends TestCase
         $this->actingAs($admin)
             ->get(route('portal.customers.show', $business))
             ->assertNotFound();
+    }
+
+    public function test_customer_detail_shows_household_package_selections(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'Natalie Handal',
+            'email' => 'natalie.handal@example.com',
+        ]);
+        $customer->assignRole('customer');
+
+        $family = Plan::create([
+            'code' => 'HR-03C',
+            'name' => 'VIP Family up to 4',
+            'category' => 'retail',
+            'retail_subgroup' => 'annual_family',
+            'billing_interval' => 'yearly',
+            'price' => 795.00,
+            'currency' => 'USD',
+            'active' => true,
+            'included_members' => 4,
+            'max_members' => 4,
+            'sort_order' => 1,
+        ]);
+
+        $order = HouseholdOrder::query()->create([
+            'reference' => 'HH-TEST-001',
+            'status' => HouseholdOrder::STATUS_PAID,
+            'payer_first_name' => 'Natalie',
+            'payer_last_name' => 'Handal',
+            'payer_email' => 'natalie.handal@example.com',
+            'payer_phone' => '555-0100',
+            'account_user_id' => $customer->id,
+            'payment_method' => 'manual',
+            'payment_status' => 'paid',
+            'subtotal' => 795.00,
+            'tax_amount' => 79.50,
+            'total_amount' => 874.50,
+            'paid_at' => now(),
+            'created_by' => $admin->id,
+        ]);
+
+        $membership = Membership::query()->create([
+            'plan_id' => $family->id,
+            'account_user_id' => $customer->id,
+            'household_order_id' => $order->id,
+            'membership_number' => 'HERO-HH-1',
+            'status' => 'pending_enrollment',
+            'payment_billing_interval' => 'yearly',
+            'payment_total_amount' => 874.50,
+            'paid_at' => now(),
+        ]);
+
+        Member::query()->create([
+            'membership_id' => $membership->id,
+            'first_name' => 'Michel',
+            'last_name' => 'Handal',
+            'date_of_birth' => '1978-03-01',
+            'is_primary' => true,
+            'qr_token' => 'qr-hh-primary',
+        ]);
+        MemberDependent::query()->create([
+            'membership_id' => $membership->id,
+            'first_name' => 'Natalie',
+            'last_name' => 'Handal',
+            'date_of_birth' => '1980-05-01',
+            'relationship' => 'spouse',
+        ]);
+
+        HouseholdOrderLine::query()->create([
+            'household_order_id' => $order->id,
+            'sort_order' => 0,
+            'plan_id' => $family->id,
+            'billing_interval' => 'yearly',
+            'qty' => 1,
+            'auto_renew' => true,
+            'unit_price' => 795.00,
+            'line_total' => 795.00,
+            'membership_id' => $membership->id,
+            'covered_people' => [
+                [
+                    'first_name' => 'Michel',
+                    'last_name' => 'Handal',
+                    'date_of_birth' => '1978-03-01',
+                    'relationship' => 'primary',
+                    'is_primary' => true,
+                ],
+                [
+                    'first_name' => 'Natalie',
+                    'last_name' => 'Handal',
+                    'date_of_birth' => '1980-05-01',
+                    'relationship' => 'spouse',
+                ],
+            ],
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', $customer))
+            ->assertOk()
+            ->assertSee('Household packages', false)
+            ->assertSee('HH-TEST-001', false)
+            ->assertSee('VIP Family up to 4', false)
+            ->assertSee('Michel Handal', false)
+            ->assertSee('Natalie Handal', false)
+            ->assertSee('spouse', false)
+            ->assertSee('555-0100', false)
+            ->assertSee('HERO-HH-1', false)
+            ->assertSee('$874.50', false);
     }
 }
