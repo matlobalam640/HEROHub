@@ -142,18 +142,26 @@
                                 @if ($order->payment_method === 'email_link')
                                     <form method="POST" action="{{ route('admin.household-enrollment.resend-payment-link', $order) }}">
                                         @csrf
-                                        <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">
+                                        <button
+                                            type="submit"
+                                            class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
+                                        >
+                                            <i class="fa-solid fa-envelope" aria-hidden="true"></i>
                                             Resend payment email (new link)
                                         </button>
                                     </form>
                                 @endif
                             </div>
                         @elseif ($order->isAwaitingPayment() && $order->payment_method === 'email_link')
-                            <div class="border-t border-slate-100 px-6 py-4">
+                            <div class="border-t border-slate-100 px-6 py-4 space-y-2">
                                 <p class="text-sm text-slate-600">No payment link on file yet.</p>
-                                <form method="POST" action="{{ route('admin.household-enrollment.resend-payment-link', $order) }}" class="mt-2">
+                                <form method="POST" action="{{ route('admin.household-enrollment.resend-payment-link', $order) }}">
                                     @csrf
-                                    <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">
+                                    <button
+                                        type="submit"
+                                        class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
+                                    >
+                                        <i class="fa-solid fa-envelope" aria-hidden="true"></i>
                                         Generate &amp; email payment link
                                     </button>
                                 </form>
