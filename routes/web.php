@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\OrganizationEnrollmentRequestController;
 use App\Http\Controllers\Admin\PortalInviteController;
 use App\Http\Controllers\GuestOrganizationEnrollmentPaymentController;
 use App\Http\Controllers\GuestWalkInPaymentController;
+use App\Http\Controllers\GuestCompanyInvoicePaymentController;
 use App\Http\Controllers\PublicOrganizationEnrollmentController;
 use App\Http\Controllers\Admin\HouseholdEnrollmentController;
 use App\Http\Controllers\Admin\WalkInEnrollmentController;
@@ -79,6 +80,15 @@ Route::prefix('pay/household')->name('household.pay.')->group(function () {
     Route::get('/success/{reference}', [GuestHouseholdPaymentController::class, 'success'])->name('success');
     Route::get('/{token}', [GuestHouseholdPaymentController::class, 'show'])->name('show');
     Route::post('/{token}', [GuestHouseholdPaymentController::class, 'submit'])->name('submit');
+});
+
+// Guest company invoice payment links (shareable after convert-to-invoice)
+Route::prefix('pay/company')->name('company.pay.')->group(function () {
+    Route::get('/success/{invoiceNumber}', [GuestCompanyInvoicePaymentController::class, 'success'])->name('success');
+    Route::get('/{token}', [GuestCompanyInvoicePaymentController::class, 'show'])->name('show');
+    Route::post('/{token}', [GuestCompanyInvoicePaymentController::class, 'submit'])
+        ->middleware('throttle:20,1')
+        ->name('submit');
 });
 
 // Public Small Business / Corporate enrollment (website CTA)

@@ -470,6 +470,9 @@ class OrganizationEnrollmentRequestService
                 'due_at' => now()->addDays(30),
             ]);
 
+            // Guest pay link so WhatsApp / email shares work without a business-role login.
+            app(CompanyInvoicePaymentService::class)->issuePaymentLink($payment);
+
             $request->forceFill([
                 'invoice_number' => $invoiceNumber,
                 'payment_status' => 'awaiting_wire',

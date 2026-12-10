@@ -36,6 +36,8 @@ class CompanyPayment extends Model
         'payment_notes',
         'paid_at',
         'due_at',
+        'payment_link_token',
+        'payment_link_expires_at',
     ];
 
     protected $casts = [
@@ -45,6 +47,7 @@ class CompanyPayment extends Model
         'amount' => 'decimal:2',
         'paid_at' => 'datetime',
         'due_at' => 'datetime',
+        'payment_link_expires_at' => 'datetime',
     ];
 
     public function company(): BelongsTo
@@ -65,5 +68,23 @@ class CompanyPayment extends Model
     public function hasReceipt(): bool
     {
         return filled($this->receipt_path);
+    }
+
+    public function paymentLinkIsExpired(): bool
+    {
+        return $this->payment_link_expires_at !== null && $this->payment_link_expires_at->isPast();
+    }
+
+    /**
+     * Absolute guest company invoice payment URL (null if no token).
+     */
+    public function paymentUrl(): ?string
+    {
+        $token = trim((string) ($this->payment_link_token ?? ''));
+        if ($token === '') {
+            return null;
+        }
+
+        return route('company.pay.show', ['token' => $token], true);
     }
 }

@@ -249,11 +249,15 @@
                                     </tr>
                                     <tr class="bg-slate-50/70">
                                         <td colspan="6" class="px-4 py-3">
-                                            <x-copyable-link
-                                                :url="route('business.payments.pay.show', ['invoiceNumber' => $payment->invoice_number], true)"
-                                                label="Pay link for HR ({{ $payment->invoice_number }})"
-                                                hint="Copy and share via WhatsApp. HR must be signed into the company portal for this link to work."
-                                            />
+                                            @if ($payment->paymentUrl())
+                                                <x-copyable-link
+                                                    :url="$payment->paymentUrl()"
+                                                    label="Pay link ({{ $payment->invoice_number }})"
+                                                    :hint="$payment->paymentLinkIsExpired()
+                                                        ? 'This link has expired. Refresh this page to generate a fresh guest payment link.'
+                                                        : ('Share via WhatsApp — no portal login required. Expires '.optional($payment->payment_link_expires_at)->format('M j, Y').'.')"
+                                                />
+                                            @endif
                                         </td>
                                     </tr>
                                 @endforeach

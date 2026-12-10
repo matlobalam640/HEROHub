@@ -14,6 +14,7 @@ use App\Services\BusinessPlanCheckoutService;
 use App\Services\CompanyEmployeeDraftCsvService;
 use App\Services\CompanyEmployeeDraftService;
 use App\Services\CompanyInvoiceDeliveryService;
+use App\Services\CompanyInvoicePaymentService;
 use App\Services\RecurringCompanyInvoiceService;
 use App\Support\InvoicePdfPresenter;
 use App\Support\TcaTax;
@@ -35,6 +36,7 @@ class CompanyController extends Controller
         private readonly BusinessEnrollmentService $enrollmentService,
         private readonly RecurringCompanyInvoiceService $recurringInvoices,
         private readonly CompanyInvoiceDeliveryService $invoiceDelivery,
+        private readonly CompanyInvoicePaymentService $invoicePayments,
     ) {}
 
     public function index(Request $request): View
@@ -115,6 +117,9 @@ class CompanyController extends Controller
             ->get();
 
         $duePayments = $companyPayments->filter(fn (CompanyPayment $payment) => $payment->isDue())->values();
+        foreach ($duePayments as $duePayment) {
+            $this->invoicePayments->ensurePaymentLink($duePayment);
+        }
         $historyPayments = $companyPayments->reject(fn (CompanyPayment $payment) => $payment->isDue())->values();
         $upcomingInvoice = $duePayments->isEmpty()
             ? $this->recurringInvoices->previewNextInvoice($company)
@@ -140,6 +145,11 @@ class CompanyController extends Controller
             ->where('company_id', $company->id)
             ->where('invoice_number', $invoiceNumber)
             ->firstOrFail();
+
+        if ($payment->isDue()) {
+            $this->invoicePayments->ensurePaymentLink($payment);
+            $payment->refresh();
+        }
 
         $company->loadMissing('ownerUser');
 
