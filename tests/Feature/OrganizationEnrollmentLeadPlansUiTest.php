@@ -81,14 +81,17 @@ class OrganizationEnrollmentLeadPlansUiTest extends TestCase
             'source' => 'website',
         ]);
 
-        $html = $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('admin.organization-enrollment-requests.show', $lead))
             ->assertOk()
             ->assertSee('HB-04A — Executive Coverage', false)
             ->assertSee('HB-04B — C-Suite Coverage', false)
             ->assertSee('value="'.$planA->id.'"', false)
             ->assertSee('value="'.$planB->id.'"', false)
-            ->getContent();
+            ->assertSee('Interval', false)
+            ->assertSee('Auto renew', false);
+
+        $html = $response->getContent();
 
         // Alpine rows payload must include the saved plan ids so the selects can bind.
         // Laravel @js encodes JSON with \u0022 quotes inside JSON.parse(...).
@@ -96,5 +99,52 @@ class OrganizationEnrollmentLeadPlansUiTest extends TestCase
         $this->assertMatchesRegularExpression('/plan_id\\\u0022:'.$planB->id.'/', $html);
         $this->assertMatchesRegularExpression('/qty\\\u0022:5/', $html);
         $this->assertMatchesRegularExpression('/qty\\\u0022:8/', $html);
+        $this->assertMatchesRegularExpression('/billing_interval\\\u0022:\\\u0022yearly\\\u0022/', $html);
+        $this->assertMatchesRegularExpression('/auto_renew\\\u0022:true/', $html);
+    }
+
+    public function test_lead_show_preloads_per_line_interval_and_auto_renew(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $plan = $this->createBusinessPlan();
+        $tax = TcaTax::split(192.50);
+
+        $lead = OrganizationEnrollmentRequest::query()->create([
+            'reference' => 'OER-PLANUI02',
+            'segment' => OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS,
+            'status' => OrganizationEnrollmentRequest::STATUS_SUBMITTED,
+            'company_name' => 'Interval Lead Co',
+            'contact_name' => 'Casey Contact',
+            'contact_email' => 'casey@example.test',
+            'employee_count' => 5,
+            'billing_cycle' => 'monthly',
+            'plan_quantities' => [[
+                'plan_id' => $plan->id,
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'qty' => 5,
+                'billing_interval' => 'monthly',
+                'auto_renew' => false,
+                'unit_price' => 40.00,
+                'line_total' => 200.00,
+            ]],
+            'subtotal' => $tax['base'],
+            'tax_amount' => $tax['tax'],
+            'total_amount' => $tax['total'],
+            'authorized' => true,
+            'payment_preference' => OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE,
+            'payment_status' => 'awaiting_wire',
+            'source' => 'website',
+        ]);
+
+        $html = $this->actingAs($admin)
+            ->get(route('admin.organization-enrollment-requests.show', $lead))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/billing_interval\\\u0022:\\\u0022monthly\\\u0022/', $html);
+        $this->assertMatchesRegularExpression('/auto_renew\\\u0022:false/', $html);
     }
 }

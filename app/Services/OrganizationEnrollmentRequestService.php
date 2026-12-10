@@ -339,7 +339,7 @@ class OrganizationEnrollmentRequestService
      *
      * @param  array{
      *     billing_cycle?: string,
-     *     plan_quantities: array<int, array{plan_id:int, qty:int}>,
+     *     plan_quantities: array<int, array{plan_id:int, qty:int, billing_interval?:string, auto_renew?:bool}>,
      * }  $data
      */
     public function updatePlanQuantities(OrganizationEnrollmentRequest $request, array $data): OrganizationEnrollmentRequest
@@ -362,17 +362,20 @@ class OrganizationEnrollmentRequestService
             ]);
         }
 
-        $billingCycle = ($data['billing_cycle'] ?? $request->billing_cycle ?? 'yearly') === 'monthly'
-            ? 'monthly'
-            : 'yearly';
+        $billingCycle = $this->normalizeInterval((string) ($data['billing_cycle'] ?? $request->billing_cycle ?? 'yearly'));
         $priced = $this->pricePlanQuantities(
             planQuantities: $data['plan_quantities'] ?? [],
             category: $request->planCategory(),
             billingCycle: $billingCycle,
         );
 
+        // Prefer the first priced line's interval as the company-level billing cycle.
+        $primaryInterval = $this->normalizeInterval(
+            (string) ($priced['lines'][0]['billing_interval'] ?? $billingCycle)
+        );
+
         $request->forceFill([
-            'billing_cycle' => $billingCycle,
+            'billing_cycle' => $primaryInterval,
             'plan_quantities' => $priced['lines'],
             'employee_count' => $priced['seat_count'],
             'subtotal' => $priced['tax_split']['base'],
@@ -681,15 +684,16 @@ class OrganizationEnrollmentRequestService
     }
 
     /**
-     * @param  array<int, array{plan_id?:int|string, qty?:int|string}>  $planQuantities
+     * @param  array<int, array{plan_id?:int|string, qty?:int|string, billing_interval?:string, auto_renew?:bool|int|string}>  $planQuantities
      * @return array{
-     *     lines: list<array{plan_id:int, code:string, name:string, qty:int, unit_price:float, line_total:float}>,
+     *     lines: list<array{plan_id:int, code:string, name:string, qty:int, billing_interval:string, auto_renew:bool, unit_price:float, line_total:float}>,
      *     tax_split: array{base:float, tax:float, total:float},
      *     seat_count: int
      * }
      */
     private function pricePlanQuantities(array $planQuantities, string $category, string $billingCycle): array
     {
+        $defaultInterval = $this->normalizeInterval($billingCycle);
         $quantities = collect($planQuantities)
             ->filter(fn ($row) => (int) ($row['qty'] ?? 0) > 0)
             ->values();
@@ -721,16 +725,24 @@ class OrganizationEnrollmentRequestService
         foreach ($quantities as $row) {
             $plan = $plans->get((int) $row['plan_id']);
             $qty = (int) $row['qty'];
-            $unit = $billingCycle === 'monthly'
+            $interval = $this->normalizeInterval((string) ($row['billing_interval'] ?? $defaultInterval));
+            $unit = $interval === 'monthly'
                 ? (float) ($plan->price_monthly ?: $plan->price)
                 : (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12));
             $lineTotal = round($unit * $qty, 2);
             $subtotal += $lineTotal;
+            $autoRenew = $interval === 'onetime'
+                ? false
+                : (array_key_exists('auto_renew', $row)
+                    ? filter_var($row['auto_renew'], FILTER_VALIDATE_BOOLEAN)
+                    : true);
             $lines[] = [
                 'plan_id' => $plan->id,
                 'code' => $plan->code,
                 'name' => $plan->name,
                 'qty' => $qty,
+                'billing_interval' => $interval,
+                'auto_renew' => $autoRenew,
                 'unit_price' => round($unit, 2),
                 'line_total' => $lineTotal,
             ];
@@ -741,6 +753,15 @@ class OrganizationEnrollmentRequestService
             'tax_split' => TcaTax::split($subtotal),
             'seat_count' => (int) collect($lines)->sum('qty'),
         ];
+    }
+
+    private function normalizeInterval(string $interval): string
+    {
+        $interval = strtolower(trim($interval));
+
+        return in_array($interval, ['yearly', 'monthly', 'onetime'], true)
+            ? $interval
+            : 'yearly';
     }
 
     private function resolveSegment(?string $segment, ?int $employeeCount): string

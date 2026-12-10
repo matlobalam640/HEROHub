@@ -200,9 +200,18 @@ class CompanyPlanSeatService
      */
     public function grantFromEnrollment(Company $company, OrganizationEnrollmentRequest $request, ?CompanyPayment $payment = null): void
     {
-        $interval = strtolower((string) ($request->billing_cycle ?: 'yearly'));
+        $defaultInterval = strtolower((string) ($request->billing_cycle ?: 'yearly'));
+        if (! in_array($defaultInterval, ['yearly', 'monthly', 'onetime'], true)) {
+            $defaultInterval = 'yearly';
+        }
+
         $lines = [];
         foreach ($request->plan_quantities ?? [] as $row) {
+            $interval = strtolower((string) ($row['billing_interval'] ?? $defaultInterval));
+            if (! in_array($interval, ['yearly', 'monthly', 'onetime'], true)) {
+                $interval = $defaultInterval;
+            }
+
             $lines[] = [
                 'plan_id' => (int) ($row['plan_id'] ?? 0),
                 'qty' => (int) ($row['qty'] ?? 0),
@@ -210,13 +219,17 @@ class CompanyPlanSeatService
             ];
         }
 
-        $this->grant($company, $lines, $interval, $request, $payment);
+        $this->grant($company, $lines, $defaultInterval, $request, $payment);
 
         $firstPlanId = (int) (($request->plan_quantities[0]['plan_id'] ?? 0));
+        $firstInterval = strtolower((string) ($request->plan_quantities[0]['billing_interval'] ?? $defaultInterval));
+        if (! in_array($firstInterval, ['yearly', 'monthly', 'onetime'], true)) {
+            $firstInterval = $defaultInterval;
+        }
         if ($firstPlanId > 0 && Plan::query()->whereKey($firstPlanId)->exists()) {
             $company->forceFill([
                 'default_plan_id' => $firstPlanId,
-                'subscribed_interval' => $interval,
+                'subscribed_interval' => $firstInterval,
             ])->save();
         }
     }

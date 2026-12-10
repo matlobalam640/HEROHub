@@ -144,11 +144,25 @@ class OrganizationEnrollmentRequestController extends Controller
         OrganizationEnrollmentRequestService $service,
     ) {
         $validated = $httpRequest->validate([
-            'billing_cycle' => ['required', Rule::in(['yearly', 'monthly'])],
+            'billing_cycle' => ['required', Rule::in(['yearly', 'monthly', 'onetime'])],
             'plan_quantities' => ['required', 'array', 'min:1'],
             'plan_quantities.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
             'plan_quantities.*.qty' => ['required', 'integer', 'min:0', 'max:100000'],
+            'plan_quantities.*.billing_interval' => ['nullable', Rule::in(['yearly', 'monthly', 'onetime'])],
+            'plan_quantities.*.auto_renew' => ['nullable'],
         ]);
+
+        foreach ($validated['plan_quantities'] as $index => $row) {
+            $interval = strtolower((string) ($row['billing_interval'] ?? $validated['billing_cycle']));
+            if (! in_array($interval, ['yearly', 'monthly', 'onetime'], true)) {
+                $interval = $validated['billing_cycle'];
+            }
+            $validated['plan_quantities'][$index]['billing_interval'] = $interval;
+            // Unchecked boxes may omit the field or arrive as "0" from the hidden input.
+            $validated['plan_quantities'][$index]['auto_renew'] = $interval === 'onetime'
+                ? false
+                : $httpRequest->boolean("plan_quantities.$index.auto_renew");
+        }
 
         $service->updatePlanQuantities($organizationEnrollmentRequest, $validated);
 
