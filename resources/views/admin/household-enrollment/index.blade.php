@@ -133,7 +133,7 @@
                             <div class="text-xs text-slate-500">Add one line per plan. Adult children ({{ $maxChildAge }}+) get Individual lines, not family dependents.</div>
                         </div>
                         <button type="button" @click="addLine()"
-                                class="rounded-xl bg-hero-primary px-3 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover">
+                                class="hero-btn-primary !px-3 !py-2 text-sm">
                             Add plan line
                         </button>
                     </div>
