@@ -60,6 +60,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Household packages (multi-membership enrollments) billed to this account.
+     */
+    public function householdOrders(): HasMany
+    {
+        return $this->hasMany(HouseholdOrder::class, 'account_user_id');
+    }
+
+    /**
      * Most recently created membership for this account (for listings).
      */
     public function latestMembership(): HasOne

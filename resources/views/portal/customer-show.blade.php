@@ -1,4 +1,13 @@
 <x-portal-layout>
+    @php
+        $primaryMember = $memberships
+            ->map(fn ($m) => $m->primaryMember)
+            ->filter()
+            ->first();
+        $payerPhone = $householdOrders->first()?->payer_phone
+            ?: ($primaryMember?->phone ?? null);
+    @endphp
+
     <div class="space-y-4">
         @include('portal.partials.module-page-header', [
             'title' => $customer->name ?: $customer->email,
@@ -7,6 +16,7 @@
             'subtitle' => $customer->email,
             'metrics' => [
                 ['label' => 'Memberships', 'value' => $memberships->count()],
+                ['label' => 'Packages', 'value' => $householdOrders->count()],
                 ['label' => 'Active', 'value' => $memberships->where('status', 'active')->count()],
                 ['label' => 'Joined', 'value' => optional($customer->created_at)->format('M j, Y') ?? '—'],
             ],
@@ -42,6 +52,10 @@
                     <dd class="text-sm font-medium text-slate-900">{{ $customer->email }}</dd>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
+                    <dt class="text-sm text-slate-500">Phone</dt>
+                    <dd class="text-sm font-medium text-slate-900">{{ $payerPhone ?: '—' }}</dd>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
                     <dt class="text-sm text-slate-500">Email verified</dt>
                     <dd class="text-sm font-medium text-slate-900">
                         {{ $customer->email_verified_at ? $customer->email_verified_at->format('M j, Y g:i A') : 'Not verified' }}
@@ -50,92 +64,311 @@
             </dl>
         </div>
 
+        @if ($householdOrders->isNotEmpty())
+            <div class="space-y-4">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-900">Household packages</h2>
+                    <p class="mt-1 text-xs text-slate-500">Plans and covered people selected when this customer was enrolled</p>
+                </div>
+
+                @foreach ($householdOrders as $order)
+                    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <div class="hero-panel-header flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-900">
+                                    Package {{ $order->reference }}
+                                </div>
+                                <div class="mt-1 text-xs text-slate-500">
+                                    Created {{ optional($order->created_at)->format('M j, Y g:i A') ?? '—' }}
+                                    @if ($order->createdBy)
+                                        · by {{ $order->createdBy->name ?: $order->createdBy->email }}
+                                    @endif
+                                </div>
+                            </div>
+                            <div class="text-right text-sm">
+                                <div class="font-semibold capitalize text-slate-900">{{ str_replace('_', ' ', (string) $order->status) }}</div>
+                                <div class="text-xs text-slate-500">
+                                    {{ $order->payment_method ? ucfirst((string) $order->payment_method) : 'Payment' }}
+                                    · {{ $order->payment_status ? str_replace('_', ' ', (string) $order->payment_status) : '—' }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <dl class="grid gap-0 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0">
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-6 py-3 sm:border-r">
+                                <dt class="text-sm text-slate-500">Payer</dt>
+                                <dd class="text-sm font-medium text-slate-900">{{ $order->payerFullName() ?: '—' }}</dd>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-6 py-3">
+                                <dt class="text-sm text-slate-500">Payer email</dt>
+                                <dd class="text-sm font-medium text-slate-900">{{ $order->payer_email ?: '—' }}</dd>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-6 py-3 sm:border-r">
+                                <dt class="text-sm text-slate-500">Payer phone</dt>
+                                <dd class="text-sm font-medium text-slate-900">{{ $order->payer_phone ?: '—' }}</dd>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-6 py-3">
+                                <dt class="text-sm text-slate-500">Paid at</dt>
+                                <dd class="text-sm font-medium text-slate-900">
+                                    {{ optional($order->paid_at)->format('M j, Y g:i A') ?? '—' }}
+                                </dd>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-6 py-3 sm:border-r">
+                                <dt class="text-sm text-slate-500">Subtotal / tax / total</dt>
+                                <dd class="text-sm font-medium text-slate-900">
+                                    ${{ number_format((float) $order->subtotal, 2) }}
+                                    · ${{ number_format((float) $order->tax_amount, 2) }}
+                                    · ${{ number_format((float) $order->total_amount, 2) }}
+                                    @if ($order->tax_exempt)
+                                        <span class="ml-1 text-xs font-semibold text-amber-700">(tax exempt)</span>
+                                    @endif
+                                </dd>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
+                                <dt class="text-sm text-slate-500">Payment reference</dt>
+                                <dd class="text-sm font-medium text-slate-900">{{ $order->payment_reference ?: '—' }}</dd>
+                            </div>
+                        </dl>
+
+                        @if ($order->notes)
+                            <div class="border-t border-slate-100 px-6 py-3 text-sm text-slate-700">
+                                <span class="font-semibold text-slate-900">Notes:</span>
+                                <span class="whitespace-pre-wrap">{{ $order->notes }}</span>
+                            </div>
+                        @endif
+
+                        <div class="border-t border-slate-100">
+                            <div class="px-6 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Selected plans</div>
+                            <div class="divide-y divide-slate-100">
+                                @forelse ($order->lines as $line)
+                                    @php
+                                        $people = collect($line->covered_people ?? []);
+                                    @endphp
+                                    <div class="space-y-3 px-6 py-4">
+                                        <div class="flex flex-wrap items-start justify-between gap-3">
+                                            <div>
+                                                <div class="text-sm font-semibold text-slate-900">
+                                                    {{ $line->plan?->name ?? 'Plan' }}
+                                                    @if ($line->plan?->code)
+                                                        <span class="font-mono text-xs font-normal text-slate-500">({{ $line->plan->code }})</span>
+                                                    @endif
+                                                </div>
+                                                <div class="mt-1 text-xs text-slate-500">
+                                                    Billing {{ $line->billing_interval ?: '—' }}
+                                                    · Auto-renew {{ $line->auto_renew ? 'yes' : 'no' }}
+                                                    · ${{ number_format((float) $line->line_total, 2) }}
+                                                </div>
+                                            </div>
+                                            @if ($line->membership)
+                                                <a href="{{ route('portal.membership.show', $line->membership) }}" class="text-xs font-semibold text-hero-primary hover:underline">
+                                                    {{ $line->membership->membership_number }}
+                                                </a>
+                                            @endif
+                                        </div>
+
+                                        <div class="overflow-x-auto rounded-xl border border-slate-100">
+                                            <table class="min-w-full divide-y divide-slate-100 text-sm">
+                                                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                    <tr>
+                                                        <th class="px-4 py-2">Covered person</th>
+                                                        <th class="px-4 py-2">Relationship</th>
+                                                        <th class="px-4 py-2">DOB</th>
+                                                        <th class="px-4 py-2">Sex</th>
+                                                        <th class="px-4 py-2">Contact</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="divide-y divide-slate-100 bg-white">
+                                                    @forelse ($people as $person)
+                                                        @php
+                                                            $relationship = trim((string) ($person['relationship'] ?? $person['role'] ?? ''));
+                                                            if (($person['is_primary'] ?? false) || in_array(strtolower($relationship), ['primary', 'member', ''], true)) {
+                                                                $relationship = 'Primary';
+                                                            }
+                                                            $dob = $person['date_of_birth'] ?? null;
+                                                            try {
+                                                                $dobLabel = $dob ? \Illuminate\Support\Carbon::parse($dob)->format('M j, Y') : '—';
+                                                            } catch (\Throwable) {
+                                                                $dobLabel = $dob ?: '—';
+                                                            }
+                                                            $contactBits = array_filter([
+                                                                $person['email'] ?? null,
+                                                                $person['phone'] ?? null,
+                                                            ]);
+                                                        @endphp
+                                                        <tr>
+                                                            <td class="px-4 py-2 font-medium text-slate-900">
+                                                                {{ trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? '')) ?: '—' }}
+                                                            </td>
+                                                            <td class="px-4 py-2 capitalize text-slate-700">{{ $relationship !== '' ? $relationship : '—' }}</td>
+                                                            <td class="px-4 py-2 text-slate-700">{{ $dobLabel }}</td>
+                                                            <td class="px-4 py-2 capitalize text-slate-700">{{ $person['gender'] ?? '—' }}</td>
+                                                            <td class="px-4 py-2 text-slate-600">{{ $contactBits !== [] ? implode(' · ', $contactBits) : '—' }}</td>
+                                                        </tr>
+                                                    @empty
+                                                        <tr>
+                                                            <td colspan="5" class="px-4 py-4 text-center text-slate-500">No covered people recorded on this line.</td>
+                                                        </tr>
+                                                    @endforelse
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                @empty
+                                    <div class="px-6 py-6 text-sm text-slate-500">No plan lines on this package.</div>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
         <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
                 <div class="text-sm font-semibold text-slate-900">Memberships</div>
-                <div class="mt-1 text-xs text-slate-500">Plans linked to this portal login · open a row for full detail</div>
+                <div class="mt-1 text-xs text-slate-500">Every membership on this portal login, with covered people</div>
             </div>
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        <tr>
-                            <th class="px-6 py-3">Membership</th>
-                            <th class="px-6 py-3">Primary member</th>
-                            <th class="px-6 py-3">Plan</th>
-                            <th class="px-6 py-3">Status</th>
-                            <th class="px-6 py-3">Company</th>
-                            <th class="px-6 py-3">Coverage</th>
-                            <th class="px-6 py-3">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100 bg-white">
-                        @forelse ($memberships as $membership)
-                            @php
-                                $pm = $membership->primaryMember;
-                                $primaryLabel = $pm ? trim($pm->first_name.' '.$pm->last_name) : null;
-                            @endphp
-                            <tr class="hover:bg-slate-50/60">
-                                <td class="px-6 py-3 font-mono text-xs font-semibold">
-                                    <a href="{{ route('portal.membership.show', $membership) }}" class="text-hero-primary hover:underline">
-                                        {{ $membership->membership_number }}
-                                    </a>
-                                </td>
-                                <td class="px-6 py-3 text-slate-800">
-                                    @if ($primaryLabel)
-                                        <span class="font-medium">{{ $primaryLabel }}</span>
-                                        @if ($pm?->email)
-                                            <div class="mt-0.5 text-xs text-slate-500">{{ $pm->email }}</div>
-                                        @endif
-                                    @else
-                                        <span class="text-slate-400">—</span>
+
+            <div class="divide-y divide-slate-100">
+                @forelse ($memberships as $membership)
+                    @php
+                        $pm = $membership->primaryMember;
+                        $primaryLabel = $pm ? trim($pm->first_name.' '.$pm->last_name) : null;
+                        $covered = collect();
+                        foreach ($membership->members->sortByDesc('is_primary') as $member) {
+                            $covered->push([
+                                'name' => trim($member->first_name.' '.$member->last_name) ?: '—',
+                                'dob' => $member->date_of_birth,
+                                'sex' => $member->gender,
+                                'role' => $member->is_primary ? 'Primary' : 'Member',
+                                'contact' => trim(implode(' · ', array_filter([$member->email, $member->phone]))),
+                            ]);
+                        }
+                        foreach ($membership->dependents->sortBy('id') as $dependent) {
+                            $relationship = trim((string) ($dependent->relationship ?? ''));
+                            $covered->push([
+                                'name' => trim($dependent->first_name.' '.$dependent->last_name) ?: '—',
+                                'dob' => $dependent->date_of_birth,
+                                'sex' => $dependent->gender,
+                                'role' => $relationship !== '' ? ucfirst($relationship) : 'Dependent',
+                                'contact' => $dependent->phone ?: '',
+                            ]);
+                        }
+                    @endphp
+                    <div class="space-y-3 px-6 py-5">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <a href="{{ route('portal.membership.show', $membership) }}" class="font-mono text-sm font-semibold text-hero-primary hover:underline">
+                                    {{ $membership->membership_number }}
+                                </a>
+                                <div class="mt-1 text-sm font-medium text-slate-900">
+                                    {{ $membership->plan?->name ?? '—' }}
+                                    @if ($membership->plan?->code)
+                                        <span class="font-mono text-xs font-normal text-slate-500">({{ $membership->plan->code }})</span>
                                     @endif
-                                </td>
-                                <td class="px-6 py-3 text-slate-700">{{ $membership->plan?->name ?? '—' }}</td>
-                                <td class="px-6 py-3">
+                                </div>
+                                <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                                     @include('portal.partials.membership-status-badge', ['status' => $membership->status])
-                                </td>
-                                <td class="px-6 py-3 text-slate-600">
+                                    <span>
+                                        Coverage
+                                        {{ $membership->coverage_starts_on?->format('M j, Y') ?? '—' }}
+                                        –
+                                        {{ $membership->coverage_ends_on?->format('M j, Y') ?? '—' }}
+                                    </span>
+                                    @if ($membership->payment_billing_interval)
+                                        <span>· Billing {{ $membership->payment_billing_interval }}</span>
+                                    @endif
+                                    @if ($membership->payment_total_amount)
+                                        <span>· Paid ${{ number_format((float) $membership->payment_total_amount, 2) }}</span>
+                                    @endif
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <a
+                                    href="{{ route('portal.membership.show', $membership) }}"
+                                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
+                                >
+                                    Open membership
+                                </a>
+                                @if ($customer->email)
+                                    <form method="POST" action="{{ route('portal.membership.resend-invite', $membership) }}" class="inline">
+                                        @csrf
+                                        <button type="submit" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50">
+                                            Resend invite
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        </div>
+
+                        <dl class="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                            <div>
+                                <dt class="text-xs text-slate-500">Primary member</dt>
+                                <dd class="font-medium text-slate-900">
+                                    {{ $primaryLabel ?: '—' }}
+                                    @if ($pm?->email)
+                                        <div class="text-xs font-normal text-slate-500">{{ $pm->email }}</div>
+                                    @endif
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs text-slate-500">Company</dt>
+                                <dd class="font-medium text-slate-900">
                                     @if ($membership->company)
-                                        <a href="{{ route('admin.companies.show', $membership->company) }}" class="font-medium text-hero-primary hover:underline">
+                                        <a href="{{ route('admin.companies.show', $membership->company) }}" class="text-hero-primary hover:underline">
                                             {{ $membership->company->name }}
                                         </a>
                                     @else
                                         —
                                     @endif
-                                </td>
-                                <td class="whitespace-nowrap px-6 py-3 text-slate-600">
-                                    {{ $membership->coverage_starts_on?->format('M j, Y') ?? '—' }}
-                                    <span class="text-slate-400">–</span>
-                                    {{ $membership->coverage_ends_on?->format('M j, Y') ?? '—' }}
-                                </td>
-                                <td class="px-6 py-3">
-                                    <div class="flex flex-wrap gap-2">
-                                        <a
-                                            href="{{ route('portal.membership.show', $membership) }}"
-                                            class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
-                                        >
-                                            Open
-                                        </a>
-                                        @if ($customer->email)
-                                            <form method="POST" action="{{ route('portal.membership.resend-invite', $membership) }}" class="inline">
-                                                @csrf
-                                                <button type="submit" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50">
-                                                    Resend invite
-                                                </button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="7" class="px-6 py-8 text-center text-slate-500">
-                                    No memberships linked to this customer account yet.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs text-slate-500">Salesperson</dt>
+                                <dd class="font-medium text-slate-900">{{ $membership->partner?->name ?? '—' }}</dd>
+                            </div>
+                        </dl>
+
+                        <div class="overflow-x-auto rounded-xl border border-slate-100">
+                            <table class="min-w-full divide-y divide-slate-100 text-sm">
+                                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                    <tr>
+                                        <th class="px-4 py-2">Covered person</th>
+                                        <th class="px-4 py-2">Role</th>
+                                        <th class="px-4 py-2">DOB</th>
+                                        <th class="px-4 py-2">Sex</th>
+                                        <th class="px-4 py-2">Contact</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 bg-white">
+                                    @forelse ($covered as $person)
+                                        <tr>
+                                            <td class="px-4 py-2 font-medium text-slate-900">{{ $person['name'] }}</td>
+                                            <td class="px-4 py-2 text-slate-700">{{ $person['role'] }}</td>
+                                            <td class="px-4 py-2 text-slate-700">
+                                                {{ optional($person['dob'])->format('M j, Y') ?? '—' }}
+                                            </td>
+                                            <td class="px-4 py-2 capitalize text-slate-700">
+                                                {{ $person['sex'] ? ucfirst((string) $person['sex']) : '—' }}
+                                            </td>
+                                            <td class="px-4 py-2 text-slate-600">{{ $person['contact'] !== '' ? $person['contact'] : '—' }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="5" class="px-4 py-4 text-center text-slate-500">
+                                                No covered people listed yet.
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                @empty
+                    <div class="px-6 py-8 text-center text-sm text-slate-500">
+                        No memberships linked to this customer account yet.
+                    </div>
+                @endforelse
             </div>
         </div>
     </div>
