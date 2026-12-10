@@ -148,7 +148,7 @@ class PortalListingSearchTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('admin');
 
-        OrganizationEnrollmentRequest::query()->create([
+        $match = OrganizationEnrollmentRequest::query()->create([
             'reference' => 'ORG-MATCH',
             'company_name' => 'Matchable Corp',
             'contact_name' => 'Alex Match',
@@ -173,7 +173,8 @@ class PortalListingSearchTest extends TestCase
             ->assertOk()
             ->assertSee('Matchable Corp', false)
             ->assertSee('ORG-MATCH', false)
-            ->assertDontSee('ORG-OTHER', false);
+            ->assertDontSee('ORG-OTHER', false)
+            ->assertSee(route('admin.organization-enrollment-requests.show', $match), false);
     }
 
     public function test_partner_sales_search_filters_by_member_name(): void

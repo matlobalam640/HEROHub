@@ -31,8 +31,16 @@
                     <tbody class="divide-y divide-slate-100 bg-white">
                         @forelse($rows as $row)
                             <tr>
-                                <td class="px-4 py-3 font-mono text-xs">{{ $row->reference }}</td>
-                                <td class="px-4 py-3 font-medium text-slate-900">{{ $row->company_name }}</td>
+                                <td class="px-4 py-3 font-mono text-xs">
+                                    <a href="{{ route('admin.organization-enrollment-requests.show', $row) }}" class="font-semibold text-hero-primary hover:underline">
+                                        {{ $row->reference }}
+                                    </a>
+                                </td>
+                                <td class="px-4 py-3 font-medium text-slate-900">
+                                    <a href="{{ route('admin.organization-enrollment-requests.show', $row) }}" class="font-semibold text-hero-primary hover:underline">
+                                        {{ $row->company_name }}
+                                    </a>
+                                </td>
                                 <td class="px-4 py-3 capitalize">{{ str_replace('_', ' ', $row->segment) }}</td>
                                 <td class="px-4 py-3">
                                     <div>{{ $row->contact_name }}</div>
