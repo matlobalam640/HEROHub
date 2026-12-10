@@ -44,11 +44,19 @@
         color: rgba(20, 29, 53, 0.62);
     }
 
-    .hero-panel-header .text-sm,
-    .hero-panel-header .font-semibold,
-    .hero-panel-header .text-slate-800,
-    .hero-panel-header .text-slate-900 {
+    /* Titles in panel headers — do not force navy onto CTA buttons (navy-on-navy = invisible). */
+    .hero-panel-header .text-sm:not(button):not(a.bg-hero-primary):not(.hero-btn-primary),
+    .hero-panel-header .font-semibold:not(button):not(a.bg-hero-primary):not(.hero-btn-primary),
+    .hero-panel-header .text-slate-800:not(button),
+    .hero-panel-header .text-slate-900:not(button) {
         color: var(--hero-primary) !important;
+    }
+
+    .hero-panel-header button.bg-hero-primary,
+    .hero-panel-header button.hero-btn-primary,
+    .hero-panel-header a.bg-hero-primary,
+    .hero-panel-header a.hero-btn-primary {
+        color: #ffffff !important;
     }
 </style>
 
