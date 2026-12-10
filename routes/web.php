@@ -8,7 +8,9 @@ use App\Http\Controllers\Admin\PortalInviteController;
 use App\Http\Controllers\GuestOrganizationEnrollmentPaymentController;
 use App\Http\Controllers\GuestWalkInPaymentController;
 use App\Http\Controllers\PublicOrganizationEnrollmentController;
+use App\Http\Controllers\Admin\HouseholdEnrollmentController;
 use App\Http\Controllers\Admin\WalkInEnrollmentController;
+use App\Http\Controllers\GuestHouseholdPaymentController;
 use App\Http\Controllers\Admin\PlanManageController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Business\BillingController;
@@ -69,6 +71,13 @@ Route::prefix('pay/walk-in')->name('walk-in.pay.')->group(function () {
     Route::get('/success/{membership}', [GuestWalkInPaymentController::class, 'success'])->name('success');
     Route::get('/{token}', [GuestWalkInPaymentController::class, 'show'])->name('show');
     Route::post('/{token}', [GuestWalkInPaymentController::class, 'submit'])->name('submit');
+});
+
+// Guest household package payment links
+Route::prefix('pay/household')->name('household.pay.')->group(function () {
+    Route::get('/success/{reference}', [GuestHouseholdPaymentController::class, 'success'])->name('success');
+    Route::get('/{token}', [GuestHouseholdPaymentController::class, 'show'])->name('show');
+    Route::post('/{token}', [GuestHouseholdPaymentController::class, 'submit'])->name('submit');
 });
 
 // Public Small Business / Corporate enrollment (website CTA)
@@ -155,6 +164,8 @@ Route::middleware('auth')->group(function () {
             ->name('customer.membership.payments');
         Route::get('/my/membership/invoices/{invoiceRef}', [MembershipController::class, 'downloadInvoice'])
             ->name('customer.membership.invoices.download');
+        Route::get('/my/membership/household-invoice.pdf', [MembershipController::class, 'downloadHouseholdInvoice'])
+            ->name('customer.membership.household-invoice');
     });
 
     Route::middleware(['verified', 'role:partner'])->prefix('partner')->name('partner.')->group(function () {
@@ -279,6 +290,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/checkout', [WalkInEnrollmentController::class, 'submitCheckout'])->name('checkout.submit');
         Route::post('/{membership}/resend-payment-link', [WalkInEnrollmentController::class, 'resendPaymentLink'])->name('resend-payment-link');
         Route::post('/{membership}/activate-manual', [WalkInEnrollmentController::class, 'activateManual'])->name('activate-manual');
+    });
+
+    Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/household-enrollment')->name('admin.household-enrollment.')->group(function () {
+        Route::get('/', [HouseholdEnrollmentController::class, 'index'])->name('index');
+        Route::post('/', [HouseholdEnrollmentController::class, 'store'])->name('store');
+        Route::get('/checkout/{token}', [HouseholdEnrollmentController::class, 'checkout'])->name('checkout');
+        Route::post('/checkout', [HouseholdEnrollmentController::class, 'submitCheckout'])->name('checkout.submit');
+        Route::post('/{householdOrder}/resend-payment-link', [HouseholdEnrollmentController::class, 'resendPaymentLink'])->name('resend-payment-link');
     });
 
     Route::get('/portal/memberships/{membership}', [StaffMembershipController::class, 'show'])

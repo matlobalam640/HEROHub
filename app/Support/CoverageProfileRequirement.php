@@ -129,13 +129,51 @@ class CoverageProfileRequirement
         return $plan !== null && $plan->coverageFormVariant() === 'vip_individual';
     }
 
-    public static function membershipForUser(User $user): ?Membership
+    public static function membershipForUser(User $user, ?int $preferredId = null): ?Membership
+    {
+        $query = Membership::query()
+            ->with(['plan', 'members', 'dependents', 'coverageProfile', 'householdOrder.lines'])
+            ->where('account_user_id', $user->id);
+
+        if ($preferredId) {
+            $preferred = (clone $query)->whereKey($preferredId)->first();
+            if ($preferred) {
+                return $preferred;
+            }
+        }
+
+        return $query->orderByDesc('id')->first();
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Membership>
+     */
+    public static function membershipsForUser(User $user)
     {
         return Membership::query()
             ->with(['plan', 'members', 'dependents', 'coverageProfile'])
             ->where('account_user_id', $user->id)
-            ->orderByDesc('id')
-            ->first();
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Sibling memberships that share the same household order (one portal window).
+     *
+     * @return \Illuminate\Support\Collection<int, Membership>
+     */
+    public static function householdMemberships(Membership $membership)
+    {
+        if (! $membership->household_order_id) {
+            return collect([$membership]);
+        }
+
+        return Membership::query()
+            ->with(['plan', 'members', 'dependents', 'coverageProfile'])
+            ->where('household_order_id', $membership->household_order_id)
+            ->where('account_user_id', $membership->account_user_id)
+            ->orderBy('id')
+            ->get();
     }
 
     public static function primaryMember(Membership $membership): ?Member

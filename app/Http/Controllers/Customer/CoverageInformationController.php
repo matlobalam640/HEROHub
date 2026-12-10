@@ -10,6 +10,7 @@ use App\Models\MembershipCoverageProfile;
 use App\Services\MembershipLifecycleService;
 use App\Support\CoverageFormTranslations;
 use App\Support\CoverageProfileRequirement;
+use App\Support\DependentAgePolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -216,7 +217,14 @@ class CoverageInformationController extends Controller
                 ->where('relationship', '!=', 'visitor')
                 ->delete();
 
-            foreach ($validated['dependents'] as $dependent) {
+            foreach ($validated['dependents'] as $index => $dependent) {
+                DependentAgePolicy::assertChildEligible(
+                    $dependent['relationship'] ?? null,
+                    $dependent['date_of_birth'] ?? null,
+                    null,
+                    'dependents.'.$index.'.date_of_birth',
+                );
+
                 MemberDependent::query()->create([
                     'membership_id' => $membership->id,
                     'first_name' => trim($dependent['first_name']),
@@ -604,7 +612,13 @@ class CoverageInformationController extends Controller
 
     private function membershipFor(Request $request): ?Membership
     {
-        return CoverageProfileRequirement::membershipForUser($request->user());
+        $preferredId = $request->integer('membership') ?: (int) $request->session()->get('active_membership_id');
+        $membership = CoverageProfileRequirement::membershipForUser($request->user(), $preferredId ?: null);
+        if ($membership) {
+            $request->session()->put('active_membership_id', $membership->id);
+        }
+
+        return $membership;
     }
 
     /**

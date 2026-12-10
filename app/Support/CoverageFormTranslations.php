@@ -52,12 +52,12 @@ final class CoverageFormTranslations
         'coverage_information' => ['en' => 'Coverage information', 'fr' => 'Informations de couverture'],
         'family_of_plan' => ['en' => 'Family up to :count plan', 'fr' => 'Forfait famille jusqu\'à :count'],
         'family_intro_short' => [
-            'en' => 'Covers the primary member, spouse, and children under 18 (full-time students 18–23). Coverage ends at age 23.',
-            'fr' => 'Couvre le membre principal, le conjoint et les enfants de moins de 18 ans (étudiants 18–23). Fin à 23 ans.',
+            'en' => 'Covers the primary member, spouse/partner of any age, and children under 21. Adults 21+ need their own Individual membership.',
+            'fr' => 'Couvre le membre principal, le conjoint/partenaire de tout âge, et les enfants de moins de 21 ans. Les adultes de 21 ans et plus nécessitent un forfait Individuel.',
         ],
         'family_intro_extended' => [
-            'en' => 'Coverage ends at age 23. Step and foster children in a parent-child relationship are also eligible.',
-            'fr' => 'La couverture se termine à 23 ans. Les beaux-enfants et enfants adoptifs dans une relation parent-enfant sont aussi admissibles.',
+            'en' => 'Children must be under 21 on the enrollment date. Step and foster children in a parent-child relationship are also eligible under the same age rule.',
+            'fr' => 'Les enfants doivent avoir moins de 21 ans à la date d’inscription. Les beaux-enfants et enfants en famille d’accueil sont aussi admissibles sous la même règle d’âge.',
         ],
         'individual_intro' => [
             'en' => 'Tell us who is covered under your membership. This information is used for verification and your digital membership card.',
