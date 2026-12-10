@@ -1549,6 +1549,53 @@
     @apply mb-6 overflow-hidden rounded-2xl border border-white/60 bg-white/95 shadow-hero-card backdrop-blur-xl sm:mx-auto sm:w-full;
   }
 
+  /* Portal-themed SweetAlert2 confirms */
+  .hero-swal-popup {
+    border-radius: 1rem !important;
+    border: 1px solid rgb(226 232 240) !important;
+    box-shadow: 0 24px 48px -20px rgba(15, 23, 42, 0.35) !important;
+    padding: 1.5rem !important;
+    font-family: inherit !important;
+  }
+
+  .hero-swal-title {
+    font-size: 1.125rem !important;
+    font-weight: 650 !important;
+    color: #0f172a !important;
+  }
+
+  .hero-swal-text {
+    font-size: 0.875rem !important;
+    color: #475569 !important;
+    line-height: 1.5 !important;
+  }
+
+  .hero-swal-actions {
+    gap: 0.5rem !important;
+    margin-top: 1.25rem !important;
+  }
+
+  .hero-swal-confirm,
+  .hero-swal-cancel {
+    border-radius: 0.75rem !important;
+    font-size: 0.875rem !important;
+    font-weight: 600 !important;
+    padding: 0.625rem 1rem !important;
+    box-shadow: none !important;
+  }
+
+  .hero-swal-confirm {
+    background: #141d35 !important;
+  }
+
+  .hero-swal-confirm:hover {
+    filter: brightness(1.08);
+  }
+
+  .hero-swal-cancel {
+    background: #64748b !important;
+  }
+
   /* Empty & alert states */
   .hero-empty-state {
     @apply flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200/90 bg-white/60 px-8 py-16 text-center backdrop-blur-sm;

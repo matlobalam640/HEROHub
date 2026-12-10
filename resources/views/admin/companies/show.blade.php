@@ -168,7 +168,10 @@
                     @if ($company->tax_exempt)
                         <a href="{{ route('admin.companies.tax-exempt-confirmation', $company) }}"
                            data-no-page-loader
-                           onclick="return confirm('Download the tax-exempt confirmation PDF for {{ addslashes($company->name) }}?')"
+                           data-swal-title="Download tax-exempt PDF?"
+                           data-swal-confirm="Download the tax-exempt confirmation PDF for {{ $company->name }}?"
+                           data-swal-confirm-text="Yes, download"
+                           data-swal-cancel-text="Cancel"
                            class="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-[color:var(--hero-primary)]">
                             <i class="fa-solid fa-file-pdf text-red-600" aria-hidden="true"></i>
                             Tax-exempt PDF
@@ -357,7 +360,15 @@
                     <button type="button" @click="openPanel('pending')" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Close</button>
                 </div>
                 <div class="space-y-4 p-6">
-                    <form method="POST" action="{{ route('admin.companies.tax-exempt', $company) }}" class="space-y-3">
+                    <form
+                        method="POST"
+                        action="{{ route('admin.companies.tax-exempt', $company) }}"
+                        class="space-y-3"
+                        data-swal-title="Save tax exemption?"
+                        data-swal-confirm="Save tax exemption settings for {{ $company->name }}?"
+                        data-swal-confirm-text="Yes, save"
+                        data-swal-cancel-text="Cancel"
+                    >
                         @csrf
                         <label class="flex items-start gap-3">
                             <input type="checkbox" name="tax_exempt" value="1" @checked(old('tax_exempt', $company->tax_exempt))
@@ -383,8 +394,7 @@
                             </p>
                         @endif
                         <button type="submit"
-                                class="rounded-xl bg-hero-primary px-3 py-2 text-xs font-semibold text-white hover:bg-hero-primary-hover"
-                                onclick="return confirm('Save tax exemption settings for {{ addslashes($company->name) }}?')">
+                                class="rounded-xl bg-hero-primary px-3 py-2 text-xs font-semibold text-white hover:bg-hero-primary-hover">
                             Save tax exemption
                         </button>
                     </form>
@@ -400,12 +410,18 @@
                     <p class="mt-1 text-xs text-slate-500">Only drafts marked “needs to collect” appear here. Already-paid batches are activated immediately with an invoice reference.</p>
                 </div>
                 @if ($cart['count'] > 0 && $company->ownerUser)
-                    <form method="POST" action="{{ route('admin.companies.notify-hr', $company) }}">
+                    <form
+                        method="POST"
+                        action="{{ route('admin.companies.notify-hr', $company) }}"
+                        data-swal-title="Email HR payment summary?"
+                        data-swal-confirm="Email the payment summary for {{ $cart['count'] }} pending employee(s) (${{ number_format($cart['total'], 2) }}) to {{ $company->ownerUser->email }}?"
+                        data-swal-confirm-text="Yes, email HR"
+                        data-swal-cancel-text="Cancel"
+                    >
                         @csrf
                         <button type="submit"
                                 class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold shadow-sm hover:border-[color:var(--hero-primary)]"
-                                style="color:#141d35"
-                                onclick="return confirm('Email the payment summary for {{ $cart['count'] }} pending employee(s) (${{ number_format($cart['total'], 2) }}) to {{ addslashes($company->ownerUser->email) }}?')">
+                                style="color:#141d35">
                             <i class="fa-solid fa-envelope" aria-hidden="true"></i>
                             Email HR payment summary
                         </button>
@@ -480,7 +496,16 @@
                         </div>
                         <button type="button" @click="openPanel('pending')" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Close</button>
                     </div>
-                    <form method="POST" action="{{ route('admin.companies.drafts.activate-paid', $company) }}" enctype="multipart/form-data" class="space-y-5 p-6">
+                    <form
+                        method="POST"
+                        action="{{ route('admin.companies.drafts.activate-paid', $company) }}"
+                        enctype="multipart/form-data"
+                        class="space-y-5 p-6"
+                        data-swal-title="Activate pending as paid?"
+                        data-swal-confirm="Activate all {{ $cart['count'] }} pending employee(s) as already paid?"
+                        data-swal-confirm-text="Yes, activate"
+                        data-swal-cancel-text="Cancel"
+                    >
                         @csrf
                         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -524,8 +549,7 @@
 
                         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                             <p class="text-xs text-slate-500">HR will be notified that payment was recorded and employees were activated.</p>
-                            <button type="submit" class="rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover"
-                                    onclick="return confirm('Activate all {{ $cart['count'] }} pending employee(s) as already paid?')">
+                            <button type="submit" class="rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover">
                                 Activate all pending as paid
                             </button>
                         </div>
@@ -574,6 +598,10 @@
                 action="{{ route('admin.companies.drafts.csv', $company) }}"
                 enctype="multipart/form-data"
                 class="space-y-4 p-6"
+                data-swal-title="Upload employee CSV?"
+                data-swal-confirm-text="Yes, upload"
+                data-swal-cancel-text="Cancel"
+                x-bind:data-swal-confirm="paymentDecision === 'already_paid' ? 'Upload CSV and activate these employees as already paid?' : 'Upload CSV and notify HR about pending payment?'"
             >
                 @csrf
                 <div>
@@ -680,7 +708,6 @@
                         type="submit"
                         class="rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover"
                         x-text="paymentDecision === 'already_paid' ? 'Upload CSV & activate' : 'Upload CSV & notify HR'"
-                        @click="if (!confirm(paymentDecision === 'already_paid' ? 'Upload CSV and activate these employees as already paid?' : 'Upload CSV and notify HR about pending payment?')) $event.preventDefault()"
                     ></button>
                 </div>
             </form>
@@ -695,7 +722,17 @@
                 </div>
                 <button type="button" @click="openPanel('pending')" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Close</button>
             </div>
-            <form method="POST" action="{{ route('admin.companies.drafts.bulk', $company) }}" enctype="multipart/form-data" class="space-y-4 p-6" style="overflow: visible;">
+            <form
+                method="POST"
+                action="{{ route('admin.companies.drafts.bulk', $company) }}"
+                enctype="multipart/form-data"
+                class="space-y-4 p-6"
+                style="overflow: visible;"
+                data-swal-title="Save employee batch?"
+                data-swal-confirm-text="Yes, save"
+                data-swal-cancel-text="Cancel"
+                x-bind:data-swal-confirm="paymentDecision === 'already_paid' ? 'Save these employees and activate them as already paid?' : 'Save these employee drafts and notify HR about pending payment?'"
+            >
                 @csrf
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -953,7 +990,6 @@
                         type="submit"
                         class="rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover"
                         x-text="paymentDecision === 'already_paid' ? 'Save & activate (already paid)' : 'Save drafts & notify HR'"
-                        @click="if (!confirm(paymentDecision === 'already_paid' ? 'Save these employees and activate them as already paid?' : 'Save these employee drafts and notify HR about pending payment?')) $event.preventDefault()"
                     ></button>
                 </div>
                 <p class="text-xs text-slate-500">
@@ -1165,20 +1201,14 @@
                     }
                     const row = this.rows[index] || {};
                     const label = [row.first_name, row.last_name].filter(Boolean).join(' ').trim() || `row ${index + 1}`;
-                    const ok = window.Swal
-                        ? (await window.Swal.fire({
+                    const ok = window.heroConfirm
+                        ? await window.heroConfirm({
                             title: 'Remove this employee row?',
                             text: `Remove ${label} from the form before saving?`,
-                            icon: 'warning',
-                            showCancelButton: true,
-                            focusCancel: true,
-                            confirmButtonColor: '#141d35',
-                            cancelButtonColor: '#64748b',
-                            confirmButtonText: 'Yes, remove',
-                            cancelButtonText: 'Cancel',
-                            reverseButtons: true,
-                        })).isConfirmed
-                        : window.confirm(`Remove ${label} from the form before saving?`);
+                            confirmText: 'Yes, remove',
+                            cancelText: 'Cancel',
+                        })
+                        : false;
                     if (!ok) {
                         return;
                     }

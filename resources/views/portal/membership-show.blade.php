@@ -60,8 +60,14 @@
                 </p>
                 <div class="flex flex-wrap items-center gap-2">
                     @if ($membership->status === 'inactive' && ! $membership->company_id)
-                        <form method="POST" action="{{ route('portal.membership.activate-manual', $membership) }}"
-                              onsubmit="return confirm('Mark this walk-in as paid by cash/check? This activates coverage and emails portal credentials.')">
+                        <form
+                            method="POST"
+                            action="{{ route('portal.membership.activate-manual', $membership) }}"
+                            data-swal-title="Mark paid and activate?"
+                            data-swal-confirm="Mark this walk-in as paid by cash/check? This activates coverage and emails portal credentials."
+                            data-swal-confirm-text="Yes, mark paid"
+                            data-swal-cancel-text="Cancel"
+                        >
                             @csrf
                             <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-hero-primary px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-hero-primary-hover">
                                 <i class="fa-solid fa-money-check-dollar" aria-hidden="true"></i>
