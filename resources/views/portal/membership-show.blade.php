@@ -1,4 +1,25 @@
 <x-portal-layout>
+    <style>
+        /* Force readable contrast even if OS dark mode flips Tailwind dark: utilities. */
+        .membership-show-panel {
+            background: #ffffff !important;
+            color: #0f172a !important;
+            border-color: #e2e8f0 !important;
+        }
+        .membership-show-panel .membership-show-label {
+            color: #64748b !important;
+        }
+        .membership-show-panel .membership-show-value {
+            color: #0f172a !important;
+        }
+        .membership-show-panel .membership-show-muted {
+            color: #64748b !important;
+        }
+        .membership-show-panel thead th {
+            color: #64748b !important;
+            background: #f8fafc !important;
+        }
+    </style>
     <div class="space-y-4">
         @include('portal.partials.module-page-header', [
             'title' => $membership->membership_number,
@@ -31,7 +52,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm text-slate-700">
                     Account holder:
-                    <span class="font-semibold text-[color:var(--hero-ink)]">{{ $membership->accountUser->name }}</span>
+                    <span class="font-semibold text-[color:var(--hero-primary)]">{{ $membership->accountUser->name }}</span>
                     <span class="text-slate-500"> · </span>
                     <span class="font-medium text-slate-800">{{ $membership->accountUser->email }}</span>
                 </p>
@@ -57,28 +78,28 @@
             </div>
         @endif
 
-        <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-md shadow-slate-200/50 ring-1 ring-slate-100 dark:border-slate-600/80 dark:bg-[#2f3349] dark:shadow-none dark:ring-slate-600/50">
-            <div class="hero-panel-header border-b border-slate-100 px-6 py-4 dark:border-slate-600">
-                <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">Details</div>
+        <div class="membership-show-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                <div class="text-sm font-semibold text-slate-900">Details</div>
             </div>
-            <dl class="divide-y divide-slate-100 dark:divide-slate-600">
+            <dl class="divide-y divide-slate-100">
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
-                    <dt class="text-sm text-slate-500 dark:text-slate-400">Status</dt>
-                    <dd class="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    <dt class="membership-show-label text-sm">Status</dt>
+                    <dd class="membership-show-value text-sm font-medium">
                         @include('portal.partials.membership-status-badge', ['status' => $membership->status])
                     </dd>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
-                    <dt class="text-sm text-slate-500 dark:text-slate-400">Plan</dt>
-                    <dd class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ $membership->plan?->name ?? '—' }}</dd>
+                    <dt class="membership-show-label text-sm">Plan</dt>
+                    <dd class="membership-show-value text-sm font-medium">{{ $membership->plan?->name ?? '—' }}</dd>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
-                    <dt class="text-sm text-slate-500 dark:text-slate-400">Company</dt>
-                    <dd class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ $membership->company?->name ?? '—' }}</dd>
+                    <dt class="membership-show-label text-sm">Company</dt>
+                    <dd class="membership-show-value text-sm font-medium">{{ $membership->company?->name ?? '—' }}</dd>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
-                    <dt class="text-sm text-slate-500 dark:text-slate-400">Coverage</dt>
-                    <dd class="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    <dt class="membership-show-label text-sm">Coverage</dt>
+                    <dd class="membership-show-value text-sm font-medium">
                         {{ optional($membership->coverage_starts_on)->toFormattedDateString() ?? '—' }}
                         –
                         {{ optional($membership->coverage_ends_on)->toFormattedDateString() ?? '—' }}
@@ -87,36 +108,111 @@
             </dl>
         </div>
 
-        <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-md shadow-slate-200/50 ring-1 ring-slate-100 dark:border-slate-600/80 dark:bg-[#2f3349] dark:shadow-none dark:ring-slate-600/50">
-            <div class="hero-panel-header border-b border-slate-100 px-6 py-4 dark:border-slate-600">
-                <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">Members</div>
-                <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">People covered on this membership</div>
+        <div class="membership-show-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                <div class="text-sm font-semibold text-slate-900">Payment history &amp; invoices</div>
+                <div class="membership-show-muted mt-1 text-xs">Enrollment and recorded payments for this membership</div>
             </div>
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-600">
-                    <thead class="bg-slate-50 dark:bg-slate-800/60">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead>
                         <tr>
-                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Member name</th>
-                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">DOB</th>
-                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Sex</th>
-                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Role</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">#</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">Invoice</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">Description</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">Status</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">Paid</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">Amount</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100 dark:divide-slate-600">
-                        @forelse ($coveredPeople as $person)
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        @forelse ($paymentHistory as $payment)
                             <tr>
-                                <td class="px-6 py-3 font-medium text-slate-900 dark:text-slate-100">{{ $person['name'] }}</td>
-                                <td class="px-6 py-3 text-slate-700 dark:text-slate-300">
-                                    {{ optional($person['dob'])->format('M j, Y') ?? '—' }}
+                                <td class="membership-show-muted px-6 py-3 tabular-nums">{{ $loop->iteration }}</td>
+                                <td class="membership-show-value px-6 py-3 font-mono text-xs">{{ $payment['invoice'] }}</td>
+                                <td class="px-6 py-3">
+                                    <div class="membership-show-value font-medium">{{ $payment['description'] }}</div>
+                                    @if (!empty($payment['interval']))
+                                        <div class="membership-show-muted text-xs">{{ $payment['interval'] }}</div>
+                                    @endif
+                                    @if (!empty($payment['provider_reference']))
+                                        <div class="membership-show-muted text-xs">Ref: {{ $payment['provider_reference'] }}</div>
+                                    @endif
                                 </td>
-                                <td class="px-6 py-3 text-slate-700 dark:text-slate-300">
-                                    {{ $person['sex'] ? ucfirst((string) $person['sex']) : '—' }}
+                                <td class="px-6 py-3">
+                                    <span class="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                                        {{ ucfirst($payment['status']) }}
+                                    </span>
+                                    @if (!empty($payment['method']))
+                                        <div class="membership-show-muted mt-1 text-xs">{{ $payment['method'] }}</div>
+                                    @endif
                                 </td>
-                                <td class="px-6 py-3 text-slate-700 dark:text-slate-300">{{ $person['role'] }}</td>
+                                <td class="membership-show-value px-6 py-3">{{ $payment['paid_at_label'] }}</td>
+                                <td class="membership-show-value px-6 py-3 font-semibold">${{ $payment['amount_label'] }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="px-6 py-8 text-center text-slate-500 dark:text-slate-400">
+                                <td colspan="6" class="membership-show-muted px-6 py-8 text-center">
+                                    No payment recorded yet for this membership.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            @if ($membership->paid_at)
+                <div class="border-t border-slate-100 px-6 py-3 text-xs">
+                    <span class="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                        Paid with HERO
+                    </span>
+                    <span class="membership-show-muted ml-2">
+                        Total ${{ number_format((float) $membership->payment_total_amount, 2) }}
+                        on {{ $membership->paid_at->format('M j, Y g:i A') }}
+                        @if ($membership->billing_subscription_id)
+                            · gateway ref {{ $membership->billing_subscription_id }}
+                        @endif
+                    </span>
+                </div>
+            @endif
+            @if ($membership->company_id)
+                <div class="membership-show-muted border-t border-slate-100 px-6 py-3 text-xs">
+                    Company-billed employee — see
+                    <a href="{{ route('admin.companies.show', $membership->company_id) }}" class="font-semibold text-hero-primary hover:underline">company invoices &amp; payments</a>
+                    for cart / recurring billing history.
+                </div>
+            @endif
+        </div>
+
+        <div class="membership-show-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                <div class="text-sm font-semibold text-slate-900">Members</div>
+                <div class="membership-show-muted mt-1 text-xs">People covered on this membership</div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead>
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">Member name</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">DOB</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">Sex</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide">Role</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        @forelse ($coveredPeople as $person)
+                            <tr>
+                                <td class="membership-show-value px-6 py-3 font-medium">{{ $person['name'] }}</td>
+                                <td class="membership-show-value px-6 py-3">
+                                    {{ optional($person['dob'])->format('M j, Y') ?? '—' }}
+                                </td>
+                                <td class="membership-show-value px-6 py-3">
+                                    {{ $person['sex'] ? ucfirst((string) $person['sex']) : '—' }}
+                                </td>
+                                <td class="membership-show-value px-6 py-3">{{ $person['role'] }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="4" class="membership-show-muted px-6 py-8 text-center">
                                     No members listed yet. DOB/sex appear after coverage details are completed.
                                 </td>
                             </tr>

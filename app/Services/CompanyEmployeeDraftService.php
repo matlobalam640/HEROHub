@@ -7,8 +7,11 @@ use App\Models\CompanyEmployeeDraft;
 use App\Models\CompanyPayment;
 use App\Models\Plan;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CompanyEmployeeDraftService
@@ -110,7 +113,7 @@ class CompanyEmployeeDraftService
     }
 
     /**
-     * Record an external/advance payment and provision only the given drafts.
+     * Record an external/advance payment and provision the given drafts as active memberships.
      *
      * @param  list<CompanyEmployeeDraft>  $drafts
      * @return array{provisioned: int, invited: int, payment: CompanyPayment, amounts: array{base: float, tax: float, total: float}}
@@ -121,6 +124,8 @@ class CompanyEmployeeDraftService
         string $invoiceReference,
         string $paymentSource,
         ?User $actor = null,
+        ?UploadedFile $receipt = null,
+        ?string $paymentNotes = null,
     ): array {
         $invoiceReference = trim($invoiceReference);
         $paymentSource = trim($paymentSource);
@@ -136,7 +141,11 @@ class CompanyEmployeeDraftService
             ]);
         }
 
-        $draftIds = collect($drafts)->pluck('id')->filter()->values()->all();
+        $drafts = collect($drafts)
+            ->filter(fn ($draft) => $draft instanceof CompanyEmployeeDraft && $draft->isPending())
+            ->unique('id')
+            ->values();
+        $draftIds = $drafts->pluck('id')->all();
         if ($draftIds === []) {
             throw ValidationException::withMessages([
                 'employees' => 'No employee drafts to activate.',
@@ -164,41 +173,104 @@ class CompanyEmployeeDraftService
             'total' => round($base + $tax, 2),
         ];
 
-        return DB::transaction(function () use ($company, $draftIds, $invoiceReference, $paymentSource, $amounts, $interval, $actor) {
-            $payment = CompanyPayment::create([
-                'company_id' => $company->id,
-                'invoice_number' => $invoiceReference,
-                'description' => 'External / advance payment ('.$paymentSource.') — '.count($draftIds).' employee(s)'
-                    .($actor ? ' · recorded by '.$actor->name : ''),
-                'employee_count' => count($draftIds),
-                'billing_interval' => $interval,
-                'subtotal' => $amounts['base'],
-                'tax' => $amounts['tax'],
-                'amount' => $amounts['total'],
-                'currency' => 'USD',
-                'status' => 'paid',
-                'provider' => 'external',
-                'provider_reference' => $paymentSource,
-                'paid_at' => now(),
+        $receiptPath = null;
+        if ($receipt) {
+            $receiptPath = $receipt->store('company-invoice-receipts/'.$company->id, 'local');
+        }
+
+        try {
+            return DB::transaction(function () use (
+                $company,
+                $draftIds,
+                $invoiceReference,
+                $paymentSource,
+                $amounts,
+                $interval,
+                $actor,
+                $receiptPath,
+                $paymentNotes,
+            ) {
+                CompanyEmployeeDraft::query()
+                    ->whereIn('id', $draftIds)
+                    ->update([
+                        'payment_decision' => CompanyEmployeeDraft::PAYMENT_ALREADY_PAID,
+                        'invoice_reference' => $invoiceReference,
+                        'payment_source' => $paymentSource,
+                    ]);
+
+                $payment = CompanyPayment::create([
+                    'company_id' => $company->id,
+                    'invoice_number' => $invoiceReference,
+                    'description' => 'External / advance payment ('.$paymentSource.') — '.count($draftIds).' employee(s)'
+                        .($actor ? ' · recorded by '.$actor->name : ''),
+                    'employee_count' => count($draftIds),
+                    'billing_interval' => $interval,
+                    'subtotal' => $amounts['base'],
+                    'tax' => $amounts['tax'],
+                    'amount' => $amounts['total'],
+                    'currency' => 'USD',
+                    'status' => CompanyPayment::STATUS_PAID,
+                    'provider' => CompanyPayment::PROVIDER_EXTERNAL,
+                    'provider_reference' => $paymentSource,
+                    'receipt_path' => $receiptPath,
+                    'payment_notes' => $paymentNotes ? Str::limit(trim($paymentNotes), 500, '') : null,
+                    'paid_at' => now(),
+                ]);
+
+                $result = (new CompanyEmployeeProvisionService())->provisionPendingDrafts($company->fresh(), $draftIds);
+
+                $freshCompany = $company->fresh();
+                $activeSeats = $freshCompany->memberships()->count();
+                $freshCompany->forceFill([
+                    'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
+                    'activated_at' => $freshCompany->activated_at ?? now(),
+                    'seat_limit' => max((int) ($freshCompany->seat_limit ?? 0), $activeSeats),
+                ])->save();
+
+                return [
+                    'provisioned' => $result['provisioned'],
+                    'invited' => $result['invited'],
+                    'payment' => $payment,
+                    'amounts' => $amounts,
+                ];
+            });
+        } catch (\Throwable $e) {
+            if ($receiptPath) {
+                Storage::disk('local')->delete($receiptPath);
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Activate every pending (needs-collect) cart draft after admin records external payment.
+     *
+     * @return array{provisioned: int, invited: int, payment: CompanyPayment, amounts: array{base: float, tax: float, total: float}}
+     */
+    public function activatePendingCartAsPaid(
+        Company $company,
+        string $invoiceReference,
+        string $paymentSource,
+        ?User $actor = null,
+        ?UploadedFile $receipt = null,
+        ?string $paymentNotes = null,
+    ): array {
+        $drafts = $this->pendingDrafts($company)->all();
+        if ($drafts === []) {
+            throw ValidationException::withMessages([
+                'employees' => 'There are no pending employees to activate for this company.',
             ]);
+        }
 
-            $result = (new CompanyEmployeeProvisionService())->provisionPendingDrafts($company->fresh(), $draftIds);
-
-            $freshCompany = $company->fresh();
-            $activeSeats = $freshCompany->memberships()->count();
-            $freshCompany->forceFill([
-                'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
-                'activated_at' => $freshCompany->activated_at ?? now(),
-                'seat_limit' => max((int) ($freshCompany->seat_limit ?? 0), $activeSeats),
-            ])->save();
-
-            return [
-                'provisioned' => $result['provisioned'],
-                'invited' => $result['invited'],
-                'payment' => $payment,
-                'amounts' => $amounts,
-            ];
-        });
+        return $this->activateAlreadyPaidDrafts(
+            company: $company,
+            drafts: $drafts,
+            invoiceReference: $invoiceReference,
+            paymentSource: $paymentSource,
+            actor: $actor,
+            receipt: $receipt,
+            paymentNotes: $paymentNotes,
+        );
     }
 
     /**

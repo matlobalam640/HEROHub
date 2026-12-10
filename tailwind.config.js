@@ -3,6 +3,8 @@ import forms from '@tailwindcss/forms';
 
 /** @type {import('tailwindcss').Config} */
 export default {
+    // Portal forces light UI; do not flip dark: utilities from OS preference.
+    darkMode: 'class',
     content: [
         './vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php',
         './storage/framework/views/*.php',
@@ -13,10 +15,12 @@ export default {
         extend: {
             colors: {
                 hero: {
-                    primary: 'rgb(20 29 53 / <alpha-value>)',
-                    'primary-hover': 'rgb(16 24 40 / <alpha-value>)',
-                    'primary-pressed': 'rgb(10 15 28 / <alpha-value>)',
-                    'primary-soft': 'rgb(238 240 244 / <alpha-value>)',
+                    // Brand navy from enroll / marketing system
+                    primary: 'rgb(11 42 143 / <alpha-value>)',
+                    'primary-hover': 'rgb(7 31 107 / <alpha-value>)',
+                    'primary-pressed': 'rgb(5 22 82 / <alpha-value>)',
+                    'primary-soft': 'rgb(238 242 255 / <alpha-value>)',
+                    // Marketing CTA red
                     secondary: 'rgb(202 6 0 / <alpha-value>)',
                     'secondary-hover': 'rgb(168 5 0 / <alpha-value>)',
                     accent: {
@@ -34,19 +38,21 @@ export default {
                 },
             },
             fontFamily: {
-                sans: ['Inter', 'Open Sans', ...defaultTheme.fontFamily.sans],
+                sans: ['Open Sans', 'Inter', ...defaultTheme.fontFamily.sans],
                 display: ['Montserrat', ...defaultTheme.fontFamily.sans],
             },
             boxShadow: {
-                'hero-card': '0 1px 2px rgba(20, 29, 53, 0.04), 0 12px 32px -16px rgba(20, 29, 53, 0.16)',
-                'hero-cta': '0 10px 28px -10px rgba(20, 29, 53, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
-                'hero-panel': '0 0 0 1px rgba(255,255,255,0.75) inset, 0 8px 32px -12px rgba(20,29,53,0.14)',
-                'hero-glow': '0 8px 32px -8px rgba(212, 168, 83, 0.35)',
+                'hero-card': '0 1px 2px rgba(11, 42, 143, 0.04), 0 12px 32px -16px rgba(11, 42, 143, 0.16)',
+                'hero-cta': '0 10px 28px -10px rgba(202, 6, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
+                'hero-panel': '0 0 0 1px rgba(255,255,255,0.75) inset, 0 8px 32px -12px rgba(11,42,143,0.14)',
+                'hero-glow': '0 8px 32px -8px rgba(202, 6, 0, 0.28)',
             },
             backgroundImage: {
                 'hero-gold': 'var(--gradient-gold)',
                 'hero-gold-soft': 'var(--gradient-gold-soft)',
                 'hero-gold-cta': 'var(--gradient-gold-cta)',
+                'hero-header': 'var(--gradient-header)',
+                'hero-cta': 'var(--gradient-cta)',
             },
             borderRadius: {
                 '4xl': '2rem',

@@ -5,18 +5,22 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\CompanyEmployeeDraft;
+use App\Models\CompanyPayment;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Services\BusinessEnrollmentService;
 use App\Services\BusinessPlanCheckoutService;
 use App\Services\CompanyEmployeeDraftCsvService;
 use App\Services\CompanyEmployeeDraftService;
+use App\Services\RecurringCompanyInvoiceService;
 use App\Support\InvoicePdfPresenter;
 use App\Support\TcaTax;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -27,6 +31,7 @@ class CompanyController extends Controller
     public function __construct(
         private readonly CompanyEmployeeDraftService $draftService,
         private readonly BusinessEnrollmentService $enrollmentService,
+        private readonly RecurringCompanyInvoiceService $recurringInvoices,
     ) {}
 
     public function index(Request $request): View
@@ -80,12 +85,62 @@ class CompanyController extends Controller
             ->limit(100)
             ->get();
 
+        $this->recurringInvoices->generateForCompany($company);
+
+        $companyPayments = CompanyPayment::query()
+            ->where('company_id', $company->id)
+            ->orderByRaw('COALESCE(due_at, paid_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->get();
+
+        $duePayments = $companyPayments->filter(fn (CompanyPayment $payment) => $payment->isDue())->values();
+        $historyPayments = $companyPayments->reject(fn (CompanyPayment $payment) => $payment->isDue())->values();
+        $upcomingInvoice = $duePayments->isEmpty()
+            ? $this->recurringInvoices->previewNextInvoice($company)
+            : null;
+
         return view('admin.companies.show', [
             'company' => $company,
             'cart' => $cart,
             'plans' => $plans,
             'employees' => $employees,
+            'duePayments' => $duePayments,
+            'historyPayments' => $historyPayments,
+            'upcomingInvoice' => $upcomingInvoice,
         ]);
+    }
+
+    public function downloadInvoice(Request $request, Company $company, string $invoiceNumber): Response|StreamedResponse|BinaryFileResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $payment = CompanyPayment::query()
+            ->where('company_id', $company->id)
+            ->where('invoice_number', $invoiceNumber)
+            ->firstOrFail();
+
+        $pdf = Pdf::loadView('business.payments.invoice-pdf', [
+            'company' => $company,
+            'payment' => $payment,
+            'brand' => InvoicePdfPresenter::brand(),
+        ]);
+        $pdf->setPaper('a4', 'portrait');
+
+        return $pdf->download('HERO-company-invoice-'.$payment->invoice_number.'.pdf');
+    }
+
+    public function downloadReceipt(Request $request, Company $company, string $invoiceNumber): BinaryFileResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $payment = CompanyPayment::query()
+            ->where('company_id', $company->id)
+            ->where('invoice_number', $invoiceNumber)
+            ->firstOrFail();
+
+        abort_unless($payment->hasReceipt() && Storage::disk('local')->exists($payment->receipt_path), 404);
+
+        return response()->file(Storage::disk('local')->path($payment->receipt_path));
     }
 
     public function storeDraft(Request $request, Company $company): RedirectResponse
@@ -128,11 +183,14 @@ class CompanyController extends Controller
             'payment_decision' => ['required', 'in:needs_collect,already_paid'],
             'invoice_reference' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:80'],
             'payment_source' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:120'],
+            'payment_notes' => ['nullable', 'string', 'max:500'],
+            'receipt' => ['required_if:payment_decision,already_paid', 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ], [
             'billing_email.email' => 'Enter a valid billing email address.',
             'payment_decision.required' => 'Choose whether payment still needs to be collected or is already paid.',
             'invoice_reference.required_if' => 'Enter the invoice reference for the already-paid payment.',
             'payment_source.required_if' => 'Enter the payment source for the already-paid payment.',
+            'receipt.required_if' => 'Upload the payment receipt / proof of payment.',
         ]);
 
         if (filled((string) ($validated['billing_email'] ?? ''))) {
@@ -144,6 +202,7 @@ class CompanyController extends Controller
         $paymentDecision = $validated['payment_decision'];
         $invoiceReference = trim((string) ($validated['invoice_reference'] ?? ''));
         $paymentSource = trim((string) ($validated['payment_source'] ?? ''));
+        $receipt = $request->file('receipt');
 
         $rows = array_map(function (array $row) use ($paymentDecision, $invoiceReference, $paymentSource) {
             $row['payment_decision'] = $paymentDecision;
@@ -160,12 +219,22 @@ class CompanyController extends Controller
         }
 
         if ($paymentDecision === 'already_paid') {
+            // Also activate any existing pending cart drafts so the whole company roster goes live.
+            $existingPending = $this->draftService->pendingDrafts($company)->all();
+            $toActivate = collect($existingPending)
+                ->merge($created)
+                ->unique('id')
+                ->values()
+                ->all();
+
             $result = $this->draftService->activateAlreadyPaidDrafts(
-                $company,
-                $created,
-                $invoiceReference,
-                $paymentSource,
-                $request->user(),
+                company: $company,
+                drafts: $toActivate,
+                invoiceReference: $invoiceReference,
+                paymentSource: $paymentSource,
+                actor: $request->user(),
+                receipt: $receipt instanceof UploadedFile ? $receipt : null,
+                paymentNotes: $validated['payment_notes'] ?? null,
             );
 
             $status = $result['provisioned'].' employee(s) activated from already-paid invoice '.$invoiceReference
@@ -218,11 +287,14 @@ class CompanyController extends Controller
             'payment_decision' => ['required', 'in:needs_collect,already_paid'],
             'invoice_reference' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:80'],
             'payment_source' => ['required_if:payment_decision,already_paid', 'nullable', 'string', 'max:120'],
+            'payment_notes' => ['nullable', 'string', 'max:500'],
+            'receipt' => ['required_if:payment_decision,already_paid', 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ], [
             'file.required' => 'Choose a CSV file to upload.',
             'payment_decision.required' => 'Choose whether payment still needs to be collected or is already paid.',
             'invoice_reference.required_if' => 'Enter the invoice reference for the already-paid payment.',
             'payment_source.required_if' => 'Enter the payment source for the already-paid payment.',
+            'receipt.required_if' => 'Upload the payment receipt / proof of payment.',
         ]);
 
         $path = $request->file('file')?->getRealPath();
@@ -233,6 +305,7 @@ class CompanyController extends Controller
         $paymentDecision = $validated['payment_decision'];
         $invoiceReference = trim((string) ($validated['invoice_reference'] ?? ''));
         $paymentSource = trim((string) ($validated['payment_source'] ?? ''));
+        $receipt = $request->file('receipt');
 
         try {
             $analysis = $csvService->analyzeFile($company, $path);
@@ -286,12 +359,21 @@ class CompanyController extends Controller
         $skipNote = $skipped > 0 ? " {$skipped} row(s) skipped due to errors." : '';
 
         if ($paymentDecision === 'already_paid') {
+            $existingPending = $this->draftService->pendingDrafts($company)->all();
+            $toActivate = collect($existingPending)
+                ->merge($created)
+                ->unique('id')
+                ->values()
+                ->all();
+
             $result = $this->draftService->activateAlreadyPaidDrafts(
-                $company,
-                $created,
-                $invoiceReference,
-                $paymentSource,
-                $request->user(),
+                company: $company,
+                drafts: $toActivate,
+                invoiceReference: $invoiceReference,
+                paymentSource: $paymentSource,
+                actor: $request->user(),
+                receipt: $receipt instanceof UploadedFile ? $receipt : null,
+                paymentNotes: $validated['payment_notes'] ?? null,
             );
 
             $status = $result['provisioned'].' employee(s) activated from CSV (already-paid invoice '.$invoiceReference
@@ -332,6 +414,54 @@ class CompanyController extends Controller
         $this->draftService->cancelDraft($draft);
 
         return back()->with('status', 'Employee draft removed.');
+    }
+
+    /**
+     * Mark all pending cart employees as already paid (with optional receipt) and activate them.
+     */
+    public function activatePendingPaid(Request $request, Company $company): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $validated = $request->validate([
+            'invoice_reference' => ['required', 'string', 'max:80'],
+            'payment_source' => ['required', 'string', 'max:120'],
+            'payment_notes' => ['nullable', 'string', 'max:500'],
+            'receipt' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+        ], [
+            'invoice_reference.required' => 'Enter the invoice / wire reference.',
+            'payment_source.required' => 'Enter the payment source (e.g. wire transfer).',
+            'receipt.required' => 'Upload the payment receipt / proof of payment.',
+        ]);
+
+        $receipt = $request->file('receipt');
+
+        $result = $this->draftService->activatePendingCartAsPaid(
+            company: $company,
+            invoiceReference: trim((string) $validated['invoice_reference']),
+            paymentSource: trim((string) $validated['payment_source']),
+            actor: $request->user(),
+            receipt: $receipt instanceof UploadedFile ? $receipt : null,
+            paymentNotes: $validated['payment_notes'] ?? null,
+        );
+
+        $status = $result['provisioned'].' pending employee(s) activated as already paid ('
+            .$validated['invoice_reference'].' / '.$validated['payment_source']
+            .'). Total recorded: $'.number_format($result['amounts']['total'], 2).'.';
+
+        if ($company->ownerUser) {
+            $owner = $this->enrollmentService->notifyHrEmployeesActivatedExternally(
+                $company,
+                trim((string) $validated['invoice_reference']),
+                trim((string) $validated['payment_source']),
+                $result,
+            );
+            $status .= ' HR notified at '.$owner->email.'.';
+        }
+
+        return redirect()
+            ->route('admin.companies.show', $company)
+            ->with('status', $status);
     }
 
     public function notifyHr(Request $request, Company $company): RedirectResponse

@@ -169,7 +169,7 @@ class RetailPlansSeeder extends Seeder
             ],
             [
                 'code' => 'HR-03',
-                'name' => 'Local – Family of 4 (annual)',
+                'name' => 'Local – Family up to 4 (annual)',
                 'category' => 'retail',
                 'tier' => 'local',
                 'retail_subgroup' => 'annual_family',
@@ -197,7 +197,7 @@ class RetailPlansSeeder extends Seeder
             ],
             [
                 'code' => 'HR-03C',
-                'name' => 'VIP – Family of 4 (annual)',
+                'name' => 'VIP – Family up to 4 (annual)',
                 'category' => 'retail',
                 'tier' => 'vip',
                 'retail_subgroup' => 'annual_family',

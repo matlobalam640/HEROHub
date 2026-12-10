@@ -162,7 +162,7 @@
                 <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
                     <div>
                         <div class="text-sm font-semibold text-slate-900">Employees (optional)</div>
-                        <p class="mt-1 text-xs text-slate-500">Stage employees with plans now, or leave empty for HR to add later. All rows must share the same billing interval. Accounts are created only after HR pays.</p>
+                        <p class="mt-1 text-xs text-slate-500">Stage employees with plans now, or leave empty for HR to add later. Email is optional. All rows must share the same billing interval.</p>
                     </div>
                     <button type="button" @click="addRow()" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50">
                         + Add row
@@ -174,7 +174,7 @@
                             <tr>
                                 <th class="px-2 py-2">First</th>
                                 <th class="px-2 py-2">Last</th>
-                                <th class="px-2 py-2">Email</th>
+                                <th class="px-2 py-2">Email <span class="normal-case font-normal text-slate-400">(optional)</span></th>
                                 <th class="px-2 py-2">DOB</th>
                                 <th class="px-2 py-2">Plan</th>
                                 <th class="px-2 py-2">Interval</th>
@@ -191,7 +191,7 @@
                                         <input type="text" :name="`employees[${index}][last_name]`" x-model="row.last_name" class="w-full min-w-[6rem] rounded-lg border-slate-200 text-sm">
                                     </td>
                                     <td class="px-2 py-2">
-                                        <input type="email" :name="`employees[${index}][email]`" x-model="row.email" class="w-full min-w-[10rem] rounded-lg border-slate-200 text-sm">
+                                        <input type="email" :name="`employees[${index}][email]`" x-model="row.email" placeholder="Optional" class="w-full min-w-[10rem] rounded-lg border-slate-200 text-sm">
                                     </td>
                                     <td class="px-2 py-2">
                                         <div class="relative min-w-[9rem]">

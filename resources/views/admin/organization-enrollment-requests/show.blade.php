@@ -1,5 +1,5 @@
 <x-portal-layout>
-    <div class="mx-auto max-w-3xl space-y-6">
+    <div class="w-full max-w-none space-y-6">
         <div>
             <a href="{{ route('admin.organization-enrollment-requests.index') }}" class="text-sm font-semibold text-[color:var(--hero-primary)] hover:underline">← Back to leads</a>
             <h1 class="mt-2 text-2xl font-semibold text-slate-900">{{ $request->company_name }}</h1>
@@ -11,7 +11,7 @@
         @endif
 
         <div class="hero-portal-panel space-y-4 p-6 text-sm">
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 <div><div class="text-slate-500">Contact</div><div class="font-medium">{{ $request->contact_name }} @if($request->contact_position)( {{ $request->contact_position }} )@endif</div></div>
                 <div><div class="text-slate-500">Email / phone</div><div class="font-medium">{{ $request->contact_email }} · {{ $request->contact_phone }}</div></div>
                 <div><div class="text-slate-500">Employees</div><div class="font-medium">{{ $request->employee_count }}</div></div>

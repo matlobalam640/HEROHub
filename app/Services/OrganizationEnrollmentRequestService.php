@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mail\Membership\AdminMembershipEventMail;
 use App\Models\Company;
 use App\Models\CompanyPayment;
 use App\Models\OrganizationEnrollmentRequest;
@@ -14,6 +15,7 @@ use App\Support\PortalInvite;
 use App\Support\TcaTax;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -34,6 +36,7 @@ class OrganizationEnrollmentRequestService
      *     notes?: ?string,
      *     plan_quantities: array<int, array{plan_id:int, qty:int}>,
      *     authorized: bool,
+     *     payment_preference?: string,
      *     source?: ?string,
      *     ip_address?: ?string,
      *     user_agent?: ?string,
@@ -45,6 +48,9 @@ class OrganizationEnrollmentRequestService
         $segment = $this->resolveSegment($data['segment'] ?? null, $employeeCount);
         $category = $segment === OrganizationEnrollmentRequest::SEGMENT_CORPORATE ? 'corporate' : 'business';
         $billingCycle = ($data['billing_cycle'] ?? 'yearly') === 'monthly' ? 'monthly' : 'yearly';
+        $preference = ($data['payment_preference'] ?? OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_CARD) === OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE
+            ? OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE
+            : OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_CARD;
 
         $quantities = collect($data['plan_quantities'] ?? [])
             ->filter(fn ($row) => (int) ($row['qty'] ?? 0) > 0)
@@ -52,14 +58,7 @@ class OrganizationEnrollmentRequestService
 
         if ($quantities->isEmpty()) {
             throw ValidationException::withMessages([
-                'plan_quantities' => 'Select a plan with a quantity greater than zero.',
-            ]);
-        }
-
-        // Website enrollment is one plan per checkout; prepaid seats are for that plan only.
-        if (($data['source'] ?? null) === 'website' && $quantities->count() !== 1) {
-            throw ValidationException::withMessages([
-                'plan_quantities' => 'Select exactly one coverage plan to continue.',
+                'plan_quantities' => 'Select at least one plan with a quantity greater than zero.',
             ]);
         }
 
@@ -100,8 +99,9 @@ class OrganizationEnrollmentRequestService
         }
 
         $taxSplit = TcaTax::split($subtotal);
+        $isWire = $preference === OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE;
 
-        return OrganizationEnrollmentRequest::create([
+        $record = OrganizationEnrollmentRequest::create([
             'reference' => 'OER-'.strtoupper(Str::random(10)),
             'segment' => $segment,
             'status' => OrganizationEnrollmentRequest::STATUS_SUBMITTED,
@@ -120,12 +120,58 @@ class OrganizationEnrollmentRequestService
             'tax_amount' => $taxSplit['tax'],
             'total_amount' => $taxSplit['total'],
             'authorized' => (bool) ($data['authorized'] ?? false),
-            'payment_token' => Str::random(48),
-            'payment_status' => 'unpaid',
+            'payment_preference' => $preference,
+            'payment_token' => $isWire ? null : Str::random(48),
+            'payment_status' => $isWire ? 'awaiting_wire' : 'unpaid',
             'source' => $data['source'] ?? 'website',
             'ip_address' => $data['ip_address'] ?? null,
             'user_agent' => isset($data['user_agent']) ? Str::limit((string) $data['user_agent'], 500, '') : null,
         ]);
+
+        if ($isWire) {
+            $this->notifyWireLead($record);
+        }
+
+        return $record;
+    }
+
+    public function notifyWireLead(OrganizationEnrollmentRequest $request): void
+    {
+        $to = trim((string) config('mail.org_lead_notify', 'hunter@halofirm.com'));
+        if ($to === '') {
+            return;
+        }
+
+        $planSummary = collect($request->plan_quantities ?? [])
+            ->map(fn ($line) => ($line['code'] ?? 'Plan').' × '.(int) ($line['qty'] ?? 0))
+            ->filter()
+            ->implode(', ');
+
+        try {
+            Mail::to($to)->queue(new AdminMembershipEventMail(
+                subjectLine: 'New organization lead — '.$request->company_name,
+                headline: 'A new organization lead is waiting in the portal. Please review and assign a salesperson.',
+                detailLines: [
+                    'Company: '.$request->company_name,
+                    'Reference: '.$request->reference,
+                    'Segment: '.$request->segmentLabel(),
+                    'Contact: '.$request->contact_name.' <'.$request->contact_email.'>',
+                    'Phone: '.($request->contact_phone ?: '—'),
+                    'Employees: '.(string) ($request->employee_count ?? '—'),
+                    'Billing: '.$request->billing_cycle,
+                    'Estimated total: $'.number_format((float) $request->total_amount, 2).' USD',
+                    'Plans: '.($planSummary !== '' ? $planSummary : '—'),
+                    'Payment preference: Wire / Check',
+                ],
+                actionUrl: route('admin.organization-enrollment-requests.show', $request, true),
+                actionLabel: 'Open organization lead',
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Failed to queue organization lead notification', [
+                'reference' => $request->reference,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     public function findPayableByToken(string $token): ?OrganizationEnrollmentRequest

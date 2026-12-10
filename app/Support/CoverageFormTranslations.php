@@ -50,7 +50,7 @@ final class CoverageFormTranslations
     /** @var array<string, array{en: string, fr: string}> */
     public const LABELS = [
         'coverage_information' => ['en' => 'Coverage information', 'fr' => 'Informations de couverture'],
-        'family_of_plan' => ['en' => 'Family of :count plan', 'fr' => 'Forfait famille de :count'],
+        'family_of_plan' => ['en' => 'Family up to :count plan', 'fr' => 'Forfait famille jusqu\'à :count'],
         'family_intro_short' => [
             'en' => 'Covers the primary member, spouse, and children under 18 (full-time students 18–23). Coverage ends at age 23.',
             'fr' => 'Couvre le membre principal, le conjoint et les enfants de moins de 18 ans (étudiants 18–23). Fin à 23 ans.',

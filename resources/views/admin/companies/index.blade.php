@@ -174,7 +174,13 @@
                     </p>
                 </div>
 
-                <form method="POST" class="space-y-4 p-6" x-bind:action="actionUrl">
+                <form method="POST"
+                      class="space-y-4 p-6"
+                      x-bind:action="actionUrl"
+                      data-swal-title="Confirm password reset?"
+                      data-swal-confirm-text="Yes, reset & email"
+                      data-swal-cancel-text="Cancel"
+                      x-bind:data-swal-confirm="'Reset the portal password for ' + hrName + ' (' + hrEmail + ') at ' + companyName + '?'">
                     @csrf
                     <div class="space-y-2">
                         <label class="flex items-start gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">

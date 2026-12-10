@@ -19,6 +19,7 @@
             --enroll-input: #f4f6fa;
             --enroll-card-shadow: 0 18px 40px -24px rgba(11, 42, 143, 0.35);
         }
+        [x-cloak] { display: none !important; }
         body { font-family: "Open Sans", ui-sans-serif, system-ui, sans-serif; color: #0f172a; }
         .font-display { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; }
         .enroll-canvas {
@@ -155,11 +156,16 @@
         }
         .plan-pick-card__check {
             display: inline-flex; align-items: center; justify-content: center;
-            width: 1.5rem; height: 1.5rem; border-radius: 999px; border: 2px solid #cbd5e1;
+            width: 1.5rem; height: 1.5rem; border-radius: 0.4rem; border: 2px solid #cbd5e1;
             color: transparent; flex-shrink: 0; font-size: 0.7rem;
         }
         .plan-pick-card.is-selected .plan-pick-card__check {
             border-color: var(--enroll-navy); background: var(--enroll-navy); color: #fff;
+        }
+        .plan-pick-card__qty {
+            margin-top: 0.85rem;
+            padding-top: 0.85rem;
+            border-top: 1px solid #e2e8f0;
         }
         .plan-price-box {
             display: inline-flex; align-items: stretch; border-radius: 0.75rem; overflow: hidden;
@@ -243,7 +249,6 @@
         'qty_label' => str_contains(strtolower((string) $p->name), 'family') ? 'Number of members' : 'Number of employees',
     ])->values();
     $taxRate = \App\Support\TcaTax::configuredRate();
-    $enrollUrl = url('/enroll/organization');
 @endphp
 
 <svg class="enroll-map" viewBox="0 0 320 280" fill="none" aria-hidden="true">
@@ -278,7 +283,7 @@
         <template x-if="step === 3">
             <div>
                 <h1 class="font-display text-2xl font-extrabold tracking-tight text-[color:var(--enroll-navy)] sm:text-3xl">Select Coverage Plans</h1>
-                <p class="mt-2 text-sm text-slate-600">Pick the plans you want. Seat quantities and billing interval are confirmed on the next page.</p>
+                <p class="mt-2 text-sm text-slate-600">Select one or more plans and enter how many employees are on each plan. Billing interval is confirmed on the next page.</p>
             </div>
         </template>
     </div>
@@ -316,12 +321,14 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('public.organization-enrollment.store') }}" @submit="prepareSubmit">
+    {{-- novalidate: HTML5 required on hidden steps blocks submit with no visible message --}}
+    <form method="POST" action="{{ route('public.organization-enrollment.store') }}" @submit.prevent="prepareSubmit" novalidate data-no-page-loader x-ref="enrollForm">
         @csrf
         <input type="hidden" name="segment" :value="segment">
         <input type="hidden" name="billing_cycle" :value="billingCycle">
         <input type="hidden" name="employee_count" :value="employeeCount">
-        <input type="hidden" name="authorized" value="1" x-ref="authorizedInput" disabled>
+        <input type="hidden" name="payment_preference" x-ref="paymentPreferenceInput" :value="paymentPreference">
+        <input type="hidden" name="authorized" value="1">
         {{-- Filled in prepareSubmit so plan rows always post (Alpine x-for can miss native submit). --}}
         <div x-ref="planQuantityFields"></div>
 
@@ -380,41 +387,23 @@
                     </div>
                 </div>
 
-                <aside class="enroll-card p-5 lg:self-start">
-                    <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Scan Here to Start Your Company Enrollment Today</h3>
-                    <div class="mt-2 h-0.5 w-12 rounded-full bg-[color:var(--enroll-red)]"></div>
-                    <div class="mt-4 flex justify-center rounded-xl border border-slate-100 bg-[#f7f8fb] p-3">
-                        <img
-                            src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=8&data={{ urlencode($enrollUrl) }}"
-                            alt="Enrollment QR code"
-                            width="180"
-                            height="180"
-                            class="rounded-lg"
-                            loading="lazy"
-                        >
+                <aside class="flex flex-col gap-4 lg:self-start">
+                    <div class="feature-mini">
+                        <span class="enroll-side-icon is-red"><i class="fa-solid fa-bolt"></i></span>
+                        <div class="mt-3 font-display text-sm font-bold text-[color:var(--enroll-navy)]">Fast Enrollment</div>
+                        <p class="mt-1 text-xs text-slate-600">Submit company details and coverage quantities in minutes.</p>
                     </div>
-                    <p class="mt-3 rounded-lg bg-[#eef3ff] px-3 py-2 text-xs font-medium leading-relaxed text-[color:var(--enroll-navy)]">
-                        Brochure QR codes and the website will both link to this same enrollment flow.
-                    </p>
+                    <div class="feature-mini">
+                        <span class="enroll-side-icon is-blue"><i class="fa-solid fa-laptop"></i></span>
+                        <div class="mt-3 font-display text-sm font-bold text-[color:var(--enroll-navy)]">Portal Creation</div>
+                        <p class="mt-1 text-xs text-slate-600">A secure company portal is created with your HR email.</p>
+                    </div>
+                    <div class="feature-mini">
+                        <span class="enroll-side-icon is-red"><i class="fa-solid fa-file-invoice"></i></span>
+                        <div class="mt-3 font-display text-sm font-bold text-[color:var(--enroll-navy)]">Invoice-Ready Setup</div>
+                        <p class="mt-1 text-xs text-slate-600">Clear pricing with TCA tax before activation.</p>
+                    </div>
                 </aside>
-            </div>
-
-            <div class="grid gap-4 sm:grid-cols-3">
-                <div class="feature-mini">
-                    <span class="enroll-side-icon is-red"><i class="fa-solid fa-bolt"></i></span>
-                    <div class="mt-3 font-display text-sm font-bold text-[color:var(--enroll-navy)]">Fast Enrollment</div>
-                    <p class="mt-1 text-xs text-slate-600">Submit company details and coverage quantities in minutes.</p>
-                </div>
-                <div class="feature-mini">
-                    <span class="enroll-side-icon is-blue"><i class="fa-solid fa-laptop"></i></span>
-                    <div class="mt-3 font-display text-sm font-bold text-[color:var(--enroll-navy)]">Portal Creation</div>
-                    <p class="mt-1 text-xs text-slate-600">A secure company portal is created with your HR email.</p>
-                </div>
-                <div class="feature-mini">
-                    <span class="enroll-side-icon is-red"><i class="fa-solid fa-file-invoice"></i></span>
-                    <div class="mt-3 font-display text-sm font-bold text-[color:var(--enroll-navy)]">Invoice-Ready Setup</div>
-                    <p class="mt-1 text-xs text-slate-600">Clear pricing with TCA tax before activation.</p>
-                </div>
             </div>
         </div>
 
@@ -429,7 +418,7 @@
                         <label class="enroll-label">Company / Organization Name <span class="req">*</span></label>
                         <div class="enroll-field">
                             <i class="fa-solid fa-building"></i>
-                            <input name="company_name" required x-model="companyName" value="{{ old('company_name') }}" placeholder="e.g., Global Logistics S.A." class="enroll-input">
+                            <input name="company_name" x-model="companyName" value="{{ old('company_name') }}" placeholder="e.g., Global Logistics S.A." class="enroll-input" autocomplete="organization">
                         </div>
                     </div>
                     {{-- Right column order --}}
@@ -437,7 +426,7 @@
                         <label class="enroll-label">Industry / Organization Type <span class="req">*</span></label>
                         <div class="enroll-field">
                             <i class="fa-solid fa-briefcase"></i>
-                            <select name="industry" required x-model="industry" class="enroll-select">
+                            <select name="industry" x-model="industry" class="enroll-select">
                                 <option value="">Select industry…</option>
                                 <template x-for="ind in industries" :key="ind">
                                     <option :value="ind" x-text="ind" :selected="industry === ind"></option>
@@ -450,14 +439,14 @@
                         <label class="enroll-label">Point of Contact Full Name <span class="req">*</span></label>
                         <div class="enroll-field">
                             <i class="fa-solid fa-user"></i>
-                            <input name="contact_name" required x-model="contactName" value="{{ old('contact_name') }}" placeholder="e.g., Marie Dupont" class="enroll-input">
+                            <input name="contact_name" x-model="contactName" value="{{ old('contact_name') }}" placeholder="e.g., Marie Dupont" class="enroll-input" autocomplete="name">
                         </div>
                     </div>
                     <div>
                         <label class="enroll-label">Email Address for Portal Setup <span class="req">*</span></label>
                         <div class="enroll-field">
                             <i class="fa-solid fa-envelope"></i>
-                            <input type="email" name="contact_email" required x-model="contactEmail" value="{{ old('contact_email') }}" placeholder="hr@company.com" class="enroll-input">
+                            <input type="email" name="contact_email" x-model="contactEmail" value="{{ old('contact_email') }}" placeholder="hr@company.com" class="enroll-input" autocomplete="email">
                         </div>
                         <p class="mt-1 text-xs text-slate-500">This email will be used to create the company portal.</p>
                     </div>
@@ -466,14 +455,14 @@
                         <label class="enroll-label">Phone / WhatsApp Number <span class="req">*</span></label>
                         <div class="enroll-field">
                             <i class="fa-solid fa-phone"></i>
-                            <input name="contact_phone" required x-model="contactPhone" value="{{ old('contact_phone') }}" placeholder="e.g., +509 37 12 3456" class="enroll-input">
+                            <input name="contact_phone" x-model="contactPhone" value="{{ old('contact_phone') }}" placeholder="e.g., +509 37 12 3456" class="enroll-input" autocomplete="tel">
                         </div>
                     </div>
                     <div>
                         <label class="enroll-label">Company Address / Location <span class="req">*</span></label>
                         <div class="enroll-field">
                             <i class="fa-solid fa-location-dot"></i>
-                            <input name="address" required x-model="address" value="{{ old('address') }}" placeholder="e.g., 12 Rue des Miracles, Port-au-Prince" class="enroll-input">
+                            <input name="address" x-model="address" value="{{ old('address') }}" placeholder="e.g., 12 Rue des Miracles, Port-au-Prince" class="enroll-input" autocomplete="street-address">
                         </div>
                     </div>
 
@@ -537,25 +526,29 @@
             </aside>
         </div>
 
-        {{-- STEP 3: select plans only (no quantities) --}}
+        {{-- STEP 3: multi-select plans + per-plan employee counts --}}
         <div x-show="step === 3" x-cloak class="space-y-5">
             <div class="enroll-card p-5">
-                <h2 class="enroll-title font-display text-xl font-extrabold">Select Coverage Plan</h2>
+                <h2 class="enroll-title font-display text-xl font-extrabold">Select Coverage Plans</h2>
                 <p class="mt-2 text-sm text-slate-600">
-                    Choose <strong>one</strong> plan for your
-                    <span x-text="segmentLabel().toLowerCase()"></span> enrollment.
-                    Seat quantity and monthly vs annual billing are confirmed on the next page.
+                    Select one or more plans for your
+                    <span x-text="segmentLabel().toLowerCase()"></span> enrollment, then enter how many employees are on each selected plan.
                     Company size from step 1: <strong x-text="employeeCount"></strong> employees.
+                    Seats assigned so far: <strong x-text="assignedSeats()"></strong>.
                 </p>
             </div>
 
             <div class="grid gap-4 md:grid-cols-2">
                 <template x-for="plan in activePlans()" :key="plan.id">
-                    <button
-                        type="button"
+                    <div
                         class="plan-pick-card"
                         :class="{ 'is-selected': !!selected[plan.id] }"
+                        role="checkbox"
+                        :aria-checked="!!selected[plan.id]"
+                        tabindex="0"
                         @click="togglePlan(plan.id)"
+                        @keydown.enter.prevent="togglePlan(plan.id)"
+                        @keydown.space.prevent="togglePlan(plan.id)"
                     >
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0 flex items-start gap-3">
@@ -584,7 +577,24 @@
                                 </li>
                             </template>
                         </ul>
-                    </button>
+                        <div class="plan-pick-card__qty" x-show="!!selected[plan.id]" x-cloak @click.stop>
+                            <label class="enroll-label" :for="'plan-qty-' + plan.id">
+                                Number of employees on this plan <span class="req">*</span>
+                            </label>
+                            <div class="enroll-field max-w-[14rem]">
+                                <i class="fa-solid fa-users"></i>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    :id="'plan-qty-' + plan.id"
+                                    class="enroll-input"
+                                    :placeholder="plan.qty_label || 'Employees'"
+                                    x-model.number="qtys[plan.id]"
+                                    @click.stop
+                                >
+                            </div>
+                        </div>
+                    </div>
                 </template>
             </div>
 
@@ -693,10 +703,10 @@
                         </div>
 
                         <div class="mt-3" x-show="unselectedPlans().length">
-                            <label class="enroll-label">Change plan</label>
+                            <label class="enroll-label">Add another plan</label>
                             <div class="flex flex-wrap gap-2">
-                                <template x-for="plan in unselectedPlans()" :key="'swap-'+plan.id">
-                                    <button type="button" class="enroll-btn-secondary !py-2 !text-xs" @click="selectPlan(plan.id)">
+                                <template x-for="plan in unselectedPlans()" :key="'add-'+plan.id">
+                                    <button type="button" class="enroll-btn-secondary !py-2 !text-xs" @click="togglePlan(plan.id)">
                                         <span x-text="plan.name"></span>
                                     </button>
                                 </template>
@@ -723,34 +733,58 @@
             </div>
 
             <div class="enroll-card p-5">
-                <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">Next: secure payment</h3>
-                <div class="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
-                    <div class="after-step">
-                        <span class="enroll-side-icon is-red"><i class="fa-solid fa-credit-card"></i></span>
-                        <div class="text-sm font-semibold text-[color:var(--enroll-navy)]">Pay online now</div>
-                    </div>
-                    <i class="fa-solid fa-arrow-right hidden text-slate-300 sm:block"></i>
-                    <div class="after-step">
-                        <span class="enroll-side-icon is-blue"><i class="fa-solid fa-laptop"></i></span>
-                        <div class="text-sm font-semibold text-[color:var(--enroll-navy)]">Company portal created</div>
-                    </div>
-                    <i class="fa-solid fa-arrow-right hidden text-slate-300 sm:block"></i>
-                    <div class="after-step">
-                        <span class="enroll-side-icon is-blue"><i class="fa-solid fa-envelope"></i></span>
-                        <div class="text-sm font-semibold text-[color:var(--enroll-navy)]">HR login emailed</div>
-                    </div>
+                <h3 class="font-display text-sm font-extrabold text-[color:var(--enroll-navy)]">How would you like to pay?</h3>
+                <p class="mt-2 text-sm text-slate-600">Choose online card payment to activate your portal now, or wire/check to submit an inquiry for our team to follow up.</p>
+                <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <button
+                        type="button"
+                        class="size-card text-left"
+                        :class="{ 'is-active': paymentPreference === 'card' }"
+                        @click="paymentPreference = 'card'"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-start gap-3">
+                                <span class="enroll-side-icon is-red"><i class="fa-solid fa-credit-card"></i></span>
+                                <div>
+                                    <div class="font-display text-base font-bold text-[color:var(--enroll-navy)]">Pay Now</div>
+                                    <p class="mt-1 text-xs leading-relaxed text-slate-600">Pay online by card. Your company portal is created and an HR invite is emailed right away.</p>
+                                </div>
+                            </div>
+                            <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2"
+                                  :class="paymentPreference === 'card' ? 'border-[color:var(--enroll-navy)] bg-[color:var(--enroll-navy)] text-white' : 'border-slate-300'">
+                                <i class="fa-solid fa-check text-[0.6rem]" x-show="paymentPreference === 'card'"></i>
+                            </span>
+                        </div>
+                    </button>
+                    <button
+                        type="button"
+                        class="size-card text-left"
+                        :class="{ 'is-active': paymentPreference === 'wire' }"
+                        @click="paymentPreference = 'wire'"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-start gap-3">
+                                <span class="enroll-side-icon is-blue"><i class="fa-solid fa-building-columns"></i></span>
+                                <div>
+                                    <div class="font-display text-base font-bold text-[color:var(--enroll-navy)]">Pay via Wire / Check</div>
+                                    <p class="mt-1 text-xs leading-relaxed text-slate-600">Submit an organization lead. Our team will follow up by email or phone about wire/check payment.</p>
+                                </div>
+                            </div>
+                            <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2"
+                                  :class="paymentPreference === 'wire' ? 'border-[color:var(--enroll-navy)] bg-[color:var(--enroll-navy)] text-white' : 'border-slate-300'">
+                                <i class="fa-solid fa-check text-[0.6rem]" x-show="paymentPreference === 'wire'"></i>
+                            </span>
+                        </div>
+                    </button>
                 </div>
             </div>
 
-            <label class="flex items-start gap-3 text-sm text-slate-700">
-                <input type="checkbox" x-model="authorized" class="mt-1 rounded border-slate-300 text-[color:var(--enroll-navy)] focus:ring-[color:var(--enroll-navy)]">
-                <span>I authorize HERO Client Rescue S.A. to contact <strong x-text="companyName || 'this organization'"></strong> regarding this enrollment and to create a company portal using the provided email.</span>
-            </label>
-
             <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
                 <button type="button" @click="step = 3" class="enroll-btn-secondary"><i class="fa-solid fa-arrow-left text-xs"></i> Back to Plans</button>
-                <button type="submit" :disabled="!authorized || submitting" class="enroll-btn-primary">
-                    Continue to Payment <i class="fa-solid fa-arrow-right text-xs"></i>
+                <button type="submit" :disabled="submitting" class="enroll-btn-primary">
+                    <span x-show="submitting">Submitting…</span>
+                    <span x-show="!submitting && paymentPreference === 'wire'">Submit Inquiry <i class="fa-solid fa-arrow-right text-xs"></i></span>
+                    <span x-show="!submitting && paymentPreference !== 'wire'">Pay Now <i class="fa-solid fa-arrow-right text-xs"></i></span>
                 </button>
             </div>
         </div>
@@ -790,7 +824,7 @@ function orgEnroll(cfg) {
         selected[p.id] = false;
     });
     return {
-        step: {{ old('company_name') ? 2 : 1 }},
+        step: {{ old('payment_preference') || old('plan_quantities') ? 4 : (old('company_name') ? 2 : 1) }},
         segment: cfg.segment || 'small_business',
         sbPlans: cfg.sbPlans,
         corpPlans: cfg.corpPlans,
@@ -805,9 +839,9 @@ function orgEnroll(cfg) {
         address: @js(old('address', '')),
         notes: @js(old('notes', '')),
         billingCycle: 'yearly',
+        paymentPreference: @js(old('payment_preference', 'card')),
         qtys,
         selected,
-        authorized: false,
         submitting: false,
         alertOpen: false,
         alertTitle: 'Almost there',
@@ -839,31 +873,24 @@ function orgEnroll(cfg) {
         unselectedPlans() {
             return this.activePlans().filter(p => !this.selected[p.id]);
         },
-        selectPlan(planId) {
-            const previousQty = Number(this.qtys[planId] || 0);
-            this.clearPlanSelection();
-            this.selected[planId] = true;
-            this.qtys[planId] = previousQty > 0 ? previousQty : (Number(this.employeeCount) || 1);
-        },
         togglePlan(planId) {
             if (this.selected[planId]) {
                 this.selected[planId] = false;
                 this.qtys[planId] = 0;
                 return;
             }
-            this.selectPlan(planId);
-        },
-        seedQuantitiesForSummary() {
-            const picked = this.selectedPlans();
-            if (picked.length !== 1) return;
-            const id = picked[0].id;
-            if (!Number(this.qtys[id] || 0)) {
-                this.qtys[id] = Number(this.employeeCount) || 1;
+            this.selected[planId] = true;
+            if (!Number(this.qtys[planId] || 0)) {
+                this.qtys[planId] = 1;
             }
+            this.$nextTick(() => {
+                const input = document.getElementById('plan-qty-' + planId);
+                input?.focus();
+                input?.select?.();
+            });
         },
         goToSummary() {
             if (!this.validateStep3()) return;
-            this.seedQuantitiesForSummary();
             this.step = 4;
         },
         unitPrice(plan) {
@@ -914,23 +941,46 @@ function orgEnroll(cfg) {
             return true;
         },
         validateStep3() {
-            if (this.selectedPlans().length !== 1) {
-                this.showAlert('Select one coverage plan to continue.', 'Choose a plan');
+            if (this.selectedPlans().length < 1) {
+                this.showAlert('Select at least one coverage plan to continue.', 'Choose plans');
+                return false;
+            }
+            const missingQty = this.selectedPlans().some(p => Number(this.qtys[p.id] || 0) < 1);
+            if (missingQty) {
+                this.showAlert('Enter how many employees are on each selected plan (at least 1).', 'Employee counts required');
                 return false;
             }
             return true;
         },
         validateStep4() {
-            if (this.selectedPlanPayload().length !== 1) {
-                this.showAlert('Enter a seat quantity greater than zero for your selected plan.', 'Missing seat quantity');
+            if (this.selectedPlanPayload().length < 1) {
+                this.showAlert('Enter a seat quantity greater than zero for each selected plan.', 'Missing seat quantity');
                 return false;
             }
             return true;
         },
-        prepareSubmit(e) {
-            e.preventDefault();
-            if (!this.authorized) {
-                this.showAlert('Please authorize HERO to contact your organization before continuing to payment.', 'Authorization required');
+        syncFieldsFromDom() {
+            const form = this.$refs.enrollForm;
+            if (!form) return;
+            const val = (name) => (form.querySelector(`[name="${name}"]`)?.value || '').trim();
+            this.companyName = val('company_name') || this.companyName;
+            this.industry = val('industry') || this.industry;
+            this.contactName = val('contact_name') || this.contactName;
+            this.contactEmail = val('contact_email') || this.contactEmail;
+            this.contactPhone = val('contact_phone') || this.contactPhone;
+            this.address = val('address') || this.address;
+            this.notes = val('notes') || this.notes;
+            if (this.$refs.paymentPreferenceInput) {
+                this.$refs.paymentPreferenceInput.value = this.paymentPreference;
+            }
+        },
+        prepareSubmit() {
+            if (this.submitting) {
+                return;
+            }
+            this.syncFieldsFromDom();
+            if (!this.paymentPreference) {
+                this.showAlert('Choose Pay Now or Pay via Wire / Check to continue.', 'Payment method required');
                 return;
             }
             if (!this.validateStep2() || !this.validateStep3() || !this.validateStep4()) {
@@ -954,9 +1004,28 @@ function orgEnroll(cfg) {
                 holder.appendChild(qtyInput);
             });
 
-            this.$refs.authorizedInput.disabled = false;
+            // Ensure Alpine-bound values are written into the form before native submit.
+            const form = this.$refs.enrollForm;
+            if (form) {
+                const set = (name, value) => {
+                    const el = form.querySelector(`[name="${name}"]`);
+                    if (el) el.value = value ?? '';
+                };
+                set('segment', this.segment);
+                set('billing_cycle', this.billingCycle);
+                set('employee_count', String(this.employeeCount || ''));
+                set('payment_preference', this.paymentPreference);
+                set('company_name', this.companyName);
+                set('industry', this.industry);
+                set('contact_name', this.contactName);
+                set('contact_email', this.contactEmail);
+                set('contact_phone', this.contactPhone);
+                set('address', this.address);
+                set('notes', this.notes);
+            }
+
             this.submitting = true;
-            e.target.submit();
+            form.submit();
         },
     };
 }

@@ -72,16 +72,16 @@ class BusinessEnrollmentController extends Controller
                 continue;
             }
 
-            if ($first === '' || $last === '' || $email === '' || empty($row['plan_id'])) {
+            if ($first === '' || $last === '' || empty($row['plan_id'])) {
                 return back()
                     ->withInput()
-                    ->withErrors(['employees' => 'Each employee row needs first name, last name, email, and plan.']);
+                    ->withErrors(['employees' => 'Each employee row needs first name, last name, and plan. Email is optional.']);
             }
 
             $employeeRows[] = [
                 'first_name' => $first,
                 'last_name' => $last,
-                'email' => $email,
+                'email' => $email !== '' ? strtolower($email) : null,
                 'phone' => $row['phone'] ?? null,
                 'date_of_birth' => $row['date_of_birth'] ?? null,
                 'plan_id' => (int) $row['plan_id'],

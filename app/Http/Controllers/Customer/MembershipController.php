@@ -11,6 +11,7 @@ use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Support\HouseholdDependentFormOptions;
 use App\Support\InvoicePdfPresenter;
 use App\Support\MembershipCardPresenter;
+use App\Support\MembershipPaymentHistory;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -313,7 +314,7 @@ class MembershipController extends Controller
         $membership = $this->membershipFor($request);
         abort_unless($membership, 404);
 
-        $payments = $this->buildPaymentHistory($membership);
+        $payments = MembershipPaymentHistory::for($membership);
         $invoice = $payments->firstWhere('invoice', $invoiceRef);
         abort_unless($invoice, 404);
 
@@ -333,7 +334,16 @@ class MembershipController extends Controller
         $membership = $this->membershipFor($request);
         abort_unless($membership, 404);
 
-        $payments = $this->buildPaymentHistory($membership);
+        $payments = MembershipPaymentHistory::for($membership)->map(fn (array $row) => [
+            'invoice' => $row['invoice'],
+            'period' => $row['period'],
+            'paid_at' => $row['paid_at_label'],
+            'amount' => $row['amount_label'],
+            'status' => $row['status'],
+            'description' => $row['description'],
+            'method' => $row['method'],
+            'provider_reference' => $row['provider_reference'],
+        ]);
 
         return view('customer.membership.payments', [
             'membership' => $membership,
@@ -405,23 +415,4 @@ class MembershipController extends Controller
             ->first();
     }
 
-    private function buildPaymentHistory(Membership $membership): Collection
-    {
-        $amount = (float) ($membership->plan?->price_monthly ?? $membership->plan?->price ?? 0);
-        if ($amount <= 0) {
-            $amount = 49;
-        }
-
-        return collect(range(0, 5))->map(function (int $monthOffset) use ($membership, $amount) {
-            $period = now()->startOfMonth()->subMonths($monthOffset);
-
-            return [
-                'invoice' => sprintf('INV-%s-%s', $membership->id, $period->format('Ym')),
-                'period' => $period->format('M Y'),
-                'paid_at' => $period->copy()->addDays(2)->toDateString(),
-                'amount' => number_format($amount, 2),
-                'status' => 'paid',
-            ];
-        });
-    }
 }

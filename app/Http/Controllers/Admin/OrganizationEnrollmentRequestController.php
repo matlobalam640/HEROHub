@@ -16,8 +16,13 @@ class OrganizationEnrollmentRequestController extends Controller
         $status = $request->query('status');
         $segment = $request->query('segment');
 
+        // Org leads = wire/check inquiries (card checkouts create the HR portal after payment, not a sales lead).
         $rows = OrganizationEnrollmentRequest::query()
             ->with('partner')
+            ->where(function ($q) {
+                $q->where('payment_preference', OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE)
+                    ->orWhereNull('payment_preference');
+            })
             ->when($status, fn ($q) => $q->where('status', $status))
             ->when($segment, fn ($q) => $q->where('segment', $segment))
             ->latest()

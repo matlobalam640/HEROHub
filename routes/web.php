@@ -78,6 +78,7 @@ Route::prefix('enroll/organization')->name('public.organization-enrollment.')->g
         ->middleware('throttle:20,1')
         ->name('store');
     Route::get('/thanks/{reference}', [PublicOrganizationEnrollmentController::class, 'thanks'])->name('thanks');
+    Route::get('/inquiry-thanks/{reference}', [PublicOrganizationEnrollmentController::class, 'inquiryThanks'])->name('inquiry-thanks');
     Route::get('/pay/{token}', [GuestOrganizationEnrollmentPaymentController::class, 'show'])->name('pay.show');
     Route::post('/pay/{token}', [GuestOrganizationEnrollmentPaymentController::class, 'submit'])
         ->middleware('throttle:20,1')
@@ -172,8 +173,22 @@ Route::middleware('auth')->group(function () {
         Route::post('/plan-checkout', [BusinessPlanCheckoutController::class, 'store'])->name('plan-checkout.store');
 
         Route::get('/payments', [PaymentHistoryController::class, 'index'])->name('payments.index');
+        Route::post('/payments/upcoming/pay', [PaymentHistoryController::class, 'openUpcomingPay'])
+            ->name('payments.upcoming.pay');
+        Route::post('/payments/upcoming/mark-paid', [PaymentHistoryController::class, 'openUpcomingMarkPaid'])
+            ->name('payments.upcoming.mark-paid');
         Route::get('/payments/invoices/{invoiceNumber}', [PaymentHistoryController::class, 'downloadInvoice'])
             ->name('payments.invoice');
+        Route::get('/payments/invoices/{invoiceNumber}/pay', [PaymentHistoryController::class, 'showPay'])
+            ->name('payments.pay.show');
+        Route::post('/payments/invoices/{invoiceNumber}/pay', [PaymentHistoryController::class, 'submitPay'])
+            ->name('payments.pay.store');
+        Route::get('/payments/invoices/{invoiceNumber}/mark-paid', [PaymentHistoryController::class, 'showMarkPaid'])
+            ->name('payments.mark-paid.show');
+        Route::post('/payments/invoices/{invoiceNumber}/mark-paid', [PaymentHistoryController::class, 'submitMarkPaid'])
+            ->name('payments.mark-paid.store');
+        Route::get('/payments/invoices/{invoiceNumber}/receipt', [PaymentHistoryController::class, 'downloadReceipt'])
+            ->name('payments.receipt');
 
         Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
         Route::get('/employees/add', [EmployeeController::class, 'create'])->name('employees.create');
@@ -226,10 +241,13 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/companies')->name('admin.companies.')->group(function () {
         Route::get('/{company}', [CompanyController::class, 'show'])->name('show');
         Route::get('/{company}/tax-exempt-confirmation.pdf', [CompanyController::class, 'downloadTaxExemptConfirmation'])->name('tax-exempt-confirmation');
+        Route::get('/{company}/payments/{invoiceNumber}/invoice.pdf', [CompanyController::class, 'downloadInvoice'])->name('payments.invoice');
+        Route::get('/{company}/payments/{invoiceNumber}/receipt', [CompanyController::class, 'downloadReceipt'])->name('payments.receipt');
         Route::get('/{company}/drafts/csv-template', [CompanyController::class, 'downloadDraftCsvTemplate'])->name('drafts.csv-template');
         Route::post('/{company}/drafts', [CompanyController::class, 'storeDraft'])->name('drafts.store');
         Route::post('/{company}/drafts/bulk', [CompanyController::class, 'storeDraftsBulk'])->name('drafts.bulk');
         Route::post('/{company}/drafts/csv', [CompanyController::class, 'importDraftsCsv'])->name('drafts.csv');
+        Route::post('/{company}/drafts/activate-paid', [CompanyController::class, 'activatePendingPaid'])->name('drafts.activate-paid');
         Route::delete('/{company}/drafts/{draft}', [CompanyController::class, 'destroyDraft'])->name('drafts.destroy');
         Route::post('/{company}/notify-hr', [CompanyController::class, 'notifyHr'])->name('notify-hr');
     });

@@ -207,7 +207,7 @@ class CoverageInformationTest extends TestCase
 
         $this->actingAs($user)->get(route('customer.membership.coverage'))
             ->assertOk()
-            ->assertSee('Family of 4 plan', false)
+            ->assertSee('Family up to 4 plan', false)
             ->assertSee('First name', false)
             ->assertSee('Passport', false)
             ->assertSee('Medical and evacuation insurance information', false);

@@ -106,6 +106,174 @@ class RecurringCompanyInvoiceService
     }
 
     /**
+     * Create (or return) the next recurring invoice as payable status=due,
+     * including early payment of an upcoming cycle that is not yet past due.
+     */
+    public function openUpcomingInvoice(Company $company): CompanyPayment
+    {
+        $preview = $this->previewNextInvoice($company);
+        if ($preview === null) {
+            $existingDue = CompanyPayment::query()
+                ->where('company_id', $company->id)
+                ->where('status', CompanyPayment::STATUS_DUE)
+                ->orderByDesc('due_at')
+                ->orderByDesc('id')
+                ->first();
+
+            if ($existingDue) {
+                return $existingDue;
+            }
+
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'invoice' => 'No upcoming invoice is available to open for payment.',
+            ]);
+        }
+
+        $existing = CompanyPayment::query()
+            ->where('invoice_number', $preview['invoice_number'])
+            ->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $this->billingService->recalculate($company);
+
+        $payment = CompanyPayment::create([
+            'company_id' => $company->id,
+            'invoice_number' => $preview['invoice_number'],
+            'description' => 'Recurring company invoice — '.$preview['unit_label'].' ('.$preview['interval'].')',
+            'employee_count' => $preview['employee_count'],
+            'billing_interval' => $preview['interval'],
+            'subtotal' => $preview['subtotal'],
+            'tax' => $preview['tax'],
+            'amount' => $preview['total'],
+            'currency' => 'USD',
+            'status' => CompanyPayment::STATUS_DUE,
+            'provider' => CompanyPayment::PROVIDER_RECURRING,
+            'provider_reference' => null,
+            'paid_at' => null,
+            'due_at' => $preview['due_at']->copy()->startOfDay(),
+        ]);
+
+        Log::info('recurring_company_invoice.opened_for_payment', [
+            'company_id' => $company->id,
+            'invoice_number' => $payment->invoice_number,
+            'amount' => $payment->amount,
+            'due_at' => $payment->due_at?->toDateString(),
+        ]);
+
+        return $payment;
+    }
+
+    /**
+     * Preview the next recurring invoice (due or upcoming) without creating a row.
+     *
+     * @return array{
+     *     due_at: Carbon,
+     *     interval: string,
+     *     invoice_number: string,
+     *     employee_count: int,
+     *     subtotal: float,
+     *     tax: float,
+     *     total: float,
+     *     unit_label: string,
+     *     is_due: bool
+     * }|null
+     */
+    public function previewNextInvoice(Company $company, ?Carbon $asOf = null): ?array
+    {
+        $asOf = ($asOf ?? now())->copy()->startOfDay();
+        $interval = $this->resolveInterval($company);
+
+        $dueDate = $this->nextDueDate($company, $asOf);
+        $isDue = $dueDate !== null;
+
+        if ($dueDate === null) {
+            $dueDate = $this->upcomingDueDate($company, $asOf);
+        }
+
+        if ($dueDate === null) {
+            return null;
+        }
+
+        $invoiceNumber = $this->invoiceNumberFor($company, $dueDate);
+        if (CompanyPayment::query()->where('invoice_number', $invoiceNumber)->exists()) {
+            return null;
+        }
+
+        $amounts = $this->billingService->activeEmployeeInvoiceAmounts($company, $interval);
+        if ($amounts['employee_count'] < 1 || $amounts['total'] <= 0) {
+            return null;
+        }
+
+        return [
+            'due_at' => $dueDate->copy()->startOfDay(),
+            'interval' => $interval,
+            'invoice_number' => $invoiceNumber,
+            'employee_count' => $amounts['employee_count'],
+            'subtotal' => $amounts['subtotal'],
+            'tax' => $amounts['tax'],
+            'total' => $amounts['total'],
+            'unit_label' => $amounts['unit_label'],
+            'is_due' => $isDue,
+        ];
+    }
+
+    /**
+     * Next recurring due date after the latest invoice, even if still in the future.
+     */
+    public function upcomingDueDate(Company $company, ?Carbon $asOf = null): ?Carbon
+    {
+        $asOf = ($asOf ?? now())->copy()->startOfDay();
+        $interval = $this->resolveInterval($company);
+
+        $anchor = CompanyPayment::query()
+            ->where('company_id', $company->id)
+            ->orderByDesc('due_at')
+            ->orderByDesc('paid_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($anchor) {
+            $from = $anchor->due_at?->copy()
+                ?? $anchor->paid_at?->copy()
+                ?? $anchor->created_at?->copy();
+            if (! $from) {
+                return null;
+            }
+
+            $candidate = $this->advance($from->startOfDay(), $interval);
+            for ($i = 0; $i < 36; $i++) {
+                $exists = CompanyPayment::query()
+                    ->where('company_id', $company->id)
+                    ->where(function ($query) use ($company, $candidate) {
+                        $query->where('invoice_number', $this->invoiceNumberFor($company, $candidate))
+                            ->orWhere(function ($inner) use ($candidate) {
+                                $inner->whereDate('due_at', $candidate->toDateString())
+                                    ->orWhereDate('paid_at', $candidate->toDateString());
+                            });
+                    })
+                    ->exists();
+
+                if (! $exists) {
+                    return $candidate;
+                }
+
+                $candidate = $this->advance($candidate, $interval);
+            }
+
+            return null;
+        }
+
+        $created = $company->created_at?->copy()?->startOfDay();
+        if (! $created) {
+            return null;
+        }
+
+        return $this->advance($created, $interval);
+    }
+
+    /**
      * Next invoice due date on or before $asOf (null if not due yet / cannot determine).
      */
     public function nextDueDate(Company $company, Carbon $asOf): ?Carbon
