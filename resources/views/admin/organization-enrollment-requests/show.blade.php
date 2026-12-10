@@ -1,15 +1,35 @@
 <x-portal-layout>
     @php
+        $defaultInterval = in_array(($request->billing_cycle ?: 'yearly'), ['yearly', 'monthly', 'onetime'], true)
+            ? ($request->billing_cycle ?: 'yearly')
+            : 'yearly';
         $planRows = collect($request->plan_quantities ?? [])
-            ->map(fn ($line) => [
-                'plan_id' => (int) ($line['plan_id'] ?? 0),
-                'qty' => (int) ($line['qty'] ?? 0),
-                'unit_price' => (float) ($line['unit_price'] ?? 0),
-            ])
+            ->map(function ($line) use ($defaultInterval) {
+                $interval = strtolower((string) ($line['billing_interval'] ?? $defaultInterval));
+                if (! in_array($interval, ['yearly', 'monthly', 'onetime'], true)) {
+                    $interval = $defaultInterval;
+                }
+
+                return [
+                    'plan_id' => (int) ($line['plan_id'] ?? 0),
+                    'qty' => (int) ($line['qty'] ?? 0),
+                    'billing_interval' => $interval,
+                    'auto_renew' => array_key_exists('auto_renew', $line)
+                        ? (bool) $line['auto_renew']
+                        : $interval !== 'onetime',
+                    'unit_price' => (float) ($line['unit_price'] ?? 0),
+                ];
+            })
             ->values()
             ->all();
         if ($planRows === []) {
-            $planRows = [['plan_id' => 0, 'qty' => 0, 'unit_price' => 0]];
+            $planRows = [[
+                'plan_id' => 0,
+                'qty' => 0,
+                'billing_interval' => $defaultInterval,
+                'auto_renew' => $defaultInterval !== 'onetime',
+                'unit_price' => 0,
+            ]];
         }
         $planOptions = $plans->map(fn ($plan) => [
             'id' => (int) $plan->id,
@@ -104,7 +124,9 @@
                         <select id="billing_cycle" name="billing_cycle" x-model="billingCycle" class="mt-1 w-full max-w-xs rounded-xl border-slate-200 shadow-sm">
                             <option value="yearly">Yearly</option>
                             <option value="monthly">Monthly</option>
+                            <option value="onetime">One-time</option>
                         </select>
+                        <p class="mt-1 text-xs text-slate-500">Default for new lines. Each line can override Interval below.</p>
                     </div>
 
                     <div class="overflow-x-auto">
@@ -113,6 +135,8 @@
                                 <tr>
                                     <th class="py-2 pr-3 font-medium">Plan</th>
                                     <th class="py-2 pr-3 font-medium">Employees</th>
+                                    <th class="py-2 pr-3 font-medium">Interval</th>
+                                    <th class="py-2 pr-3 font-medium">Auto renew</th>
                                     <th class="py-2 pr-3 font-medium">Unit</th>
                                     <th class="py-2 pr-3 font-medium">Line</th>
                                     <th class="py-2 font-medium"></th>
@@ -144,6 +168,32 @@
                                                 x-model.number="row.qty"
                                             >
                                         </td>
+                                        <td class="py-2 pr-3">
+                                            <select
+                                                class="w-36 rounded-xl border-slate-200 shadow-sm"
+                                                :name="`plan_quantities[${index}][billing_interval]`"
+                                                x-model="row.billing_interval"
+                                                @change="onIntervalChange(row)"
+                                            >
+                                                <option value="yearly">Yearly</option>
+                                                <option value="monthly">Monthly</option>
+                                                <option value="onetime">One-time</option>
+                                            </select>
+                                        </td>
+                                        <td class="py-2 pr-3">
+                                            <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                                                <input type="hidden" :name="`plan_quantities[${index}][auto_renew]`" value="0">
+                                                <input
+                                                    type="checkbox"
+                                                    class="rounded border-slate-300 text-[color:var(--hero-primary)] focus:ring-[color:var(--hero-primary)]"
+                                                    :name="`plan_quantities[${index}][auto_renew]`"
+                                                    value="1"
+                                                    x-model="row.auto_renew"
+                                                    :disabled="row.billing_interval === 'onetime'"
+                                                >
+                                                <span x-text="row.billing_interval === 'onetime' ? 'N/A' : 'Yes'"></span>
+                                            </label>
+                                        </td>
                                         <td class="py-2 pr-3 text-slate-700" x-text="'$' + unitPrice(row).toFixed(2)"></td>
                                         <td class="py-2 pr-3 font-medium text-slate-900" x-text="'$' + lineTotal(row).toFixed(2)"></td>
                                         <td class="py-2 text-right">
@@ -168,10 +218,18 @@
             @else
                 <ul class="list-disc space-y-1 pl-5 text-sm text-slate-700">
                     @forelse(($request->plan_quantities ?? []) as $line)
+                        @php
+                            $lineInterval = strtolower((string) ($line['billing_interval'] ?? $request->billing_cycle ?: 'yearly'));
+                            $lineAutoRenew = array_key_exists('auto_renew', $line)
+                                ? (bool) $line['auto_renew']
+                                : $lineInterval !== 'onetime';
+                        @endphp
                         <li>
                             {{ $line['code'] ?? ('Plan #'.($line['plan_id'] ?? '—')) }}
                             — {{ $line['name'] ?? '' }}
                             × {{ $line['qty'] ?? 0 }}
+                            · {{ $lineInterval }}
+                            · auto renew {{ $lineAutoRenew ? 'yes' : 'no' }}
                             @ ${{ number_format((float) ($line['unit_price'] ?? 0), 2) }}
                             = ${{ number_format((float) ($line['line_total'] ?? 0), 2) }}
                         </li>
@@ -234,28 +292,49 @@
     <script>
         function orgLeadPlans({ billingCycle, rows, plans, canEdit }) {
             const taxRate = {{ (float) \App\Support\TcaTax::configuredRate() }};
+            const defaultInterval = ['yearly', 'monthly', 'onetime'].includes(billingCycle) ? billingCycle : 'yearly';
+            const emptyRow = () => ({
+                plan_id: 0,
+                qty: 0,
+                billing_interval: defaultInterval,
+                auto_renew: defaultInterval !== 'onetime',
+                unit_price: 0,
+            });
 
             return {
-                billingCycle: billingCycle || 'yearly',
-                rows: Array.isArray(rows) && rows.length ? rows : [{ plan_id: 0, qty: 0, unit_price: 0 }],
+                billingCycle: defaultInterval,
+                rows: Array.isArray(rows) && rows.length ? rows : [emptyRow()],
                 plans: plans || [],
                 canEdit: !!canEdit,
                 addRow() {
-                    this.rows.push({ plan_id: 0, qty: 0, unit_price: 0 });
+                    this.rows.push(emptyRow());
                 },
                 removeRow(index) {
                     if (this.rows.length <= 1) return;
                     this.rows.splice(index, 1);
                 },
+                onIntervalChange(row) {
+                    if (row.billing_interval === 'onetime') {
+                        row.auto_renew = false;
+                    } else if (row.auto_renew === false && row.billing_interval !== 'onetime') {
+                        // leave unchecked if staff turned it off intentionally
+                    }
+                },
                 planFor(row) {
                     return this.plans.find((plan) => Number(plan.id) === Number(row.plan_id)) || null;
+                },
+                rowInterval(row) {
+                    const interval = String(row.billing_interval || this.billingCycle || 'yearly');
+                    return ['yearly', 'monthly', 'onetime'].includes(interval) ? interval : 'yearly';
                 },
                 unitPrice(row) {
                     const plan = this.planFor(row);
                     if (!plan) {
                         return Number(row.unit_price || 0);
                     }
-                    return this.billingCycle === 'monthly' ? Number(plan.price_monthly || 0) : Number(plan.price_yearly || 0);
+                    return this.rowInterval(row) === 'monthly'
+                        ? Number(plan.price_monthly || 0)
+                        : Number(plan.price_yearly || 0);
                 },
                 lineTotal(row) {
                     return this.unitPrice(row) * Math.max(0, Number(row.qty || 0));

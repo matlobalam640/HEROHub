@@ -102,8 +102,18 @@ class OrganizationEnrollmentLeadInvoiceTest extends TestCase
             ->post(route('admin.organization-enrollment-requests.plans', $lead), [
                 'billing_cycle' => 'yearly',
                 'plan_quantities' => [
-                    ['plan_id' => $planA->id, 'qty' => 25],
-                    ['plan_id' => $planB->id, 'qty' => 5],
+                    [
+                        'plan_id' => $planA->id,
+                        'qty' => 25,
+                        'billing_interval' => 'yearly',
+                        'auto_renew' => '1',
+                    ],
+                    [
+                        'plan_id' => $planB->id,
+                        'qty' => 5,
+                        'billing_interval' => 'monthly',
+                        'auto_renew' => '0',
+                    ],
                 ],
             ]);
 
@@ -116,8 +126,13 @@ class OrganizationEnrollmentLeadInvoiceTest extends TestCase
         $this->assertCount(2, $lead->plan_quantities);
         $this->assertSame(25, (int) $lead->plan_quantities[0]['qty']);
         $this->assertSame(5, (int) $lead->plan_quantities[1]['qty']);
+        $this->assertSame('yearly', $lead->plan_quantities[0]['billing_interval']);
+        $this->assertTrue((bool) $lead->plan_quantities[0]['auto_renew']);
+        $this->assertSame('monthly', $lead->plan_quantities[1]['billing_interval']);
+        $this->assertFalse((bool) $lead->plan_quantities[1]['auto_renew']);
+        $this->assertSame('yearly', $lead->billing_cycle);
 
-        $expectedSubtotal = round((32.00 * 25) + (28.00 * 5), 2);
+        $expectedSubtotal = round((32.00 * 25) + (2.90 * 5), 2);
         $expected = TcaTax::split($expectedSubtotal);
         $this->assertEquals($expected['base'], (float) $lead->subtotal);
         $this->assertEquals($expected['tax'], (float) $lead->tax_amount);
