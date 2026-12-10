@@ -19,6 +19,7 @@ class StaffCustomerController extends Controller
         $user->load([
             'memberships' => fn ($q) => $q
                 ->with(['plan', 'company', 'partner', 'primaryMember'])
+                ->latest('created_at')
                 ->orderByDesc('id'),
         ]);
 

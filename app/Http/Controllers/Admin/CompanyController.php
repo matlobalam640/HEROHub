@@ -54,7 +54,8 @@ class CompanyController extends Controller
                         ->orWhereHas('ownerUser', fn ($owner) => $owner->where('email', 'like', '%'.$search.'%'));
                 });
             })
-            ->orderBy('name')
+            ->latest('created_at')
+            ->orderByDesc('id')
             ->paginate(25)
             ->withQueryString();
 
@@ -97,6 +98,7 @@ class CompanyController extends Controller
                         });
                 });
             })
+            ->latest('created_at')
             ->orderByDesc('id')
             ->limit(100)
             ->get();

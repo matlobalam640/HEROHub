@@ -54,6 +54,7 @@ class EmployeeController extends Controller
         $employeesQuery = Membership::query()
             ->with(['plan', 'members', 'accountUser'])
             ->where('company_id', $company->id)
+            ->latest('created_at')
             ->orderByDesc('id');
 
         if ($filter === 'active') {

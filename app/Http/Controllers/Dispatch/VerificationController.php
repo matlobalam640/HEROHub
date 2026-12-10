@@ -34,6 +34,7 @@ class VerificationController extends Controller
                             $cq->where('name', 'like', $escaped);
                         });
                 })
+                ->latest('created_at')
                 ->orderByDesc('id')
                 ->paginate(25)
                 ->withQueryString();
