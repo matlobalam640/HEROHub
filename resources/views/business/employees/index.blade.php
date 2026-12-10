@@ -59,11 +59,19 @@
                 border-color: transparent;
             }
         </style>
-        <nav class="hero-coverage-filter flex flex-wrap gap-2" aria-label="Coverage filter">
-            <a href="{{ route('business.employees.index', ['coverage' => 'all']) }}" @if ($filter === 'all') data-coverage-active @endif>All</a>
-            <a href="{{ route('business.employees.index', ['coverage' => 'active']) }}" @if ($filter === 'active') data-coverage-active @endif>Active</a>
-            <a href="{{ route('business.employees.index', ['coverage' => 'inactive']) }}" @if ($filter === 'inactive') data-coverage-active @endif>Inactive / expired</a>
-        </nav>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <nav class="hero-coverage-filter flex flex-wrap gap-2" aria-label="Coverage filter">
+                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'all', 'q' => $search ?? null])) }}" @if ($filter === 'all') data-coverage-active @endif>All</a>
+                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'active', 'q' => $search ?? null])) }}" @if ($filter === 'active') data-coverage-active @endif>Active</a>
+                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'inactive', 'q' => $search ?? null])) }}" @if ($filter === 'inactive') data-coverage-active @endif>Inactive / expired</a>
+            </nav>
+            <x-listing-search
+                :action="route('business.employees.index')"
+                :value="$search ?? ''"
+                placeholder="Search name, email, membership #, plan…"
+                :preserve="['coverage' => $filter]"
+            />
+        </div>
 
         <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <div class="border-b border-slate-100 px-5 py-4">

@@ -49,6 +49,7 @@ class EmployeeController extends Controller
         if (! in_array($filter, ['all', 'active', 'inactive'], true)) {
             $filter = 'all';
         }
+        $search = trim((string) $request->query('q', ''));
 
         $employeesQuery = Membership::query()
             ->with(['plan', 'members', 'accountUser'])
@@ -61,12 +62,29 @@ class EmployeeController extends Controller
             $employeesQuery->where('status', '!=', 'active');
         }
 
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+            $employeesQuery->where(function ($q) use ($like) {
+                $q->where('membership_number', 'like', $like)
+                    ->orWhere('status', 'like', $like)
+                    ->orWhereHas('plan', fn ($p) => $p->where('name', 'like', $like)->orWhere('code', 'like', $like))
+                    ->orWhereHas('accountUser', fn ($u) => $u->where('email', 'like', $like)->orWhere('name', 'like', $like))
+                    ->orWhereHas('members', function ($m) use ($like) {
+                        $m->where('first_name', 'like', $like)
+                            ->orWhere('last_name', 'like', $like)
+                            ->orWhere('email', 'like', $like)
+                            ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", [$like]);
+                    });
+            });
+        }
+
         $employees = $employeesQuery->get();
 
         return view('business.employees.index', [
             'company' => $company,
             'employees' => $employees,
             'filter' => $filter,
+            'search' => $search,
         ]);
     }
 

@@ -15,6 +15,7 @@ class OrganizationEnrollmentRequestController extends Controller
     {
         $status = $request->query('status');
         $segment = $request->query('segment');
+        $search = trim((string) $request->query('q', ''));
 
         // Org leads = wire/check inquiries (card checkouts create the HR portal after payment, not a sales lead).
         $rows = OrganizationEnrollmentRequest::query()
@@ -25,6 +26,17 @@ class OrganizationEnrollmentRequestController extends Controller
             })
             ->when($status, fn ($q) => $q->where('status', $status))
             ->when($segment, fn ($q) => $q->where('segment', $segment))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('reference', 'like', $like)
+                        ->orWhere('company_name', 'like', $like)
+                        ->orWhere('contact_name', 'like', $like)
+                        ->orWhere('contact_email', 'like', $like)
+                        ->orWhere('contact_phone', 'like', $like)
+                        ->orWhereHas('partner', fn ($p) => $p->where('name', 'like', $like));
+                });
+            })
             ->latest()
             ->paginate(25)
             ->withQueryString();
@@ -33,6 +45,7 @@ class OrganizationEnrollmentRequestController extends Controller
             'rows' => $rows,
             'status' => $status,
             'segment' => $segment,
+            'search' => $search,
         ]);
     }
 

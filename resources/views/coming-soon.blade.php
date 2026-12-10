@@ -20,11 +20,32 @@
             <div class="grid gap-3">
                 @if(isset($preview['rows']))
                     <div class="hero-portal-panel overflow-hidden p-0">
-                        <div class="hero-panel-header border-b border-slate-100 bg-gradient-to-r from-slate-50 to-[color:var(--dashboard-gold-soft)] px-6 py-4">
-                            <div class="text-sm font-semibold text-slate-800">{{ $page === 'memberships' ? 'Membership directory' : 'Sample records' }}</div>
-                            @if($page === 'memberships')
-                                <div class="text-xs text-slate-500">Latest {{ $preview['rows']->count() }} records · link opens detail</div>
-                            @endif
+                        <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-[color:var(--dashboard-gold-soft)] px-6 py-4">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">{{ $page === 'memberships' ? 'Membership directory' : 'Sample records' }}</div>
+                                @if($page === 'memberships')
+                                    <div class="text-xs text-slate-500">
+                                        @if(filled($search ?? null))
+                                            Showing up to {{ $preview['rows']->count() }} matches
+                                        @else
+                                            Latest {{ $preview['rows']->count() }} records · link opens detail
+                                        @endif
+                                    </div>
+                                @elseif(filled($search ?? null))
+                                    <div class="text-xs text-slate-500">Showing up to {{ $preview['rows']->count() }} matches</div>
+                                @endif
+                            </div>
+                            <x-listing-search
+                                :action="route('portal.coming-soon', ['page' => $page])"
+                                :value="$search ?? ''"
+                                :placeholder="match ($page) {
+                                    'memberships' => 'Search membership #, member, email, plan…',
+                                    'customers' => 'Search name, email, membership #…',
+                                    'partners' => 'Search partner name or email…',
+                                    'companies' => 'Search company, city, phone…',
+                                    default => 'Search…',
+                                }"
+                            />
                         </div>
                         <div class="hero-datatable px-2 pb-2">
                             <table class="js-datatable min-w-full divide-y divide-slate-200 text-left text-sm" data-dt-per-page="10">

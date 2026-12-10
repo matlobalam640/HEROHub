@@ -78,9 +78,25 @@ class CompanyController extends Controller
             ->orderBy('name')
             ->get();
 
+        $employeeSearch = trim((string) $request->query('q', ''));
+
         $employees = Membership::query()
             ->with(['plan', 'members'])
             ->where('company_id', $company->id)
+            ->when($employeeSearch !== '', function ($q) use ($employeeSearch) {
+                $like = '%'.$employeeSearch.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('membership_number', 'like', $like)
+                        ->orWhere('status', 'like', $like)
+                        ->orWhereHas('plan', fn ($p) => $p->where('name', 'like', $like)->orWhere('code', 'like', $like))
+                        ->orWhereHas('members', function ($m) use ($like) {
+                            $m->where('first_name', 'like', $like)
+                                ->orWhere('last_name', 'like', $like)
+                                ->orWhere('email', 'like', $like)
+                                ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", [$like]);
+                        });
+                });
+            })
             ->orderByDesc('id')
             ->limit(100)
             ->get();
@@ -104,6 +120,7 @@ class CompanyController extends Controller
             'cart' => $cart,
             'plans' => $plans,
             'employees' => $employees,
+            'employeeSearch' => $employeeSearch,
             'duePayments' => $duePayments,
             'historyPayments' => $historyPayments,
             'upcomingInvoice' => $upcomingInvoice,

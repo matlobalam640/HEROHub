@@ -6,9 +6,16 @@
                 <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">Payment history & invoices</h1>
                 <p class="mt-1 text-sm text-slate-600">Recorded payments for membership {{ $membership->membership_number }}.</p>
             </div>
-            @if ($membership->tax_exempt)
-                <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">Tax exempt (TCA waived)</span>
-            @endif
+            <div class="flex flex-wrap items-center gap-2">
+                <x-listing-search
+                    :action="route('customer.membership.payments')"
+                    :value="$search ?? ''"
+                    placeholder="Search invoice #, description, ref…"
+                />
+                @if ($membership->tax_exempt)
+                    <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">Tax exempt (TCA waived)</span>
+                @endif
+            </div>
         </div>
 
         <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-md shadow-slate-200/50 ring-1 ring-slate-100">

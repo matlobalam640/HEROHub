@@ -38,15 +38,29 @@ class PaymentHistoryController extends Controller
         // Materialize any overdue recurring invoices so HR can pay them now.
         $this->recurringInvoices->generateForCompany($company);
 
-        $payments = CompanyPayment::query()
+        $search = trim((string) $request->query('q', ''));
+
+        $paymentsQuery = CompanyPayment::query()
             ->where('company_id', $company->id)
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('invoice_number', 'like', $like)
+                        ->orWhere('description', 'like', $like)
+                        ->orWhere('provider_reference', 'like', $like)
+                        ->orWhere('status', 'like', $like)
+                        ->orWhere('provider', 'like', $like)
+                        ->orWhere('payment_notes', 'like', $like);
+                });
+            })
             ->orderByRaw('COALESCE(due_at, paid_at, created_at) DESC')
-            ->orderByDesc('id')
-            ->get();
+            ->orderByDesc('id');
+
+        $payments = $paymentsQuery->get();
 
         $duePayments = $payments->filter(fn (CompanyPayment $p) => $p->isDue())->values();
         $historyPayments = $payments->reject(fn (CompanyPayment $p) => $p->isDue())->values();
-        $upcoming = $duePayments->isEmpty()
+        $upcoming = $duePayments->isEmpty() && $search === ''
             ? $this->recurringInvoices->previewNextInvoice($company)
             : null;
 
@@ -56,6 +70,7 @@ class PaymentHistoryController extends Controller
             'historyPayments' => $historyPayments,
             'upcoming' => $upcoming,
             'usaPaymentsEnabled' => UsaPaymentsMembershipCheckoutService::isEnabled(),
+            'search' => $search,
         ]);
     }
 

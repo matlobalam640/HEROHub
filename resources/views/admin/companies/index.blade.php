@@ -33,11 +33,11 @@
         <div class="hero-portal-panel overflow-hidden">
             <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
                 <div class="text-sm font-semibold text-slate-900">Company directory</div>
-                <form method="GET" action="{{ route('admin.companies.index') }}" class="flex gap-2">
-                    <input type="search" name="q" value="{{ $search }}" placeholder="Search name, billing email, HR person…"
-                           class="rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-hero-primary focus:ring-hero-primary">
-                    <button type="submit" class="rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">Search</button>
-                </form>
+                <x-listing-search
+                    :action="route('admin.companies.index')"
+                    :value="$search ?? ''"
+                    placeholder="Search name, billing email, HR person…"
+                />
             </div>
 
             <div class="overflow-x-auto">

@@ -6,7 +6,12 @@
                 <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">Sales &amp; membership status</h1>
                 <p class="mt-1 text-sm text-slate-600">Every enrollment creates a sale row with plan, amount, commission rate, and commission owed.</p>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <x-listing-search
+                    :action="route('partner.sales.index')"
+                    :value="$search ?? ''"
+                    placeholder="Search member, membership #, plan…"
+                />
                 <a href="{{ route('partner.portal') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:border-hero-primary">← Portal</a>
                 <a href="{{ route('partner.enroll.create') }}" class="inline-flex items-center gap-2 rounded-xl bg-hero-primary px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-hero-primary-hover">Enroll</a>
             </div>
