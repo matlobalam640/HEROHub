@@ -163,8 +163,11 @@ class OrganizationEnrollmentRequestController extends Controller
         $result = $service->convertToInvoice($organizationEnrollmentRequest, $httpRequest->user());
 
         return redirect()
-            ->route('admin.companies.show', $result['company']->id)
-            ->with('status', 'Invoice '.$result['payment']->invoice_number.' created for '.$result['company']->name.'. Amount due: $'.number_format((float) $result['payment']->amount, 2).'.');
+            ->route('admin.companies.payments.preview', [
+                $result['company']->id,
+                $result['payment']->invoice_number,
+            ])
+            ->with('status', 'Invoice '.$result['payment']->invoice_number.' created. Review it below, then send it to the company or download the PDF. No email was sent yet.');
     }
 
     public function convert(

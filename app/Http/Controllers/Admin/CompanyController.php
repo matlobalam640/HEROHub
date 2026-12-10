@@ -7,11 +7,13 @@ use App\Models\Company;
 use App\Models\CompanyEmployeeDraft;
 use App\Models\CompanyPayment;
 use App\Models\Membership;
+use App\Models\OrganizationEnrollmentRequest;
 use App\Models\Plan;
 use App\Services\BusinessEnrollmentService;
 use App\Services\BusinessPlanCheckoutService;
 use App\Services\CompanyEmployeeDraftCsvService;
 use App\Services\CompanyEmployeeDraftService;
+use App\Services\CompanyInvoiceDeliveryService;
 use App\Services\RecurringCompanyInvoiceService;
 use App\Support\InvoicePdfPresenter;
 use App\Support\TcaTax;
@@ -32,6 +34,7 @@ class CompanyController extends Controller
         private readonly CompanyEmployeeDraftService $draftService,
         private readonly BusinessEnrollmentService $enrollmentService,
         private readonly RecurringCompanyInvoiceService $recurringInvoices,
+        private readonly CompanyInvoiceDeliveryService $invoiceDelivery,
     ) {}
 
     public function index(Request $request): View
@@ -127,6 +130,45 @@ class CompanyController extends Controller
             'historyPayments' => $historyPayments,
             'upcomingInvoice' => $upcomingInvoice,
         ]);
+    }
+
+    public function previewInvoice(Request $request, Company $company, string $invoiceNumber): View
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $payment = CompanyPayment::query()
+            ->where('company_id', $company->id)
+            ->where('invoice_number', $invoiceNumber)
+            ->firstOrFail();
+
+        $company->loadMissing('ownerUser');
+
+        $enrollment = OrganizationEnrollmentRequest::query()
+            ->where('invoice_number', $payment->invoice_number)
+            ->first();
+
+        return view('admin.companies.invoice-preview', [
+            'company' => $company,
+            'payment' => $payment,
+            'enrollment' => $enrollment,
+            'recipientEmail' => $company->billing_email ?: $company->ownerUser?->email,
+        ]);
+    }
+
+    public function sendInvoice(Request $request, Company $company, string $invoiceNumber): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $payment = CompanyPayment::query()
+            ->where('company_id', $company->id)
+            ->where('invoice_number', $invoiceNumber)
+            ->firstOrFail();
+
+        $result = $this->invoiceDelivery->sendToCompany($company, $payment);
+
+        return redirect()
+            ->route('admin.companies.payments.preview', [$company, $payment->invoice_number])
+            ->with('status', 'Invoice '.$payment->invoice_number.' emailed to '.$result['recipient'].'.');
     }
 
     public function downloadInvoice(Request $request, Company $company, string $invoiceNumber): Response|StreamedResponse|BinaryFileResponse

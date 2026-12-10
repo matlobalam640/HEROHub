@@ -70,7 +70,11 @@
 
         <div class="content">
             <p class="intro">
-                Thank you for your HERO company payment. This invoice confirms payment received for employee coverage.
+                @if ($payment->isDue())
+                    This HERO company invoice is due for employee coverage. Please arrange payment and keep this copy for your records.
+                @else
+                    Thank you for your HERO company payment. This invoice confirms payment received for employee coverage.
+                @endif
             </p>
 
             <table class="meta-grid" cellspacing="0" cellpadding="0">

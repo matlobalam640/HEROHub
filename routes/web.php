@@ -253,6 +253,8 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/companies')->name('admin.companies.')->group(function () {
         Route::get('/{company}', [CompanyController::class, 'show'])->name('show');
         Route::get('/{company}/tax-exempt-confirmation.pdf', [CompanyController::class, 'downloadTaxExemptConfirmation'])->name('tax-exempt-confirmation');
+        Route::get('/{company}/payments/{invoiceNumber}', [CompanyController::class, 'previewInvoice'])->name('payments.preview');
+        Route::post('/{company}/payments/{invoiceNumber}/send', [CompanyController::class, 'sendInvoice'])->name('payments.send');
         Route::get('/{company}/payments/{invoiceNumber}/invoice.pdf', [CompanyController::class, 'downloadInvoice'])->name('payments.invoice');
         Route::get('/{company}/payments/{invoiceNumber}/receipt', [CompanyController::class, 'downloadReceipt'])->name('payments.receipt');
         Route::get('/{company}/drafts/csv-template', [CompanyController::class, 'downloadDraftCsvTemplate'])->name('drafts.csv-template');
