@@ -175,8 +175,16 @@
                                             @endphp
                                             <tr class="hover:bg-slate-50/60">
                                                 <td class="px-6 py-3 text-slate-500">{{ $loop->iteration }}</td>
-                                                <td class="px-6 py-3 font-medium text-slate-800">{{ $row->name }}</td>
-                                                <td class="px-6 py-3 text-slate-600">{{ $row->email }}</td>
+                                                <td class="px-6 py-3 font-medium text-slate-800">
+                                                    <a href="{{ route('portal.customers.show', $row) }}" class="font-semibold text-hero-primary hover:underline">
+                                                        {{ $row->name ?: '—' }}
+                                                    </a>
+                                                </td>
+                                                <td class="px-6 py-3 text-slate-600">
+                                                    <a href="{{ route('portal.customers.show', $row) }}" class="hover:text-hero-primary hover:underline">
+                                                        {{ $row->email }}
+                                                    </a>
+                                                </td>
                                                 <td class="px-6 py-3">
                                                     @if($m)
                                                         <a href="{{ route('portal.membership.show', $m) }}" class="font-mono text-xs font-semibold text-hero-primary hover:underline">
