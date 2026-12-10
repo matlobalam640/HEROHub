@@ -74,8 +74,8 @@
                     { label: '{{ $portalHomeLabel }}', url: '{{ $portalHomeUrl }}' },
                     { label: 'Reports', url: '{{ route('portal.coming-soon', ['page' => 'reports']) }}' },
                     { label: 'Customers', url: '{{ route('portal.coming-soon', ['page' => 'customers']) }}' },
-                    { label: 'My Membership', url: '{{ route('customer.membership') }}' },
                     { label: 'Companies', url: '{{ route('admin.companies.index') }}' },
+                    { label: 'My Membership', url: '{{ route('customer.membership') }}' },
                     { label: 'Coverage Verification', url: '{{ route('dispatch.verification') }}' },
                     @if(auth()->user()->hasAnyRole(['admin', 'dispatch']))
                     { label: 'Walk-in member', url: '{{ route('admin.enrollment.index') }}' },
