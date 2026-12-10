@@ -56,7 +56,13 @@
                     @if (($enrollmentResult['payment_method'] ?? '') === 'email_link' && !empty($enrollmentResult['order_id']))
                         <form method="POST" action="{{ route('admin.household-enrollment.resend-payment-link', $enrollmentResult['order_id']) }}" class="pt-1">
                             @csrf
-                            <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">Resend payment email</button>
+                            <button
+                                type="submit"
+                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
+                            >
+                                <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+                                Resend payment email
+                            </button>
                         </form>
                     @endif
                     @if (!empty($enrollmentResult['payment_url']))
