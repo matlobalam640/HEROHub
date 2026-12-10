@@ -64,6 +64,21 @@ class OrganizationEnrollmentRequestController extends Controller
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'price', 'price_monthly']);
 
+        // Keep any plans already on the lead even if they later become inactive / renamed.
+        $selectedPlanIds = collect($organizationEnrollmentRequest->plan_quantities ?? [])
+            ->pluck('plan_id')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values();
+        $missingPlanIds = $selectedPlanIds->diff($plans->pluck('id'));
+        if ($missingPlanIds->isNotEmpty()) {
+            $extra = Plan::query()
+                ->whereIn('id', $missingPlanIds->all())
+                ->get(['id', 'code', 'name', 'price', 'price_monthly']);
+            $plans = $plans->concat($extra)->unique('id')->values();
+        }
+
         $canEditPlans = ! $organizationEnrollmentRequest->converted_company_id
             && $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_CONVERTED
             && $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_DECLINED
