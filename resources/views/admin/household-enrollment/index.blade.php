@@ -60,7 +60,11 @@
                         </form>
                     @endif
                     @if (!empty($enrollmentResult['payment_url']))
-                        <p class="break-all text-xs text-slate-500">Link: {{ $enrollmentResult['payment_url'] }}</p>
+                        <x-copyable-link
+                            :url="$enrollmentResult['payment_url']"
+                            label="Payment link"
+                            hint="Copy and share via WhatsApp if the client asks for the link outside email."
+                        />
                     @endif
                 </div>
             </div>

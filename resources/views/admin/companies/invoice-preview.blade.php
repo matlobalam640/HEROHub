@@ -94,6 +94,19 @@
                 </p>
             </div>
 
+            @if ($payment->isDue())
+                <x-copyable-link
+                    :url="route('business.payments.pay.show', ['invoiceNumber' => $payment->invoice_number], true)"
+                    label="Company portal pay link"
+                    hint="Share via WhatsApp or copy for HR. They must sign in to the company portal first, then this link opens the invoice payment page."
+                />
+                <x-copyable-link
+                    :url="route('business.payments.index', [], true)"
+                    label="Company invoices page"
+                    hint="Alternate link to the full Payment history & invoices screen after HR signs in."
+                />
+            @endif
+
             <div class="flex flex-wrap gap-3">
                 <a
                     href="{{ route('admin.companies.payments.invoice', [$company, $payment->invoice_number]) }}"

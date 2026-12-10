@@ -212,4 +212,116 @@ class PortalCustomerDetailTest extends TestCase
             ->assertSee('HERO-HH-1', false)
             ->assertSee('$874.50', false);
     }
+
+    public function test_customer_detail_shows_copyable_household_payment_link_when_awaiting_payment(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'Natalie Handal',
+            'email' => 'miquelosa@example.com',
+        ]);
+        $customer->assignRole('customer');
+
+        $token = 'hh-pay-token-copy-test-1234567890';
+        $order = HouseholdOrder::query()->create([
+            'reference' => 'HH-9BYDV7JDPZ',
+            'status' => HouseholdOrder::STATUS_AWAITING_PAYMENT,
+            'payer_first_name' => 'Natalie',
+            'payer_last_name' => 'Handal',
+            'payer_email' => 'miquelosa@example.com',
+            'payer_phone' => '+50937019739',
+            'account_user_id' => $customer->id,
+            'payment_method' => 'email_link',
+            'payment_status' => 'unpaid',
+            'payment_link_token' => $token,
+            'payment_link_expires_at' => now()->addHours(48),
+            'subtotal' => 2795.00,
+            'tax_amount' => 279.50,
+            'total_amount' => 3074.50,
+            'created_by' => $admin->id,
+        ]);
+
+        $payUrl = route('household.pay.show', ['token' => $token], false);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', $customer))
+            ->assertOk()
+            ->assertSee('awaiting payment', false)
+            ->assertSee('Payment link', false)
+            ->assertSee('Copy link', false)
+            ->assertSee($payUrl, false)
+            ->assertSee('Resend payment email', false);
+
+        $this->assertSame(
+            route('household.pay.show', ['token' => $token], true),
+            $order->fresh()->paymentUrl()
+        );
+    }
+
+    public function test_customer_detail_shows_copyable_walk_in_payment_link_when_awaiting_payment(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'Pay Later',
+            'email' => 'pay.later.customer@example.test',
+        ]);
+        $customer->assignRole('customer');
+
+        $plan = Plan::create([
+            'code' => 'WLK-PAY',
+            'name' => 'Walk-in Pay Later Plan',
+            'category' => 'retail',
+            'billing_interval' => 'yearly',
+            'price' => 199.99,
+            'currency' => 'USD',
+            'active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $token = 'walk-in-pay-token-copy-test-1234567890';
+        $membership = Membership::query()->create([
+            'plan_id' => $plan->id,
+            'account_user_id' => $customer->id,
+            'membership_number' => 'HERO-WLK-PAY-1',
+            'status' => Membership::STATUS_INACTIVE,
+            'enrollment_payment_method' => 'email_link',
+            'payment_link_token' => $token,
+            'payment_link_expires_at' => now()->addHours(48),
+            'payment_total_amount' => 219.99,
+        ]);
+        Member::query()->create([
+            'membership_id' => $membership->id,
+            'first_name' => 'Pay',
+            'last_name' => 'Later',
+            'is_primary' => true,
+            'qr_token' => 'qr-walkin-pay-later',
+        ]);
+
+        $payUrl = route('walk-in.pay.show', ['token' => $token], false);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', $customer))
+            ->assertOk()
+            ->assertSee('Walk-in payment link', false)
+            ->assertSee('Copy link', false)
+            ->assertSee($payUrl, false);
+
+        $this->actingAs($admin)
+            ->get(route('portal.membership.show', $membership))
+            ->assertOk()
+            ->assertSee('Payment link', false)
+            ->assertSee('Walk-in payment link', false)
+            ->assertSee($payUrl, false)
+            ->assertSee('Resend payment email', false);
+
+        $this->assertSame(
+            route('walk-in.pay.show', ['token' => $token], true),
+            $membership->fresh()->paymentUrl()
+        );
+        $this->assertTrue($membership->fresh()->isAwaitingEmailPayment());
+    }
 }

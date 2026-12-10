@@ -59,6 +59,13 @@
                             <button type="submit" class="text-sm font-semibold text-hero-primary hover:underline">Resend payment email</button>
                         </form>
                     @endif
+                    @if (!empty($enrollmentResult['payment_url']))
+                        <x-copyable-link
+                            :url="$enrollmentResult['payment_url']"
+                            label="Payment link"
+                            hint="Copy and share via WhatsApp if the client asks for the link outside email."
+                        />
+                    @endif
                     <a href="{{ route('portal.membership.show', ['membership' => $enrollmentResult['membership_id']]) }}"
                        class="inline-flex items-center gap-2 text-sm font-semibold text-hero-primary hover:underline">
                         Open membership record →
