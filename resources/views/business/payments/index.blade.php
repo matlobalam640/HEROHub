@@ -11,7 +11,15 @@
                     </p>
                 @endif
             </div>
-            <a href="{{ route('business.portal') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:border-hero-primary">← Portal</a>
+            <div class="flex flex-wrap items-center gap-2">
+                <x-listing-search
+                    :action="route('business.payments.index')"
+                    :value="$search ?? ''"
+                    placeholder="Search invoice #, description, ref…"
+                    class="sm:justify-end"
+                />
+                <a href="{{ route('business.portal') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:border-hero-primary">← Portal</a>
+            </div>
         </div>
 
         @if (session('status'))

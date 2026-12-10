@@ -16,26 +16,20 @@ class ComingSoonController extends Controller
 {
     public function __invoke(Request $request, string $page)
     {
+        $search = trim((string) $request->query('q', ''));
+
         $preview = match ($page) {
             'companies' => [
-                'rows' => Company::query()->orderBy('name')->limit(100)->get(),
+                'rows' => $this->companyRows($search),
             ],
             'partners' => [
-                'rows' => Partner::query()->orderBy('name')->limit(100)->get(),
+                'rows' => $this->partnerRows($search),
             ],
             'memberships' => [
-                'rows' => Membership::query()
-                    ->with(['plan', 'company', 'accountUser', 'partner', 'primaryMember'])
-                    ->orderByDesc('id')
-                    ->limit(100)
-                    ->get(),
+                'rows' => $this->membershipRows($search),
             ],
             'customers' => [
-                'rows' => User::role('customer')
-                    ->with(['latestMembership.plan'])
-                    ->orderBy('name')
-                    ->limit(100)
-                    ->get(),
+                'rows' => $this->customerRows($search),
             ],
             'reports' => [
                 'stats' => [
@@ -58,16 +52,104 @@ class ComingSoonController extends Controller
             $preview['adminUsers'] = User::query()
                 ->with('roles')
                 ->whereKeyNot($request->user()->id)
+                ->when($search !== '', function ($q) use ($search) {
+                    $like = '%'.$search.'%';
+                    $q->where(function ($inner) use ($like) {
+                        $inner->where('name', 'like', $like)
+                            ->orWhere('email', 'like', $like);
+                    });
+                })
                 ->orderBy('name')
                 ->paginate(25)
+                ->withQueryString()
                 ->withPath(route('portal.coming-soon', ['page' => 'settings']));
         }
 
         return view('coming-soon', [
             'page' => $page,
             'preview' => $preview,
+            'search' => $search,
             'headerMetrics' => $this->headerMetrics($page, $preview),
         ]);
+    }
+
+    private function companyRows(string $search)
+    {
+        return Company::query()
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('city', 'like', $like)
+                        ->orWhere('phone', 'like', $like)
+                        ->orWhere('billing_email', 'like', $like);
+                });
+            })
+            ->orderBy('name')
+            ->limit(100)
+            ->get();
+    }
+
+    private function partnerRows(string $search)
+    {
+        return Partner::query()
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('name', 'like', $like)
+                        ->orWhereHas('user', fn ($u) => $u->where('email', 'like', $like)->orWhere('name', 'like', $like));
+                });
+            })
+            ->orderBy('name')
+            ->limit(100)
+            ->get();
+    }
+
+    private function membershipRows(string $search)
+    {
+        return Membership::query()
+            ->with(['plan', 'company', 'accountUser', 'partner', 'primaryMember'])
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('membership_number', 'like', $like)
+                        ->orWhere('status', 'like', $like)
+                        ->orWhereHas('plan', fn ($p) => $p->where('name', 'like', $like)->orWhere('code', 'like', $like))
+                        ->orWhereHas('company', fn ($c) => $c->where('name', 'like', $like))
+                        ->orWhereHas('partner', fn ($p) => $p->where('name', 'like', $like))
+                        ->orWhereHas('accountUser', fn ($u) => $u->where('email', 'like', $like)->orWhere('name', 'like', $like))
+                        ->orWhereHas('members', function ($m) use ($like) {
+                            $m->where('first_name', 'like', $like)
+                                ->orWhere('last_name', 'like', $like)
+                                ->orWhere('email', 'like', $like)
+                                ->orWhere('phone', 'like', $like)
+                                ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", [$like]);
+                        });
+                });
+            })
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
+    }
+
+    private function customerRows(string $search)
+    {
+        return User::role('customer')
+            ->with(['latestMembership.plan'])
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('email', 'like', $like)
+                        ->orWhereHas('memberships', function ($m) use ($like) {
+                            $m->where('membership_number', 'like', $like)
+                                ->orWhere('status', 'like', $like);
+                        });
+                });
+            })
+            ->orderBy('name')
+            ->limit(100)
+            ->get();
     }
 
     /**

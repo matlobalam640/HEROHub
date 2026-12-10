@@ -1,8 +1,16 @@
 <x-portal-layout>
     <div class="space-y-6">
-        <div>
-            <h1 class="text-2xl font-semibold text-slate-900">Org enrollment leads</h1>
-            <p class="mt-1 text-sm text-slate-600">Website Small Business / Corporate enrollments. Assign a salesperson for commissions.</p>
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-semibold text-slate-900">Org enrollment leads</h1>
+                <p class="mt-1 text-sm text-slate-600">Website Small Business / Corporate enrollments. Assign a salesperson for commissions.</p>
+            </div>
+            <x-listing-search
+                :action="route('admin.organization-enrollment-requests.index')"
+                :value="$search ?? ''"
+                placeholder="Search reference, company, contact…"
+                :preserve="['status' => $status ?? null, 'segment' => $segment ?? null]"
+            />
         </div>
 
         <div class="hero-portal-panel overflow-hidden">

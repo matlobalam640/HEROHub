@@ -369,20 +369,39 @@ class MembershipController extends Controller
         $membership = $this->membershipFor($request);
         abort_unless($membership, 404);
 
-        $payments = MembershipPaymentHistory::for($membership)->map(fn (array $row) => [
-            'invoice' => $row['invoice'],
-            'period' => $row['period'],
-            'paid_at' => $row['paid_at_label'],
-            'amount' => $row['amount_label'],
-            'status' => $row['status'],
-            'description' => $row['description'],
-            'method' => $row['method'],
-            'provider_reference' => $row['provider_reference'],
-        ]);
+        $search = trim((string) $request->query('q', ''));
+        $needle = mb_strtolower($search);
+
+        $payments = MembershipPaymentHistory::for($membership)
+            ->map(fn (array $row) => [
+                'invoice' => $row['invoice'],
+                'period' => $row['period'],
+                'paid_at' => $row['paid_at_label'],
+                'amount' => $row['amount_label'],
+                'status' => $row['status'],
+                'description' => $row['description'],
+                'method' => $row['method'],
+                'provider_reference' => $row['provider_reference'],
+            ])
+            ->when($needle !== '', function ($rows) use ($needle) {
+                return $rows->filter(function (array $payment) use ($needle) {
+                    $haystack = mb_strtolower(implode(' ', [
+                        (string) ($payment['invoice'] ?? ''),
+                        (string) ($payment['description'] ?? ''),
+                        (string) ($payment['status'] ?? ''),
+                        (string) ($payment['method'] ?? ''),
+                        (string) ($payment['provider_reference'] ?? ''),
+                        (string) ($payment['period'] ?? ''),
+                    ]));
+
+                    return str_contains($haystack, $needle);
+                })->values();
+            });
 
         return view('customer.membership.payments', [
             'membership' => $membership,
             'payments' => $payments,
+            'search' => $search,
         ]);
     }
 

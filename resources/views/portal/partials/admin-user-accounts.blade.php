@@ -24,9 +24,16 @@
     }"
     x-on:keydown.escape.window="close()"
 >
-    <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
-        <div class="text-sm font-semibold text-slate-800">{{ __('User accounts') }}</div>
-        <div class="text-xs text-slate-500">{{ __('Remove portal logins. Membership rows stay; account holder is cleared where linked.') }}</div>
+    <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
+        <div>
+            <div class="text-sm font-semibold text-slate-800">{{ __('User accounts') }}</div>
+            <div class="text-xs text-slate-500">{{ __('Remove portal logins. Membership rows stay; account holder is cleared where linked.') }}</div>
+        </div>
+        <x-listing-search
+            :action="route('portal.coming-soon', ['page' => 'settings'])"
+            :value="request('q', '')"
+            placeholder="Search name or email…"
+        />
     </div>
 
     <div class="hero-datatable overflow-x-auto px-2 pb-2">

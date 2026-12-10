@@ -32,6 +32,8 @@
             } elseif ($errors->hasAny(['invoice_reference', 'payment_source', 'receipt', 'payment_notes'])) {
                 $initialPanel = 'markPaid';
             }
+        } elseif (filled($employeeSearch ?? null)) {
+            $initialPanel = 'pending';
         }
     @endphp
     <div class="space-y-6" x-data="adminEmployeeDraftTable(@js($initialPanel))" @keydown.escape.window="closePlanMenu()">
@@ -963,8 +965,13 @@
         </div>
 
         <div x-show="panel === 'pending'" x-cloak class="hero-portal-panel overflow-hidden">
-            <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+            <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
                 <div class="text-sm font-semibold text-slate-900">Active / existing memberships</div>
+                <x-listing-search
+                    :action="route('admin.companies.show', $company)"
+                    :value="$employeeSearch ?? ''"
+                    placeholder="Search member, membership #, plan…"
+                />
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
