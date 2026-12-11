@@ -44,10 +44,7 @@ class HistoricalMemberController extends Controller
             'total' => HistoricalMember::query()->count(),
             'inactive' => HistoricalMember::query()->where('status', HistoricalMember::STATUS_INACTIVE)->count(),
             'reactivated' => HistoricalMember::query()->where('status', HistoricalMember::STATUS_REACTIVATED)->count(),
-            'with_email' => HistoricalMember::query()->whereNotNull('email')->where('email', '!=', '')->count(),
-            'without_email' => HistoricalMember::query()->where(function ($q) {
-                $q->whereNull('email')->orWhere('email', '');
-            })->count(),
+            'linked_existing' => HistoricalMember::query()->where('portal_match', 'linked_existing')->count(),
         ];
 
         return view('admin.historical-members.index', [
@@ -127,12 +124,14 @@ class HistoricalMemberController extends Controller
 
         $prefix = $dryRun ? 'Dry run complete.' : 'Import complete.';
         $message = sprintf(
-            '%s Created %d, updated %d, new purchases %d, linked to existing portal users %d (batch %s).',
+            '%s Created %d, updated %d, new purchases %d, linked to existing portal users %d, skipped no-email rows %d, removed prior no-email members %d (batch %s).',
             $prefix,
             $result['imported'],
             $result['updated'],
             $result['purchases'],
             $result['linked_existing'],
+            $result['skipped_no_email'] ?? 0,
+            $result['removed_no_email'] ?? 0,
             $result['batch']
         );
 
