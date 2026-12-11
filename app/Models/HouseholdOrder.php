@@ -29,6 +29,7 @@ class HouseholdOrder extends Model
         'payer_phone',
         'payer_type',
         'payer_company_name',
+        'company_id',
         'account_user_id',
         'payment_method',
         'payment_status',
@@ -72,6 +73,11 @@ class HouseholdOrder extends Model
     public function accountUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'account_user_id');
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
     }
 
     public function createdBy(): BelongsTo

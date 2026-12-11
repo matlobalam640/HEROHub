@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Company;
 use App\Models\HouseholdOrder;
 use App\Models\HouseholdOrderLine;
 use App\Models\Member;
@@ -161,7 +162,9 @@ class HouseholdEnrollmentService
                 ]);
             }
 
-            return $order->fresh(['lines.plan', 'createdBy', 'accountUser']);
+            $this->syncCompanyForPayer($order, $data);
+
+            return $order->fresh(['lines.plan', 'createdBy', 'accountUser', 'company']);
         });
     }
 
@@ -288,7 +291,9 @@ class HouseholdEnrollmentService
                 ]);
             }
 
-            return $order->fresh(['lines.plan', 'accountUser']);
+            $this->syncCompanyForPayer($order, $data);
+
+            return $order->fresh(['lines.plan', 'accountUser', 'company']);
         });
 
         if ($paymentMethod === 'manual') {
@@ -607,7 +612,7 @@ class HouseholdEnrollmentService
             'membership_number' => $this->membershipNumberGenerator->nextWalkInNumber(),
             'plan_id' => $plan->id,
             'account_user_id' => $user->id,
-            'company_id' => null,
+            'company_id' => $order->company_id,
             'partner_id' => null,
             'household_order_id' => $order->id,
             'coverage_starts_on' => null,
@@ -843,5 +848,89 @@ class HouseholdEnrollmentService
         $user->assignRole('customer');
 
         return [$user, true];
+    }
+
+    /**
+     * When the household payer is a company, ensure a Companies directory row exists and is linked.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function syncCompanyForPayer(HouseholdOrder $order, array $data): void
+    {
+        $payerType = ($data['payer_type'] ?? $order->payer_type) === HouseholdOrder::PAYER_TYPE_COMPANY
+            ? HouseholdOrder::PAYER_TYPE_COMPANY
+            : HouseholdOrder::PAYER_TYPE_INDIVIDUAL;
+
+        if ($payerType !== HouseholdOrder::PAYER_TYPE_COMPANY) {
+            if ($order->company_id !== null) {
+                $order->forceFill(['company_id' => null])->save();
+            }
+
+            return;
+        }
+
+        $companyName = trim((string) ($data['payer_company_name'] ?? $order->payer_company_name ?? ''));
+        if ($companyName === '') {
+            throw ValidationException::withMessages([
+                'payer_company_name' => 'Company name is required when the payer is a company.',
+            ]);
+        }
+
+        $email = strtolower(trim((string) ($data['payer_email'] ?? $order->payer_email ?? '')));
+        $firstName = trim((string) ($data['payer_first_name'] ?? $order->payer_first_name ?? ''));
+        $lastName = trim((string) ($data['payer_last_name'] ?? $order->payer_last_name ?? ''));
+        $phone = isset($data['payer_phone'])
+            ? (trim((string) $data['payer_phone']) ?: null)
+            : $order->payer_phone;
+
+        $company = null;
+        if ($order->company_id) {
+            $company = Company::query()->find($order->company_id);
+        }
+
+        if (! $company && $email !== '') {
+            $company = Company::query()
+                ->whereRaw('LOWER(billing_email) = ?', [$email])
+                ->orderByDesc('id')
+                ->first();
+        }
+
+        $attrs = [
+            'name' => $companyName,
+            'billing_email' => $email !== '' ? $email : null,
+            'billing_contact_first_name' => $firstName !== '' ? $firstName : null,
+            'billing_contact_last_name' => $lastName !== '' ? $lastName : null,
+            'billing_phone' => $phone,
+            'phone' => $phone,
+            'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
+            'activated_at' => now(),
+        ];
+
+        if ($order->account_user_id && ! ($company?->owner_user_id)) {
+            $attrs['owner_user_id'] = $order->account_user_id;
+        }
+
+        if ($company) {
+            if (! $company->activated_at) {
+                $attrs['activated_at'] = now();
+            } else {
+                unset($attrs['activated_at']);
+            }
+            $company->forceFill($attrs)->save();
+        } else {
+            $company = Company::create($attrs);
+        }
+
+        if ($order->company_id !== $company->id) {
+            $order->forceFill(['company_id' => $company->id])->save();
+        }
+
+        if (! empty($data['tax_exempt'])) {
+            $company->forceFill([
+                'tax_exempt' => true,
+                'tax_exempt_set_at' => $company->tax_exempt_set_at ?? now(),
+                'tax_exempt_set_by' => $data['tax_exempt_set_by'] ?? $company->tax_exempt_set_by,
+            ])->save();
+        }
     }
 }

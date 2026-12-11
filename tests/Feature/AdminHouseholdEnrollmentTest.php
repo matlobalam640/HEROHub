@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Company;
 use App\Models\HouseholdOrder;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
+use App\Services\BusinessEnrollmentService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -127,6 +129,18 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $this->assertNotNull($draft);
         $this->assertSame(HouseholdOrder::PAYER_TYPE_COMPANY, $draft->payer_type);
         $this->assertSame('Acme Holdings LLC', $draft->payer_company_name);
+        $this->assertNotNull($draft->company_id);
+
+        $company = Company::query()->find($draft->company_id);
+        $this->assertNotNull($company);
+        $this->assertSame('Acme Holdings LLC', $company->name);
+        $this->assertSame('pat.manager@acme.test', $company->billing_email);
+        $this->assertSame(BusinessEnrollmentService::STATUS_ACTIVE, $company->enrollment_status);
+
+        $this->actingAs($admin)
+            ->get(route('admin.companies.index'))
+            ->assertOk()
+            ->assertSee('Acme Holdings LLC', false);
 
         $this->actingAs($admin)
             ->get(route('admin.household-enrollment.index'))
@@ -207,6 +221,7 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $this->assertTrue($draft->isDraft());
         $this->assertSame(HouseholdOrder::PAYER_TYPE_INDIVIDUAL, $draft->payer_type);
         $this->assertNull($draft->payer_company_name);
+        $this->assertNull($draft->company_id);
         $this->assertNull($draft->account_user_id);
         $this->assertSame(1, $draft->lines()->count());
         $this->assertSame(0, User::query()->where('email', 'draft.payer@example.com')->count());
