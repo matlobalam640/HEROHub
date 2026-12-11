@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Membership;
 use App\Models\Partner;
 use App\Models\User;
+use App\Support\ListingPerPage;
 use App\Support\ListingSort;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -70,8 +71,9 @@ class ComingSoonController extends Controller
                 'id' => 'id',
             ], 'created_at', 'desc');
 
+            $perPage = ListingPerPage::resolve($request, 25);
             $preview['adminUsers'] = $adminUsersQuery
-                ->paginate(25)
+                ->paginate($perPage)
                 ->withQueryString()
                 ->withPath(route('portal.coming-soon', ['page' => 'settings']));
         }
@@ -82,6 +84,7 @@ class ComingSoonController extends Controller
             'search' => $search,
             'headerMetrics' => $this->headerMetrics($page, $preview),
             'listingSort' => $listingSort,
+            'perPageDefault' => 25,
         ]);
     }
 

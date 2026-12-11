@@ -80,11 +80,12 @@
                     </tbody>
                 </table>
             </div>
-            @if ($campaigns->hasPages())
-                <div class="border-t border-slate-100 px-4 py-3 sm:px-6">
-                    {{ $campaigns->links() }}
-                </div>
-            @endif
+            <div class="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <x-listing-per-page :default="$perPageDefault ?? 25" :paginator="$campaigns" />
+                @if ($campaigns->hasPages())
+                    <div>{{ $campaigns->links() }}</div>
+                @endif
+            </div>
         </div>
     </div>
 </x-portal-layout>

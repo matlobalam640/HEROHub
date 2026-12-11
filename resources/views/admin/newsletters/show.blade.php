@@ -147,9 +147,12 @@
                                 </tbody>
                             </table>
                         </div>
-                        @if ($recipients->hasPages())
-                            <div class="border-t border-slate-100 px-4 py-3">{{ $recipients->links() }}</div>
-                        @endif
+                        <div class="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <x-listing-per-page :default="$recipientsPerPageDefault ?? 50" :paginator="$recipients" page-name="recipients_page" />
+                            @if ($recipients->hasPages())
+                                <div>{{ $recipients->links() }}</div>
+                            @endif
+                        </div>
                     </div>
                 @endif
             </div>

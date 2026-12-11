@@ -116,6 +116,9 @@
                         @if (! empty($listingSort['direction']))
                             <input type="hidden" name="direction" value="{{ $listingSort['direction'] }}">
                         @endif
+                        @if (request()->filled('per_page'))
+                            <input type="hidden" name="per_page" value="{{ request('per_page') }}">
+                        @endif
                         <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Search name, email, phone, company…"
                                class="min-w-[14rem] flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm">
                         <button type="submit" class="rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">Filter</button>
@@ -295,9 +298,12 @@
                     </tbody>
                 </table>
             </div>
-            @if ($rows->hasPages())
-                <div class="border-t border-slate-100 px-4 py-3">{{ $rows->links() }}</div>
-            @endif
+            <div class="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <x-listing-per-page :default="$perPageDefault ?? 40" :paginator="$rows" />
+                @if ($rows->hasPages())
+                    <div>{{ $rows->links() }}</div>
+                @endif
+            </div>
         </div>
     </div>
 

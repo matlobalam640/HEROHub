@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\HistoricalMember;
 use App\Services\HistoricalMemberImportService;
 use App\Services\NewsletterCampaignService;
+use App\Support\ListingPerPage;
 use App\Support\ListingSort;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -58,13 +59,16 @@ class HistoricalMemberController extends Controller
             'linked_existing' => HistoricalMember::query()->where('portal_match', 'linked_existing')->count(),
         ];
 
+        $perPage = ListingPerPage::resolve($request, 40);
+
         return view('admin.historical-members.index', [
-            'rows' => $query->paginate(40)->withQueryString(),
+            'rows' => $query->paginate($perPage)->withQueryString(),
             'filters' => $filters,
             'filteredEmailCount' => $filteredEmailCount,
             'planCodes' => $planCodes,
             'stats' => $stats,
             'listingSort' => $listingSort,
+            'perPageDefault' => 40,
             'categories' => [
                 'all' => 'All categories',
                 HistoricalMember::CATEGORY_RETAIL_LOCAL => 'Retail – Local',

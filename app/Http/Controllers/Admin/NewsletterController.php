@@ -7,6 +7,7 @@ use App\Models\NewsletterCampaign;
 use App\Services\NewsletterAudienceService;
 use App\Services\NewsletterCampaignService;
 use App\Services\NewsletterTemplateService;
+use App\Support\ListingPerPage;
 use App\Support\ListingSort;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -39,11 +40,13 @@ class NewsletterController extends Controller
             'id' => 'id',
         ], 'id', 'desc');
 
-        $campaigns = $campaignsQuery->paginate(25)->withQueryString();
+        $perPage = ListingPerPage::resolve($request, 25);
+        $campaigns = $campaignsQuery->paginate($perPage)->withQueryString();
 
         return view('admin.newsletters.index', [
             'campaigns' => $campaigns,
             'listingSort' => $listingSort,
+            'perPageDefault' => 25,
         ]);
     }
 
@@ -114,9 +117,11 @@ class NewsletterController extends Controller
             $audienceSample = $preview['sample'];
         }
 
+        $recipientsPerPage = ListingPerPage::resolve($request, 50);
         $recipients = $newsletter->recipients()
             ->orderBy('id')
-            ->paginate(50, ['*'], 'recipients_page');
+            ->paginate($recipientsPerPage, ['*'], 'recipients_page')
+            ->withQueryString();
 
         return view('admin.newsletters.show', [
             'campaign' => $newsletter,
@@ -125,6 +130,7 @@ class NewsletterController extends Controller
             'recipients' => $recipients,
             'templates' => $this->templates->templates(),
             'canManage' => $request->user()?->hasRole('admin') ?? false,
+            'recipientsPerPageDefault' => 50,
         ]);
     }
 

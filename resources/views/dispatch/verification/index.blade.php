@@ -140,11 +140,12 @@
                         </table>
                     </div>
 
-                    @if($memberships->hasPages())
-                        <div class="mt-4 border-t border-slate-100 pt-4">
-                            {{ $memberships->links() }}
-                        </div>
-                    @endif
+                    <div class="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                        <x-listing-per-page :default="$perPageDefault ?? 25" :paginator="$memberships" />
+                        @if($memberships->hasPages())
+                            <div>{{ $memberships->links() }}</div>
+                        @endif
+                    </div>
                 @endif
             </div>
         </div>

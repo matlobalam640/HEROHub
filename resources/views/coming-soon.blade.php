@@ -272,6 +272,7 @@
                                     @include('portal.partials.admin-user-accounts', [
                                         'users' => $preview['adminUsers'],
                                         'listingSort' => $listingSort ?? null,
+                                        'perPageDefault' => $perPageDefault ?? 25,
                                     ])
                                 </div>
                             @endisset
