@@ -56,13 +56,17 @@ class OrganizationEnrollmentRequestController extends Controller
         $organizationEnrollmentRequest->load(['partner', 'assignedBy', 'convertedCompany', 'convertedBy']);
 
         $catalogPrefix = $organizationEnrollmentRequest->planCategory() === 'corporate' ? 'HC-' : 'HB-';
+        $planColumns = [
+            'id', 'code', 'name', 'category', 'price', 'price_monthly',
+            'included_members', 'max_members', 'addon_price_yearly',
+        ];
         $plans = Plan::query()
             ->where('category', $organizationEnrollmentRequest->planCategory())
             ->where('active', true)
             ->where('code', 'like', $catalogPrefix.'%')
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get(['id', 'code', 'name', 'price', 'price_monthly']);
+            ->get($planColumns);
 
         // Keep any plans already on the lead even if they later become inactive / renamed.
         $selectedPlanIds = collect($organizationEnrollmentRequest->plan_quantities ?? [])
@@ -75,7 +79,7 @@ class OrganizationEnrollmentRequestController extends Controller
         if ($missingPlanIds->isNotEmpty()) {
             $extra = Plan::query()
                 ->whereIn('id', $missingPlanIds->all())
-                ->get(['id', 'code', 'name', 'price', 'price_monthly']);
+                ->get($planColumns);
             $plans = $plans->concat($extra)->unique('id')->values();
         }
 
@@ -149,6 +153,7 @@ class OrganizationEnrollmentRequestController extends Controller
             'plan_quantities.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
             'plan_quantities.*.qty' => ['required', 'integer', 'min:0', 'max:100000'],
             'plan_quantities.*.billing_interval' => ['nullable', Rule::in(['yearly', 'monthly', 'onetime'])],
+            'plan_quantities.*.family_size' => ['nullable', 'integer', 'min:4', 'max:6'],
             'plan_quantities.*.auto_renew' => ['nullable'],
         ]);
 
@@ -158,6 +163,9 @@ class OrganizationEnrollmentRequestController extends Controller
                 $interval = $validated['billing_cycle'];
             }
             $validated['plan_quantities'][$index]['billing_interval'] = $interval;
+            if (isset($row['family_size']) && (int) $row['family_size'] > 0) {
+                $validated['plan_quantities'][$index]['family_size'] = (int) $row['family_size'];
+            }
             // Unchecked boxes may omit the field or arrive as "0" from the hidden input.
             $validated['plan_quantities'][$index]['auto_renew'] = $interval === 'onetime'
                 ? false

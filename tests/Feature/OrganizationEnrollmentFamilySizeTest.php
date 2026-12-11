@@ -1,0 +1,171 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\OrganizationEnrollmentRequest;
+use App\Models\Plan;
+use App\Models\User;
+use App\Support\TcaTax;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class OrganizationEnrollmentFamilySizeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createFamilyPlan(array $overrides = []): Plan
+    {
+        return Plan::create(array_merge([
+            'code' => 'HB-04B',
+            'name' => 'Executive Plan - Family',
+            'category' => 'business',
+            'tier' => 'executive',
+            'sort_order' => 60,
+            'billing_interval' => 'yearly',
+            'price' => 625.00,
+            'price_monthly' => 65.00,
+            'included_members' => 4,
+            'max_members' => 6,
+            'addon_price_yearly' => 122.00,
+            'currency' => 'USD',
+            'active' => true,
+        ], $overrides));
+    }
+
+    public function test_family_plan_unit_prices_for_sizes_4_5_6(): void
+    {
+        $plan = $this->createFamilyPlan();
+
+        $this->assertTrue($plan->isOrganizationFamilyPlan());
+        $this->assertSame([4, 5, 6], $plan->organizationFamilySizes());
+        $this->assertEquals(625.00, $plan->unitPriceForFamilySize(4, 'yearly'));
+        $this->assertEquals(747.00, $plan->unitPriceForFamilySize(5, 'yearly'));
+        $this->assertEquals(869.00, $plan->unitPriceForFamilySize(6, 'yearly'));
+        $this->assertEquals(65.00, $plan->unitPriceForFamilySize(4, 'monthly'));
+        $this->assertEquals(75.17, $plan->unitPriceForFamilySize(5, 'monthly')); // 65 + round(122/12, 2)
+        $this->assertEquals(85.34, $plan->unitPriceForFamilySize(6, 'monthly'));
+    }
+
+    public function test_admin_can_save_multiple_family_sizes_on_org_lead(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $plan = $this->createFamilyPlan();
+        $tax = TcaTax::split(625.00);
+
+        $lead = OrganizationEnrollmentRequest::query()->create([
+            'reference' => 'OER-FAMSIZE01',
+            'segment' => OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS,
+            'status' => OrganizationEnrollmentRequest::STATUS_SUBMITTED,
+            'company_name' => 'Family Size Co',
+            'contact_name' => 'Alex Contact',
+            'contact_email' => 'alex@familysize.test',
+            'employee_count' => 10,
+            'billing_cycle' => 'yearly',
+            'plan_quantities' => [[
+                'plan_id' => $plan->id,
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'qty' => 1,
+                'unit_price' => 625.00,
+                'line_total' => 625.00,
+            ]],
+            'subtotal' => $tax['base'],
+            'tax_amount' => $tax['tax'],
+            'total_amount' => $tax['total'],
+            'authorized' => true,
+            'payment_preference' => OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE,
+            'payment_status' => 'awaiting_wire',
+            'source' => 'website',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.organization-enrollment-requests.plans', $lead), [
+                'billing_cycle' => 'yearly',
+                'plan_quantities' => [
+                    ['plan_id' => $plan->id, 'qty' => 2, 'family_size' => 4, 'billing_interval' => 'yearly', 'auto_renew' => '1'],
+                    ['plan_id' => $plan->id, 'qty' => 1, 'family_size' => 5, 'billing_interval' => 'yearly', 'auto_renew' => '1'],
+                    ['plan_id' => $plan->id, 'qty' => 3, 'family_size' => 6, 'billing_interval' => 'yearly', 'auto_renew' => '0'],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $lead->refresh();
+        $this->assertCount(3, $lead->plan_quantities);
+        $this->assertSame(6, $lead->employee_count); // 2+1+3 packages
+        $this->assertSame(4, (int) $lead->plan_quantities[0]['family_size']);
+        $this->assertEquals(625.00, (float) $lead->plan_quantities[0]['unit_price']);
+        $this->assertSame(5, (int) $lead->plan_quantities[1]['family_size']);
+        $this->assertEquals(747.00, (float) $lead->plan_quantities[1]['unit_price']);
+        $this->assertSame(6, (int) $lead->plan_quantities[2]['family_size']);
+        $this->assertEquals(869.00, (float) $lead->plan_quantities[2]['unit_price']);
+
+        $expectedSubtotal = round((625.00 * 2) + (747.00 * 1) + (869.00 * 3), 2);
+        $expected = TcaTax::split($expectedSubtotal);
+        $this->assertEquals($expected['base'], (float) $lead->subtotal);
+        $this->assertEquals($expected['total'], (float) $lead->total_amount);
+        $this->assertStringContainsString('Family of up to 4', (string) $lead->plan_quantities[0]['name']);
+        $this->assertStringContainsString('Family of 5', (string) $lead->plan_quantities[1]['name']);
+        $this->assertStringContainsString('Family of 6', (string) $lead->plan_quantities[2]['name']);
+    }
+
+    public function test_public_enrollment_page_exposes_family_size_options(): void
+    {
+        $this->createFamilyPlan([
+            'code' => 'HB-03B',
+            'name' => 'Manager Plan - Family',
+            'tier' => 'manager',
+            'price' => 250.00,
+            'price_monthly' => 26.00,
+            'addon_price_yearly' => 32.50,
+            'sort_order' => 40,
+        ]);
+        $this->createFamilyPlan();
+
+        $html = $this->get(route('public.organization-enrollment.create'))
+            ->assertOk()
+            ->assertSee('Select Coverage Plans', false)
+            ->getContent();
+
+        $this->assertStringContainsString('Family of up to 4', $html);
+        $this->assertStringContainsString('is_family', $html);
+        $this->assertStringContainsString('family_options', $html);
+    }
+
+    public function test_public_enrollment_accepts_family_size_quantities(): void
+    {
+        $plan = $this->createFamilyPlan();
+
+        $response = $this->post(route('public.organization-enrollment.store'), [
+            'segment' => OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS,
+            'company_name' => 'Public Family Co',
+            'industry' => 'Technology',
+            'contact_name' => 'Sam Lead',
+            'contact_email' => 'sam@publicfamily.test',
+            'contact_phone' => '555-0199',
+            'address' => '1 Main St',
+            'employee_count' => 50,
+            'billing_cycle' => 'yearly',
+            'payment_preference' => OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE,
+            'authorized' => '1',
+            'plan_quantities' => [
+                ['plan_id' => $plan->id, 'qty' => 2, 'family_size' => 4],
+                ['plan_id' => $plan->id, 'qty' => 1, 'family_size' => 6],
+            ],
+        ]);
+
+        $lead = OrganizationEnrollmentRequest::query()->where('company_name', 'Public Family Co')->first();
+        $this->assertNotNull($lead);
+        $response->assertRedirect(route('public.organization-enrollment.inquiry-thanks', ['reference' => $lead->reference]));
+
+        $this->assertCount(2, $lead->plan_quantities);
+        $this->assertSame(50, $lead->employee_count); // company size from the form
+        $this->assertSame(3, (int) collect($lead->plan_quantities)->sum('qty'));
+        $this->assertSame(4, (int) $lead->plan_quantities[0]['family_size']);
+        $this->assertSame(6, (int) $lead->plan_quantities[1]['family_size']);
+        $expectedSubtotal = round((625.00 * 2) + (869.00 * 1), 2);
+        $this->assertEquals($expectedSubtotal, (float) $lead->subtotal);
+    }
+}

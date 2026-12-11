@@ -45,6 +45,7 @@ class PublicOrganizationEnrollmentController extends Controller
             'plan_quantities' => ['required', 'array', 'min:1'],
             'plan_quantities.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
             'plan_quantities.*.qty' => ['required', 'integer', 'min:0', 'max:100000'],
+            'plan_quantities.*.family_size' => ['nullable', 'integer', 'min:4', 'max:6'],
             'payment_preference' => ['required', Rule::in([
                 OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_CARD,
                 OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE,
@@ -108,7 +109,20 @@ class PublicOrganizationEnrollmentController extends Controller
             ->where('code', 'like', $prefix.'%')
             ->orderBy('sort_order')
             ->orderBy('code')
-            ->get(['id', 'code', 'name', 'tier', 'price', 'price_monthly', 'features', 'min_members']);
+            ->get([
+                'id',
+                'code',
+                'name',
+                'tier',
+                'category',
+                'price',
+                'price_monthly',
+                'features',
+                'min_members',
+                'max_members',
+                'included_members',
+                'addon_price_yearly',
+            ]);
     }
 
     /**

@@ -226,28 +226,35 @@
 <script>document.querySelector('.hero-site-brand-bar')?.classList.add('enroll-brand-bar');</script>
 
 @php
-    $sbPlans = $smallBusinessPlans->map(fn ($p) => [
-        'id' => $p->id,
-        'code' => $p->code,
-        'name' => $p->name,
-        'tier' => $p->tier,
-        'price' => (float) ($p->price ?? 0),
-        'price_monthly' => (float) ($p->price_monthly ?? 0),
-        'features' => is_array($p->features) ? array_values($p->features) : [],
-        'min_members' => (int) ($p->min_members ?? 0),
-        'qty_label' => str_contains(strtolower((string) $p->name), 'family') ? 'Number of members' : 'Number of employees',
-    ])->values();
-    $corpPlans = $corporatePlans->map(fn ($p) => [
-        'id' => $p->id,
-        'code' => $p->code,
-        'name' => $p->name,
-        'tier' => $p->tier,
-        'price' => (float) ($p->price ?? 0),
-        'price_monthly' => (float) ($p->price_monthly ?? 0),
-        'features' => is_array($p->features) ? array_values($p->features) : [],
-        'min_members' => (int) ($p->min_members ?? 0),
-        'qty_label' => str_contains(strtolower((string) $p->name), 'family') ? 'Number of members' : 'Number of employees',
-    ])->values();
+    $mapOrgPlan = function ($p) {
+        $isFamily = $p->isOrganizationFamilyPlan();
+        $sizes = $isFamily ? $p->organizationFamilySizes() : [];
+        $familyOptions = [];
+        foreach ($sizes as $size) {
+            $familyOptions[] = [
+                'size' => $size,
+                'label' => $p->familySizeLabel($size),
+                'price_yearly' => $p->unitPriceForFamilySize($size, 'yearly'),
+                'price_monthly' => $p->unitPriceForFamilySize($size, 'monthly'),
+            ];
+        }
+
+        return [
+            'id' => $p->id,
+            'code' => $p->code,
+            'name' => $p->name,
+            'tier' => $p->tier,
+            'price' => (float) ($p->price ?? 0),
+            'price_monthly' => (float) ($p->price_monthly ?? 0),
+            'features' => is_array($p->features) ? array_values($p->features) : [],
+            'min_members' => (int) ($p->min_members ?? 0),
+            'is_family' => $isFamily,
+            'family_options' => $familyOptions,
+            'qty_label' => $isFamily ? 'Family packages' : 'Number of employees',
+        ];
+    };
+    $sbPlans = $smallBusinessPlans->map($mapOrgPlan)->values();
+    $corpPlans = $corporatePlans->map($mapOrgPlan)->values();
     $taxRate = \App\Support\TcaTax::configuredRate();
 @endphp
 
@@ -532,7 +539,8 @@
                 <h2 class="enroll-title font-display text-xl font-extrabold">Select Coverage Plans</h2>
                 <p class="mt-2 text-sm text-slate-600">
                     Select one or more plans for your
-                    <span x-text="segmentLabel().toLowerCase()"></span> enrollment, then enter how many employees are on each selected plan.
+                    <span x-text="segmentLabel().toLowerCase()"></span> enrollment, then enter seat quantities.
+                    For Manager/Executive Family plans, choose quantities for Family of up to 4, Family of 5, and Family of 6.
                     Company size from step 1: <strong x-text="employeeCount"></strong> employees.
                     Seats assigned so far: <strong x-text="assignedSeats()"></strong>.
                 </p>
@@ -578,21 +586,62 @@
                             </template>
                         </ul>
                         <div class="plan-pick-card__qty" x-show="!!selected[plan.id]" x-cloak @click.stop>
-                            <label class="enroll-label" :for="'plan-qty-' + plan.id">
-                                Number of employees on this plan <span class="req">*</span>
-                            </label>
-                            <div class="enroll-field max-w-[14rem]">
-                                <i class="fa-solid fa-users"></i>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    :id="'plan-qty-' + plan.id"
-                                    class="enroll-input"
-                                    :placeholder="plan.qty_label || 'Employees'"
-                                    x-model.number="qtys[plan.id]"
-                                    @click.stop
-                                >
-                            </div>
+                            <template x-if="!plan.is_family">
+                                <div>
+                                    <label class="enroll-label" :for="'plan-qty-' + plan.id">
+                                        Number of employees on this plan <span class="req">*</span>
+                                    </label>
+                                    <div class="enroll-field max-w-[14rem]">
+                                        <i class="fa-solid fa-users"></i>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            :id="'plan-qty-' + plan.id"
+                                            class="enroll-input"
+                                            :placeholder="plan.qty_label || 'Employees'"
+                                            x-model.number="qtys[plan.id]"
+                                            @click.stop
+                                        >
+                                    </div>
+                                </div>
+                            </template>
+                            <template x-if="plan.is_family">
+                                <div class="space-y-3">
+                                    <div class="enroll-label">Family membership quantities <span class="req">*</span></div>
+                                    <p class="text-xs text-slate-500">Enter how many packages of each family size you need. You can use more than one size.</p>
+                                    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                                        <table class="min-w-full text-left text-sm">
+                                            <thead class="bg-[#f4f6fa] text-[0.68rem] uppercase tracking-wide text-slate-500">
+                                                <tr>
+                                                    <th class="px-3 py-2">Family membership</th>
+                                                    <th class="px-3 py-2">Yearly</th>
+                                                    <th class="px-3 py-2">Monthly</th>
+                                                    <th class="px-3 py-2">Quantity</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <template x-for="opt in plan.family_options" :key="plan.id + '-' + opt.size">
+                                                    <tr class="border-t border-slate-100">
+                                                        <td class="px-3 py-2 font-medium text-slate-800" x-text="opt.label"></td>
+                                                        <td class="px-3 py-2">$<span x-text="Number(opt.price_yearly || 0).toFixed(2)"></span></td>
+                                                        <td class="px-3 py-2">$<span x-text="Number(opt.price_monthly || 0).toFixed(2)"></span></td>
+                                                        <td class="px-3 py-2">
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                class="enroll-input !min-h-[2.25rem] !py-1 !pl-3 w-24"
+                                                                :id="'plan-family-qty-' + plan.id + '-' + opt.size"
+                                                                x-model.number="familyQtys[plan.id][opt.size]"
+                                                                @click.stop
+                                                            >
+                                                        </td>
+                                                    </tr>
+                                                </template>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </template>
                         </div>
                     </div>
                 </template>
@@ -677,22 +726,32 @@
                                 </tr>
                                 </thead>
                                 <tbody>
-                                <template x-for="plan in selectedPlans()" :key="plan.id">
+                                <template x-for="line in reviewLines()" :key="line.key">
                                     <tr class="border-t border-slate-100">
                                         <td class="px-4 py-3">
-                                            <span class="plan-code" x-text="plan.code"></span>
-                                            <div class="mt-1 text-xs font-medium text-slate-700" x-text="plan.name"></div>
+                                            <span class="plan-code" x-text="line.code"></span>
+                                            <div class="mt-1 text-xs font-medium text-slate-700" x-text="line.name"></div>
                                         </td>
                                         <td class="px-3 py-3">
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                class="enroll-input !min-h-[2.25rem] !py-1 !pl-3 w-24"
-                                                x-model.number="qtys[plan.id]"
-                                            >
+                                            <template x-if="!line.family_size">
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    class="enroll-input !min-h-[2.25rem] !py-1 !pl-3 w-24"
+                                                    x-model.number="qtys[line.id]"
+                                                >
+                                            </template>
+                                            <template x-if="line.family_size">
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    class="enroll-input !min-h-[2.25rem] !py-1 !pl-3 w-24"
+                                                    x-model.number="familyQtys[line.id][line.family_size]"
+                                                >
+                                            </template>
                                         </td>
-                                        <td class="px-4 py-3">$<span x-text="unitPrice(plan).toFixed(2)"></span></td>
-                                        <td class="px-4 py-3 font-semibold">$<span x-text="(unitPrice(plan) * Number(qtys[plan.id] || 0)).toFixed(2)"></span></td>
+                                        <td class="px-4 py-3">$<span x-text="Number(line.unit || 0).toFixed(2)"></span></td>
+                                        <td class="px-4 py-3 font-semibold">$<span x-text="Number(line.line || 0).toFixed(2)"></span></td>
                                         <td class="px-3 py-3">
                                             <button type="button" class="text-xs font-semibold text-[color:var(--enroll-navy)]" @click="step = 3">Change</button>
                                         </td>
@@ -818,9 +877,16 @@
 <script>
 function orgEnroll(cfg) {
     const qtys = {};
+    const familyQtys = {};
     const selected = {};
+    const emptyFamilyQtys = (plan) => {
+        const row = {};
+        (plan.family_options || []).forEach((opt) => { row[opt.size] = 0; });
+        return row;
+    };
     [...cfg.sbPlans, ...cfg.corpPlans].forEach(p => {
         qtys[p.id] = 0;
+        familyQtys[p.id] = emptyFamilyQtys(p);
         selected[p.id] = false;
     });
     return {
@@ -841,6 +907,7 @@ function orgEnroll(cfg) {
         billingCycle: 'yearly',
         paymentPreference: @js(old('payment_preference', 'card')),
         qtys,
+        familyQtys,
         selected,
         submitting: false,
         alertOpen: false,
@@ -864,6 +931,8 @@ function orgEnroll(cfg) {
             Object.keys(this.selected).forEach((id) => {
                 this.selected[id] = false;
                 this.qtys[id] = 0;
+                const plan = [...this.sbPlans, ...this.corpPlans].find(p => Number(p.id) === Number(id));
+                this.familyQtys[id] = plan ? emptyFamilyQtys(plan) : {};
             });
         },
         activePlans() { return this.segment === 'corporate' ? this.corpPlans : this.sbPlans; },
@@ -873,13 +942,41 @@ function orgEnroll(cfg) {
         unselectedPlans() {
             return this.activePlans().filter(p => !this.selected[p.id]);
         },
+        planSeatCount(plan) {
+            if (plan.is_family) {
+                return (plan.family_options || []).reduce((sum, opt) => {
+                    return sum + Number(this.familyQtys[plan.id]?.[opt.size] || 0);
+                }, 0);
+            }
+            return Number(this.qtys[plan.id] || 0);
+        },
+        familyOptionPrice(plan, opt) {
+            return this.billingCycle === 'monthly'
+                ? Number(opt.price_monthly || 0)
+                : Number(opt.price_yearly || 0);
+        },
         togglePlan(planId) {
+            const plan = this.activePlans().find(p => Number(p.id) === Number(planId));
             if (this.selected[planId]) {
                 this.selected[planId] = false;
                 this.qtys[planId] = 0;
+                if (plan) this.familyQtys[planId] = emptyFamilyQtys(plan);
                 return;
             }
             this.selected[planId] = true;
+            if (plan?.is_family) {
+                if (!this.familyQtys[planId]) this.familyQtys[planId] = emptyFamilyQtys(plan);
+                const firstSize = plan.family_options?.[0]?.size;
+                if (firstSize && this.planSeatCount(plan) < 1) {
+                    this.familyQtys[planId][firstSize] = 1;
+                }
+                this.$nextTick(() => {
+                    const input = document.getElementById('plan-family-qty-' + planId + '-' + firstSize);
+                    input?.focus();
+                    input?.select?.();
+                });
+                return;
+            }
             if (!Number(this.qtys[planId] || 0)) {
                 this.qtys[planId] = 1;
             }
@@ -898,21 +995,63 @@ function orgEnroll(cfg) {
             return Number(plan.price || ((plan.price_monthly || 0) * 12) || 0);
         },
         selectedPlanPayload() {
-            return this.selectedPlans()
-                .filter(p => Number(this.qtys[p.id] || 0) > 0)
-                .map(p => ({ plan_id: p.id, qty: Number(this.qtys[p.id] || 0) }));
+            const rows = [];
+            this.selectedPlans().forEach((p) => {
+                if (p.is_family) {
+                    (p.family_options || []).forEach((opt) => {
+                        const qty = Number(this.familyQtys[p.id]?.[opt.size] || 0);
+                        if (qty > 0) {
+                            rows.push({ plan_id: p.id, qty, family_size: opt.size });
+                        }
+                    });
+                    return;
+                }
+                const qty = Number(this.qtys[p.id] || 0);
+                if (qty > 0) {
+                    rows.push({ plan_id: p.id, qty });
+                }
+            });
+            return rows;
         },
         reviewLines() {
-            return this.selectedPlans()
-                .filter(p => Number(this.qtys[p.id] || 0) > 0)
-                .map(p => {
-                    const qty = Number(this.qtys[p.id] || 0);
-                    const unit = this.unitPrice(p);
-                    return { id: p.id, code: p.code, name: p.name, qty, unit, line: unit * qty };
+            const lines = [];
+            this.selectedPlans().forEach((p) => {
+                if (p.is_family) {
+                    (p.family_options || []).forEach((opt) => {
+                        const qty = Number(this.familyQtys[p.id]?.[opt.size] || 0);
+                        if (qty < 1) return;
+                        const unit = this.familyOptionPrice(p, opt);
+                        lines.push({
+                            key: p.id + '-' + opt.size,
+                            id: p.id,
+                            code: p.code,
+                            name: p.name + ' — ' + opt.label,
+                            family_size: opt.size,
+                            qty,
+                            unit,
+                            line: unit * qty,
+                        });
+                    });
+                    return;
+                }
+                const qty = Number(this.qtys[p.id] || 0);
+                if (qty < 1) return;
+                const unit = this.unitPrice(p);
+                lines.push({
+                    key: String(p.id),
+                    id: p.id,
+                    code: p.code,
+                    name: p.name,
+                    family_size: null,
+                    qty,
+                    unit,
+                    line: unit * qty,
                 });
+            });
+            return lines;
         },
         assignedSeats() {
-            return this.selectedPlans().reduce((sum, p) => sum + Number(this.qtys[p.id] || 0), 0);
+            return this.selectedPlans().reduce((sum, p) => sum + this.planSeatCount(p), 0);
         },
         subtotal() { return this.reviewLines().reduce((s, l) => s + l.line, 0); },
         tax() { return this.subtotal() * this.taxRate; },
@@ -945,9 +1084,9 @@ function orgEnroll(cfg) {
                 this.showAlert('Select at least one coverage plan to continue.', 'Choose plans');
                 return false;
             }
-            const missingQty = this.selectedPlans().some(p => Number(this.qtys[p.id] || 0) < 1);
+            const missingQty = this.selectedPlans().some(p => this.planSeatCount(p) < 1);
             if (missingQty) {
-                this.showAlert('Enter how many employees are on each selected plan (at least 1).', 'Employee counts required');
+                this.showAlert('Enter seat quantities for each selected plan (for Family plans, use Family of 4/5/6).', 'Seat counts required');
                 return false;
             }
             return true;
@@ -1002,6 +1141,14 @@ function orgEnroll(cfg) {
                 qtyInput.name = `plan_quantities[${i}][qty]`;
                 qtyInput.value = String(row.qty);
                 holder.appendChild(qtyInput);
+
+                if (row.family_size) {
+                    const sizeInput = document.createElement('input');
+                    sizeInput.type = 'hidden';
+                    sizeInput.name = `plan_quantities[${i}][family_size]`;
+                    sizeInput.value = String(row.family_size);
+                    holder.appendChild(sizeInput);
+                }
             });
 
             // Ensure Alpine-bound values are written into the form before native submit.
