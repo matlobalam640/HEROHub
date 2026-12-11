@@ -283,32 +283,34 @@
                     </div>
 
                     <div class="sm:col-span-2" x-show="amounts()" x-cloak>
-                        <div class="mb-3">
-                            <label for="discount_amount" class="block text-sm font-medium text-slate-700">Discount (USD)</label>
-                            <input id="discount_amount" name="discount_amount" type="number" min="0" step="0.01"
-                                   x-model="discountAmount"
-                                   class="mt-2 w-full max-w-xs rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary"
-                                   placeholder="0.00">
-                            <p class="mt-1 text-xs text-slate-500">Applied once to the order total before TCA.</p>
-                        </div>
-                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-700">
-                            <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Amount to capture</div>
-                            <div class="flex justify-between gap-3">
-                                <span>Subtotal</span>
-                                <span class="font-semibold tabular-nums text-slate-900" x-text="'$' + money(amounts()?.base)"></span>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-700 space-y-3">
+                            <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Amount to capture</div>
+                            <div>
+                                <label for="discount_amount" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Discount (USD)</label>
+                                <input id="discount_amount" name="discount_amount" type="number" min="0" step="0.01"
+                                       x-model="discountAmount"
+                                       class="mt-1.5 w-full max-w-xs rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary"
+                                       placeholder="0.00">
+                                <p class="mt-1 text-xs text-slate-500">Applied once to the order total before TCA.</p>
                             </div>
-                            <div class="mt-1.5 flex justify-between gap-3 text-emerald-800" x-show="Number(amounts()?.discount || 0) > 0" x-cloak>
-                                <span>Discount</span>
-                                <span class="font-semibold tabular-nums" x-text="'-$' + money(amounts()?.discount)"></span>
-                            </div>
-                            <div class="mt-1.5 flex justify-between gap-3">
-                                <span x-text="taxLineLabel()"></span>
-                                <span class="font-semibold tabular-nums text-slate-900" x-text="'$' + money(amounts()?.tax)"></span>
-                            </div>
-                            <p class="mt-1 text-xs font-semibold text-emerald-700" x-show="taxExempt" x-cloak>TCA waived — tax-exempt membership</p>
-                            <div class="mt-3 flex justify-between gap-3 border-t border-slate-200 pt-3 text-base font-bold text-slate-900">
-                                <span>Total</span>
-                                <span class="tabular-nums text-hero-primary" x-text="'$' + money(amounts()?.total)"></span>
+                            <div class="space-y-1.5 border-t border-slate-200 pt-3">
+                                <div class="flex justify-between gap-3">
+                                    <span>Subtotal</span>
+                                    <span class="font-semibold tabular-nums text-slate-900" x-text="'$' + money(amounts()?.base)"></span>
+                                </div>
+                                <div class="flex justify-between gap-3 text-emerald-800" x-show="Number(amounts()?.discount || 0) > 0" x-cloak>
+                                    <span>Discount</span>
+                                    <span class="font-semibold tabular-nums" x-text="'-$' + money(amounts()?.discount)"></span>
+                                </div>
+                                <div class="flex justify-between gap-3">
+                                    <span x-text="taxLineLabel()"></span>
+                                    <span class="font-semibold tabular-nums text-slate-900" x-text="'$' + money(amounts()?.tax)"></span>
+                                </div>
+                                <p class="text-xs font-semibold text-emerald-700" x-show="taxExempt" x-cloak>TCA waived — tax-exempt membership</p>
+                                <div class="flex justify-between gap-3 border-t border-slate-200 pt-3 text-base font-bold text-slate-900">
+                                    <span>Total</span>
+                                    <span class="tabular-nums text-hero-primary" x-text="'$' + money(amounts()?.total)"></span>
+                                </div>
                             </div>
                         </div>
                     </div>

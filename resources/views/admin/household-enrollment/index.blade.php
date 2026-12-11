@@ -391,14 +391,6 @@
                                     Cash / check (activate now)
                                 </label>
                             </div>
-                            <div class="mt-4">
-                                <label for="discount_amount" class="block text-sm font-medium text-slate-700">Discount (USD)</label>
-                                <input id="discount_amount" name="discount_amount" type="number" min="0" step="0.01"
-                                       x-model="discountAmount"
-                                       class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary"
-                                       placeholder="0.00">
-                                <p class="mt-1 text-xs text-slate-500">Applied once to the package total before TCA.</p>
-                            </div>
                             @if(auth()->user()->hasRole('admin'))
                                 <label class="mt-4 inline-flex items-center gap-2 text-sm text-slate-700">
                                     <input type="checkbox" name="tax_exempt" value="1" x-model="taxExempt"
@@ -407,18 +399,28 @@
                                 </label>
                             @endif
                         </div>
-                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
-                            <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold" x-text="'$' + money(subtotal())"></span></div>
-                            <div class="flex justify-between gap-3 text-emerald-800" x-show="discountValue() > 0" x-cloak>
-                                <span>Discount</span>
-                                <span class="font-semibold" x-text="'-$' + money(discountValue())"></span>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm space-y-3">
+                            <div>
+                                <label for="discount_amount" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Discount (USD)</label>
+                                <input id="discount_amount" name="discount_amount" type="number" min="0" step="0.01"
+                                       x-model="discountAmount"
+                                       class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary"
+                                       placeholder="0.00">
+                                <p class="mt-1 text-xs text-slate-500">Applied once to the package total before TCA.</p>
                             </div>
-                            <div class="flex justify-between gap-3">
-                                <span x-text="taxExempt ? 'Tax exempt' : ('TCA (' + Math.round(taxRate * 100) + '%)')"></span>
-                                <span class="font-semibold" x-text="'$' + money(taxAmount())"></span>
-                            </div>
-                            <div class="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 text-base font-bold">
-                                <span>Total</span><span x-text="'$' + money(total())"></span>
+                            <div class="space-y-1.5 border-t border-slate-200 pt-3">
+                                <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold" x-text="'$' + money(subtotal())"></span></div>
+                                <div class="flex justify-between gap-3 text-emerald-800" x-show="discountValue() > 0" x-cloak>
+                                    <span>Discount</span>
+                                    <span class="font-semibold" x-text="'-$' + money(discountValue())"></span>
+                                </div>
+                                <div class="flex justify-between gap-3">
+                                    <span x-text="taxExempt ? 'Tax exempt' : ('TCA (' + Math.round(taxRate * 100) + '%)')"></span>
+                                    <span class="font-semibold" x-text="'$' + money(taxAmount())"></span>
+                                </div>
+                                <div class="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 text-base font-bold">
+                                    <span>Total</span><span x-text="'$' + money(total())"></span>
+                                </div>
                             </div>
                         </div>
                     </div>
