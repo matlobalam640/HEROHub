@@ -12,8 +12,8 @@
                 <div class="flex flex-wrap items-center gap-2">
                     @role('admin')
                         <a href="{{ route('admin.newsletters.create') }}"
-                           class="rounded-xl bg-[color:var(--hero-primary)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95">
-                            New campaign
+                           class="rounded-xl border border-white/40 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm hover:bg-slate-50">
+                            Add newsletter
                         </a>
                     @endrole
                 </div>
@@ -27,6 +27,19 @@
         @endif
 
         <div class="hero-portal-panel overflow-hidden">
+            <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
+                <div>
+                    <div class="text-sm font-semibold text-slate-900">Campaigns</div>
+                    <div class="text-xs text-slate-500">Draft, preview, and send email campaigns to members.</div>
+                </div>
+                @role('admin')
+                    <a href="{{ route('admin.newsletters.create') }}"
+                       class="inline-flex items-center gap-2 rounded-xl bg-[color:var(--hero-primary)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95">
+                        <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i>
+                        Add newsletter
+                    </a>
+                @endrole
+            </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-100 text-sm">
                     <thead class="bg-slate-50/80 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -72,7 +85,7 @@
                                 <td colspan="6" class="px-4 py-10 text-center text-slate-500 sm:px-6">
                                     No campaigns yet.
                                     @role('admin')
-                                        <a href="{{ route('admin.newsletters.create') }}" class="font-semibold text-[color:var(--hero-primary)] hover:underline">Create the first one</a>.
+                                        <a href="{{ route('admin.newsletters.create') }}" class="font-semibold text-[color:var(--hero-primary)] hover:underline">Add newsletter</a>.
                                     @endrole
                                 </td>
                             </tr>

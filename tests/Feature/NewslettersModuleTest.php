@@ -41,7 +41,9 @@ class NewslettersModuleTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.newsletters.index'))
             ->assertOk()
-            ->assertSee('Newsletters');
+            ->assertSee('Newsletters')
+            ->assertSee('Add newsletter')
+            ->assertSee(route('admin.newsletters.create'), false);
 
         $this->actingAs($admin)
             ->get(route('admin.newsletters.create'))
