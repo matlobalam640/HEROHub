@@ -351,7 +351,7 @@
                             </div>
                         </template>
 
-                        <div class="flex justify-start pt-1">
+                        <div class="flex justify-end pt-1">
                             <button type="button" @click="addLine()"
                                     class="hero-btn-primary !px-3 !py-2 text-sm">
                                 Add plan line
@@ -412,7 +412,7 @@
                                 :class="! canSubmitHousehold() && 'opacity-50 cursor-not-allowed'">
                             {{ isset($editing) && $editing && $editing->isAwaitingPayment()
                                 ? 'Save changes'
-                                : (isset($editing) && $editing ? 'Update draft' : 'Save draft') }}
+                                : (isset($editing) && $editing ? 'Update draft' : 'Save as Draft') }}
                         </button>
                         <button type="submit"
                                 class="rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover"
@@ -426,7 +426,7 @@
                         <p class="w-full text-xs text-slate-500">
                             {{ isset($editing) && $editing && $editing->isAwaitingPayment()
                                 ? 'Save changes updates this unpaid package without emailing. Submit regenerates the payment flow.'
-                                : 'Save draft stores the package without emailing or charging the client.' }}
+                                : 'Save as Draft stores the package without emailing or charging the client.' }}
                         </p>
                         <p class="w-full text-xs text-red-700" x-show="showDobErrors && ! canSubmitHousehold()" x-cloak>
                             Fix errors before submitting — DOB is required for every person, and children {{ $maxChildAge }}+ need Individual plans.

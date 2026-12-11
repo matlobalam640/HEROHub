@@ -77,7 +77,7 @@ class AdminHouseholdEnrollmentTest extends TestCase
             ->assertSee('Household multi-membership', false)
             ->assertSee('Package lines', false)
             ->assertSee('Add plan line', false)
-            ->assertSee('Save draft', false)
+            ->assertSee('Save as Draft', false)
             ->getContent();
 
         $lineTotalPos = strpos($html, 'Line total:');
