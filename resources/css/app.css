@@ -1695,6 +1695,11 @@
   overflow: visible !important;
 }
 
+/* Small gap under the focused date field so the input stays readable. */
+.flatpickr-calendar.open.arrowTop {
+  margin-top: 0.25rem;
+}
+
 .flatpickr-calendar.open,
 .flatpickr-calendar.animateOpen {
   display: inline-block !important;

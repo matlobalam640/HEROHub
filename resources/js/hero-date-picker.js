@@ -13,7 +13,54 @@ const DEFAULT_OPTIONS = {
     animate: true,
     clickOpens: true,
     static: false,
+    // Prefer under the field so the date input stays visible while picking.
+    position: 'below',
 };
+
+/**
+ * Flatpickr's built-in height math sums child offsetHeights and misses our
+ * padded branded calendar, so "above" placement can cover the input. Always
+ * park the popup under the field (and scroll it into view first).
+ */
+function positionCalendarBelowInput(instance, customPositionElement) {
+    const calendar = instance?.calendarContainer;
+    const positionElement = customPositionElement
+        || instance?._positionElement
+        || instance?.altInput
+        || instance?.input;
+
+    if (! calendar || ! positionElement) {
+        return;
+    }
+
+    positionElement.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+
+    const inputBounds = positionElement.getBoundingClientRect();
+    const gap = 8;
+    const calendarHeight = Math.max(calendar.offsetHeight, 1);
+    const calendarWidth = Math.max(calendar.offsetWidth, 1);
+    const spaceBelow = window.innerHeight - inputBounds.bottom;
+
+    if (spaceBelow < calendarHeight + gap + 12) {
+        const scrollBy = calendarHeight + gap + 12 - spaceBelow;
+        window.scrollBy(0, scrollBy);
+    }
+
+    const refreshed = positionElement.getBoundingClientRect();
+    let top = window.pageYOffset + refreshed.bottom + gap;
+    let left = window.pageXOffset + refreshed.left;
+    const viewportRight = window.pageXOffset + document.documentElement.clientWidth;
+    if (left + calendarWidth > viewportRight - 8) {
+        left = Math.max(window.pageXOffset + 8, viewportRight - calendarWidth - 8);
+    }
+
+    calendar.classList.add('arrowTop');
+    calendar.classList.remove('arrowBottom', 'arrowCenter', 'rightMost', 'centerMost');
+    calendar.classList.add('arrowLeft');
+    calendar.style.top = `${top}px`;
+    calendar.style.left = `${left}px`;
+    calendar.style.right = 'auto';
+}
 
 const MONTH_INDEX = {
     jan: 0, january: 0,
@@ -194,6 +241,7 @@ function buildOptions(input) {
     const options = {
         ...DEFAULT_OPTIONS,
         appendTo: document.body,
+        position: positionCalendarBelowInput,
     };
 
     if (isAlpineBound(input)) {
@@ -237,6 +285,14 @@ function buildOptions(input) {
         if (isDobField && ! instance.selectedDates.length && ! instance.input.value) {
             instance.jumpToDate(new Date(new Date().getFullYear() - 30, 0, 1), false);
         }
+
+        // Keep the date field itself visible above the popup (never cover it).
+        const reposition = () => positionCalendarBelowInput(instance);
+
+        requestAnimationFrame(() => {
+            reposition();
+            requestAnimationFrame(reposition);
+        });
     };
 
     options.parseDate = (datestr) => parseFlexibleDate(datestr) || undefined;
