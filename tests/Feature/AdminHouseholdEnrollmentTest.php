@@ -166,6 +166,91 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $this->assertSame(1, HouseholdOrder::query()->count());
     }
 
+    public function test_admin_can_edit_awaiting_payment_household_package(): void
+    {
+        Mail::fake();
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $individual = $this->createIndividualPlan();
+
+        $customer = User::factory()->create([
+            'name' => 'Unpaid Payer',
+            'email' => 'unpaid.payer@example.com',
+        ]);
+        $customer->assignRole('customer');
+
+        $order = HouseholdOrder::query()->create([
+            'reference' => 'HH-UNPAID-EDIT',
+            'status' => HouseholdOrder::STATUS_AWAITING_PAYMENT,
+            'payer_first_name' => 'Unpaid',
+            'payer_last_name' => 'Payer',
+            'payer_email' => 'unpaid.payer@example.com',
+            'payer_phone' => '555-0101',
+            'account_user_id' => $customer->id,
+            'payment_method' => 'email_link',
+            'payment_status' => 'unpaid',
+            'payment_link_token' => 'old-token-to-clear',
+            'payment_link_expires_at' => now()->addDay(),
+            'subtotal' => 500.00,
+            'tax_amount' => 50.00,
+            'total_amount' => 550.00,
+            'created_by' => $admin->id,
+        ]);
+        $order->lines()->create([
+            'sort_order' => 0,
+            'plan_id' => $individual->id,
+            'billing_interval' => 'yearly',
+            'qty' => 1,
+            'auto_renew' => true,
+            'unit_price' => 500.00,
+            'line_total' => 500.00,
+            'covered_people' => [[
+                'first_name' => 'Unpaid',
+                'last_name' => 'Payer',
+                'date_of_birth' => '1990-01-01',
+                'relationship' => 'primary',
+                'is_primary' => true,
+            ]],
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.household-enrollment.edit', $order))
+            ->assertOk()
+            ->assertSee('Editing unpaid package', false)
+            ->assertSee('Save changes', false);
+
+        $this->actingAs($admin)
+            ->post(route('admin.household-enrollment.draft.store'), [
+                'draft_id' => $order->id,
+                'payer_first_name' => 'Unpaid',
+                'payer_last_name' => 'Updated',
+                'payer_email' => 'unpaid.payer@example.com',
+                'payer_phone' => '555-0199',
+                'payment_method' => 'email_link',
+                'lines' => [[
+                    'plan_id' => $individual->id,
+                    'billing_interval' => 'yearly',
+                    'auto_renew' => '1',
+                    'covered_people' => [[
+                        'first_name' => 'Unpaid',
+                        'last_name' => 'Updated',
+                        'date_of_birth' => '1990-01-01',
+                        'relationship' => 'primary',
+                        'role' => 'primary',
+                        'is_primary' => '1',
+                    ]],
+                ]],
+            ])
+            ->assertRedirect(route('admin.household-enrollment.edit', $order));
+
+        $order->refresh();
+        $this->assertTrue($order->isAwaitingPayment());
+        $this->assertSame('Updated', $order->payer_last_name);
+        $this->assertNull($order->payment_link_token);
+        $this->assertSame(0, Membership::query()->where('household_order_id', $order->id)->count());
+        Mail::assertNothingQueued();
+    }
+
     public function test_admin_can_delete_household_draft(): void
     {
         $admin = User::factory()->create();

@@ -34,9 +34,9 @@ class HouseholdEnrollmentController extends Controller
     public function edit(Request $request, HouseholdOrder $householdOrder): View
     {
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
-        abort_unless($householdOrder->isDraft(), 404);
+        abort_unless($householdOrder->isStaffEditable(), 404);
 
-        $householdOrder->load(['lines.plan']);
+        $householdOrder->load(['lines.plan', 'memberships']);
 
         return $this->builderView($request, $householdOrder);
     }
@@ -105,10 +105,16 @@ class HouseholdEnrollmentController extends Controller
         $draft = $this->resolveEditableDraft($request);
 
         $order = $this->enrollmentService->saveDraft($validated, $draft);
+        $wasAwaiting = $order->isAwaitingPayment();
 
         return redirect()
             ->route('admin.household-enrollment.edit', $order)
-            ->with('status', 'Draft saved. No email was sent to the client — edit anytime, then submit when ready.');
+            ->with(
+                'status',
+                $wasAwaiting
+                    ? 'Package updated. The old payment link was cleared — submit or resend payment email for a fresh link.'
+                    : 'Draft saved. No email was sent to the client — edit anytime, then submit when ready.'
+            );
     }
 
     public function destroyDraft(Request $request, HouseholdOrder $householdOrder): RedirectResponse
@@ -239,8 +245,8 @@ class HouseholdEnrollmentController extends Controller
             return null;
         }
 
-        $draft = HouseholdOrder::query()->findOrFail($draftId);
-        abort_unless($draft->isDraft(), 422);
+        $draft = HouseholdOrder::query()->withCount('memberships')->findOrFail($draftId);
+        abort_unless($draft->isStaffEditable(), 422);
 
         return $draft;
     }

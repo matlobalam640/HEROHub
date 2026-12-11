@@ -348,6 +348,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/portal/customers/{user}', [StaffCustomerController::class, 'show'])
         ->middleware(['verified', 'role:admin|dispatch'])
         ->name('portal.customers.show');
+    Route::patch('/portal/customers/{user}', [StaffCustomerController::class, 'update'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('portal.customers.update');
 
     Route::get('/portal/memberships/{membership}', [StaffMembershipController::class, 'show'])
         ->middleware(['verified', 'role:admin|dispatch'])

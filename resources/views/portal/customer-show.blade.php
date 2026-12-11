@@ -38,11 +38,49 @@
             </div>
         @endif
 
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" x-data="{ editingAccount: false }">
+            <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
                 <div class="text-sm font-semibold text-slate-900">Account</div>
+                <button
+                    type="button"
+                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
+                    @click="editingAccount = ! editingAccount"
+                    x-text="editingAccount ? 'Cancel' : 'Edit account'"
+                ></button>
             </div>
-            <dl class="divide-y divide-slate-100">
+
+            <form
+                method="POST"
+                action="{{ route('portal.customers.update', $customer) }}"
+                class="space-y-4 px-6 py-4"
+                x-show="editingAccount"
+                x-cloak
+            >
+                @csrf
+                @method('PATCH')
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label class="block text-sm font-medium text-slate-700">Name</label>
+                        <input type="text" name="name" required value="{{ old('name', $customer->name) }}"
+                               class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700">Email</label>
+                        <input type="email" name="email" required value="{{ old('email', $customer->email) }}"
+                               class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700">Phone</label>
+                        <input type="text" name="phone" value="{{ old('phone', $payerPhone) }}"
+                               class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <button type="submit" class="rounded-xl bg-hero-primary px-4 py-2 text-sm font-semibold text-white hover:bg-hero-primary-hover">
+                    Save account
+                </button>
+            </form>
+
+            <dl class="divide-y divide-slate-100" x-show="! editingAccount">
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
                     <dt class="text-sm text-slate-500">Name</dt>
                     <dd class="text-sm font-medium text-slate-900">{{ $customer->name ?: '—' }}</dd>
@@ -85,11 +123,22 @@
                                     @endif
                                 </div>
                             </div>
-                            <div class="text-right text-sm">
-                                <div class="font-semibold capitalize text-slate-900">{{ str_replace('_', ' ', (string) $order->status) }}</div>
-                                <div class="text-xs text-slate-500">
-                                    {{ $order->payment_method ? ucfirst((string) $order->payment_method) : 'Payment' }}
-                                    · {{ $order->payment_status ? str_replace('_', ' ', (string) $order->payment_status) : '—' }}
+                            <div class="flex flex-wrap items-start justify-end gap-2">
+                                @if ($order->isStaffEditable())
+                                    <a
+                                        href="{{ route('admin.household-enrollment.edit', $order) }}"
+                                        class="inline-flex items-center gap-1.5 rounded-lg bg-hero-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-hero-primary-hover"
+                                    >
+                                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                                        Edit package
+                                    </a>
+                                @endif
+                                <div class="text-right text-sm">
+                                    <div class="font-semibold capitalize text-slate-900">{{ str_replace('_', ' ', (string) $order->status) }}</div>
+                                    <div class="text-xs text-slate-500">
+                                        {{ $order->payment_method ? ucfirst((string) $order->payment_method) : 'Payment' }}
+                                        · {{ $order->payment_status ? str_replace('_', ' ', (string) $order->payment_status) : '—' }}
+                                    </div>
                                 </div>
                             </div>
                         </div>

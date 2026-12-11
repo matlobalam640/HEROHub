@@ -52,9 +52,9 @@ class HouseholdEnrollmentService
      */
     public function saveDraft(array $data, ?HouseholdOrder $existing = null): HouseholdOrder
     {
-        if ($existing && ! $existing->isDraft()) {
+        if ($existing && ! $existing->isStaffEditable()) {
             throw ValidationException::withMessages([
-                'draft' => 'Only draft household packages can be edited this way.',
+                'draft' => 'Only draft or unpaid household packages can be edited this way.',
             ]);
         }
 
@@ -82,15 +82,34 @@ class HouseholdEnrollmentService
         $email = strtolower(trim($data['payer_email']));
 
         return DB::transaction(function () use ($data, $normalizedLines, $taxSplit, $paymentMethod, $email, $existing) {
+            $keepAwaiting = $existing?->isAwaitingPayment() ?? false;
+            $accountUserId = $existing?->account_user_id;
+
+            if ($keepAwaiting) {
+                [$user] = $this->resolveOrCreatePayer(
+                    $email,
+                    trim($data['payer_first_name']),
+                    trim($data['payer_last_name']),
+                );
+                $accountUserId = $user->id;
+                $user->forceFill([
+                    'name' => trim(trim($data['payer_first_name']).' '.trim($data['payer_last_name'])),
+                    'email' => $email,
+                ])->save();
+            }
+
             $attrs = [
-                'status' => HouseholdOrder::STATUS_DRAFT,
+                'status' => $keepAwaiting
+                    ? HouseholdOrder::STATUS_AWAITING_PAYMENT
+                    : HouseholdOrder::STATUS_DRAFT,
                 'payer_first_name' => trim($data['payer_first_name']),
                 'payer_last_name' => trim($data['payer_last_name']),
                 'payer_email' => $email,
                 'payer_phone' => isset($data['payer_phone']) ? trim((string) $data['payer_phone']) ?: null : null,
-                'account_user_id' => null,
-                'payment_method' => $paymentMethod ?: null,
+                'account_user_id' => $accountUserId,
+                'payment_method' => $paymentMethod ?: ($existing?->payment_method),
                 'payment_status' => 'unpaid',
+                // Changing lines/totals invalidates any outstanding guest payment link.
                 'payment_link_token' => null,
                 'payment_link_expires_at' => null,
                 'subtotal' => $taxSplit['base'],
@@ -128,7 +147,7 @@ class HouseholdEnrollmentService
                 ]);
             }
 
-            return $order->fresh(['lines.plan', 'createdBy']);
+            return $order->fresh(['lines.plan', 'createdBy', 'accountUser']);
         });
     }
 
@@ -154,9 +173,9 @@ class HouseholdEnrollmentService
      */
     public function submit(array $data, ?HouseholdOrder $draft = null): array
     {
-        if ($draft && ! $draft->isDraft()) {
+        if ($draft && ! $draft->isStaffEditable()) {
             throw ValidationException::withMessages([
-                'draft' => 'This household package is no longer a draft.',
+                'draft' => 'This household package can no longer be edited.',
             ]);
         }
 

@@ -324,4 +324,55 @@ class PortalCustomerDetailTest extends TestCase
         );
         $this->assertTrue($membership->fresh()->isAwaitingEmailPayment());
     }
+
+    public function test_customer_detail_offers_edit_for_awaiting_payment_package_and_account(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'West Indies Power',
+            'email' => 'westindies.edit@example.com',
+        ]);
+        $customer->assignRole('customer');
+
+        $order = HouseholdOrder::query()->create([
+            'reference' => 'HM-XS4EUKUZPC',
+            'status' => HouseholdOrder::STATUS_AWAITING_PAYMENT,
+            'payer_first_name' => 'West',
+            'payer_last_name' => 'Indies',
+            'payer_email' => 'westindies.edit@example.com',
+            'payer_phone' => '50937034545',
+            'account_user_id' => $customer->id,
+            'payment_method' => 'email_link',
+            'payment_status' => 'unpaid',
+            'payment_link_token' => 'edit-me-token',
+            'payment_link_expires_at' => now()->addDay(),
+            'subtotal' => 100.00,
+            'tax_amount' => 10.00,
+            'total_amount' => 110.00,
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', $customer))
+            ->assertOk()
+            ->assertSee('Edit account', false)
+            ->assertSee('Edit package', false)
+            ->assertSee(route('admin.household-enrollment.edit', $order), false);
+
+        $this->actingAs($admin)
+            ->patch(route('portal.customers.update', $customer), [
+                'name' => 'West Indies Power Updated',
+                'email' => 'westindies.edit@example.com',
+                'phone' => '50937039999',
+            ])
+            ->assertRedirect(route('portal.customers.show', $customer))
+            ->assertSessionHas('status');
+
+        $customer->refresh();
+        $order->refresh();
+        $this->assertSame('West Indies Power Updated', $customer->name);
+        $this->assertSame('50937039999', $order->payer_phone);
+    }
 }

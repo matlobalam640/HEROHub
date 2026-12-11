@@ -91,6 +91,27 @@ class HouseholdOrder extends Model
         return $this->status === self::STATUS_PAID || $this->paid_at !== null;
     }
 
+    /**
+     * Staff may reopen the household builder for drafts and unpaid packages
+     * that have not yet created memberships.
+     */
+    public function isStaffEditable(): bool
+    {
+        if ($this->isDraft()) {
+            return true;
+        }
+
+        if (! $this->isAwaitingPayment()) {
+            return false;
+        }
+
+        if ($this->relationLoaded('memberships')) {
+            return $this->memberships->isEmpty();
+        }
+
+        return ! $this->memberships()->exists();
+    }
+
     public function paymentLinkIsExpired(): bool
     {
         return $this->payment_link_expires_at !== null && $this->payment_link_expires_at->isPast();

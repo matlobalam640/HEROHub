@@ -163,11 +163,22 @@
                 @if ($editing)
                     <input type="hidden" name="draft_id" value="{{ $editing->id }}">
                     <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-                        Editing draft <span class="font-mono font-semibold">{{ $editing->reference }}</span>
-                        for {{ $editing->payerFullName() }}.
-                        <strong>Save draft</strong> keeps it unpublished;
-                        <strong>Submit</strong> sends/charges according to the payment method.
+                        @if ($editing->isAwaitingPayment())
+                            Editing unpaid package <span class="font-mono font-semibold">{{ $editing->reference }}</span>
+                            for {{ $editing->payerFullName() }}.
+                            <strong>Save changes</strong> updates plans/people without emailing;
+                            <strong>Submit</strong> refreshes payment according to the method (clears the old link).
+                        @else
+                            Editing draft <span class="font-mono font-semibold">{{ $editing->reference }}</span>
+                            for {{ $editing->payerFullName() }}.
+                            <strong>Save draft</strong> keeps it unpublished;
+                            <strong>Submit</strong> sends/charges according to the payment method.
+                        @endif
                         <a href="{{ route('admin.household-enrollment.index') }}" class="ml-1 font-semibold underline">Start new instead</a>
+                        @if ($editing->account_user_id)
+                            ·
+                            <a href="{{ route('portal.customers.show', $editing->account_user_id) }}" class="font-semibold underline">Back to customer</a>
+                        @endif
                     </div>
                 @endif
 
@@ -399,17 +410,23 @@
                                 @click="showDobErrors = true"
                                 :disabled="! canSubmitHousehold()"
                                 :class="! canSubmitHousehold() && 'opacity-50 cursor-not-allowed'">
-                            {{ isset($editing) && $editing ? 'Update draft' : 'Save draft' }}
+                            {{ isset($editing) && $editing && $editing->isAwaitingPayment()
+                                ? 'Save changes'
+                                : (isset($editing) && $editing ? 'Update draft' : 'Save draft') }}
                         </button>
                         <button type="submit"
                                 class="rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover"
                                 @click="showDobErrors = true"
                                 :disabled="! canSubmitHousehold()"
                                 :class="! canSubmitHousehold() && 'opacity-50 cursor-not-allowed'">
-                            Submit household package
+                            {{ isset($editing) && $editing && $editing->isAwaitingPayment()
+                                ? 'Update & send payment'
+                                : 'Submit household package' }}
                         </button>
                         <p class="w-full text-xs text-slate-500">
-                            Save draft stores the package without emailing or charging the client.
+                            {{ isset($editing) && $editing && $editing->isAwaitingPayment()
+                                ? 'Save changes updates this unpaid package without emailing. Submit regenerates the payment flow.'
+                                : 'Save draft stores the package without emailing or charging the client.' }}
                         </p>
                         <p class="w-full text-xs text-red-700" x-show="showDobErrors && ! canSubmitHousehold()" x-cloak>
                             Fix errors before submitting — DOB is required for every person, and children {{ $maxChildAge }}+ need Individual plans.
