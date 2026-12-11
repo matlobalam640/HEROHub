@@ -28,6 +28,21 @@ class HouseholdEnrollmentController extends Controller
     {
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
+        return $this->builderView($request);
+    }
+
+    public function edit(Request $request, HouseholdOrder $householdOrder): View
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+        abort_unless($householdOrder->isDraft(), 404);
+
+        $householdOrder->load(['lines.plan']);
+
+        return $this->builderView($request, $householdOrder);
+    }
+
+    private function builderView(Request $request, ?HouseholdOrder $editingOrder = null): View
+    {
         $plans = Plan::query()
             ->whereIn('category', \App\Services\WalkInEnrollmentService::WALK_IN_PLAN_CATEGORIES)
             ->where('active', true)
@@ -61,6 +76,13 @@ class HouseholdEnrollmentController extends Controller
             ]];
         })->all();
 
+        $drafts = HouseholdOrder::query()
+            ->with(['lines.plan', 'createdBy'])
+            ->where('status', HouseholdOrder::STATUS_DRAFT)
+            ->orderByDesc('updated_at')
+            ->limit(40)
+            ->get();
+
         return view('admin.household-enrollment.index', [
             'plans' => $plans,
             'planPricing' => $planPricing,
@@ -68,50 +90,47 @@ class HouseholdEnrollmentController extends Controller
             'usaPaymentsEnabled' => UsaPaymentsMembershipCheckoutService::isEnabled(),
             'taxRate' => TcaTax::configuredRate(),
             'maxChildAge' => DependentAgePolicy::MAX_CHILD_AGE,
-            'enrollmentResult' => $request->session()->get('household_enrollment_result'),
+            'enrollmentResult' => $editingOrder ? null : $request->session()->get('household_enrollment_result'),
+            'drafts' => $drafts,
+            'editingOrder' => $editingOrder,
+            'initialForm' => $editingOrder ? $this->formStateFromOrder($editingOrder) : null,
         ]);
+    }
+
+    public function storeDraft(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $validated = $this->validatePackagePayload($request, requirePaymentMethod: false);
+        $draft = $this->resolveEditableDraft($request);
+
+        $order = $this->enrollmentService->saveDraft($validated, $draft);
+
+        return redirect()
+            ->route('admin.household-enrollment.edit', $order)
+            ->with('status', 'Draft saved. No email was sent to the client — edit anytime, then submit when ready.');
+    }
+
+    public function destroyDraft(Request $request, HouseholdOrder $householdOrder): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+        abort_unless($householdOrder->isDraft(), 404);
+
+        $householdOrder->delete();
+
+        return redirect()
+            ->route('admin.household-enrollment.index')
+            ->with('status', 'Draft household package deleted.');
     }
 
     public function store(Request $request): RedirectResponse
     {
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
-        $validated = $request->validate([
-            'payer_first_name' => ['required', 'string', 'max:80'],
-            'payer_last_name' => ['required', 'string', 'max:80'],
-            'payer_email' => ['required', 'email', 'max:255'],
-            'payer_phone' => ['nullable', 'string', 'max:30'],
-            'payment_method' => ['required', 'in:usa_payments,manual,email_link'],
-            'tax_exempt' => ['sometimes', 'boolean'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-            'lines' => ['required', 'array', 'min:1'],
-            'lines.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
-            'lines.*.billing_interval' => ['nullable', 'in:monthly,yearly,onetime'],
-            'lines.*.auto_renew' => ['sometimes', 'boolean'],
-            'lines.*.covered_people' => ['required', 'array', 'min:1'],
-            'lines.*.covered_people.*.first_name' => ['required', 'string', 'max:80'],
-            'lines.*.covered_people.*.last_name' => ['required', 'string', 'max:80'],
-            'lines.*.covered_people.*.date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01'],
-            'lines.*.covered_people.*.gender' => ['nullable', 'string', 'max:40'],
-            'lines.*.covered_people.*.relationship' => ['nullable', 'string', 'max:40'],
-            'lines.*.covered_people.*.role' => ['nullable', 'string', 'max:40'],
-            'lines.*.covered_people.*.is_primary' => ['sometimes', 'boolean'],
-            'lines.*.covered_people.*.phone' => ['nullable', 'string', 'max:30'],
-            'lines.*.covered_people.*.email' => ['nullable', 'email', 'max:255'],
-        ]);
+        $validated = $this->validatePackagePayload($request, requirePaymentMethod: true);
+        $draft = $this->resolveEditableDraft($request);
 
-        $validated['tax_exempt'] = $request->user()?->hasRole('admin') && $request->boolean('tax_exempt');
-        if ($validated['tax_exempt']) {
-            $validated['tax_exempt_set_by'] = (int) $request->user()->id;
-        }
-        $validated['created_by'] = (int) $request->user()->id;
-
-        // Normalize auto_renew checkboxes (unchecked lines omit the field).
-        foreach ($validated['lines'] as $i => $line) {
-            $validated['lines'][$i]['auto_renew'] = $request->boolean("lines.$i.auto_renew");
-        }
-
-        $result = $this->enrollmentService->submit($validated);
+        $result = $this->enrollmentService->submit($validated, $draft);
         $order = $result['order'];
         $taxNote = $validated['tax_exempt']
             ? 'tax exempt — TCA waived'
@@ -168,6 +187,113 @@ class HouseholdEnrollmentController extends Controller
                 'tax_exempt' => $validated['tax_exempt'],
             ])
             ->with('status', 'Household package activated for cash/check ('.$taxNote.'). Portal invite emailed.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatePackagePayload(Request $request, bool $requirePaymentMethod): array
+    {
+        $validated = $request->validate([
+            'draft_id' => ['nullable', 'integer', 'exists:household_orders,id'],
+            'payer_first_name' => ['required', 'string', 'max:80'],
+            'payer_last_name' => ['required', 'string', 'max:80'],
+            'payer_email' => ['required', 'email', 'max:255'],
+            'payer_phone' => ['nullable', 'string', 'max:30'],
+            'payment_method' => [$requirePaymentMethod ? 'required' : 'nullable', 'in:usa_payments,manual,email_link'],
+            'tax_exempt' => ['sometimes', 'boolean'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'lines.*.billing_interval' => ['nullable', 'in:monthly,yearly,onetime'],
+            'lines.*.auto_renew' => ['sometimes', 'boolean'],
+            'lines.*.covered_people' => ['required', 'array', 'min:1'],
+            'lines.*.covered_people.*.first_name' => ['required', 'string', 'max:80'],
+            'lines.*.covered_people.*.last_name' => ['required', 'string', 'max:80'],
+            'lines.*.covered_people.*.date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01'],
+            'lines.*.covered_people.*.gender' => ['nullable', 'string', 'max:40'],
+            'lines.*.covered_people.*.relationship' => ['nullable', 'string', 'max:40'],
+            'lines.*.covered_people.*.role' => ['nullable', 'string', 'max:40'],
+            'lines.*.covered_people.*.is_primary' => ['sometimes', 'boolean'],
+            'lines.*.covered_people.*.phone' => ['nullable', 'string', 'max:30'],
+            'lines.*.covered_people.*.email' => ['nullable', 'email', 'max:255'],
+        ]);
+
+        $validated['tax_exempt'] = $request->user()?->hasRole('admin') && $request->boolean('tax_exempt');
+        if ($validated['tax_exempt']) {
+            $validated['tax_exempt_set_by'] = (int) $request->user()->id;
+        }
+        $validated['created_by'] = (int) $request->user()->id;
+
+        foreach ($validated['lines'] as $i => $line) {
+            $validated['lines'][$i]['auto_renew'] = $request->boolean("lines.$i.auto_renew");
+        }
+
+        return $validated;
+    }
+
+    private function resolveEditableDraft(Request $request): ?HouseholdOrder
+    {
+        $draftId = $request->integer('draft_id');
+        if ($draftId <= 0) {
+            return null;
+        }
+
+        $draft = HouseholdOrder::query()->findOrFail($draftId);
+        abort_unless($draft->isDraft(), 422);
+
+        return $draft;
+    }
+
+    /**
+     * @return array{payer_first_name: string, payer_last_name: string, payer_email: string, payer_phone: ?string, notes: ?string, payment_method: ?string, tax_exempt: bool, lines: list<array<string, mixed>>}
+     */
+    private function formStateFromOrder(HouseholdOrder $order): array
+    {
+        $lines = [];
+        foreach ($order->lines as $line) {
+            $people = [];
+            foreach ($line->covered_people ?? [] as $person) {
+                $relationship = (string) ($person['relationship'] ?? $person['role'] ?? 'primary');
+                $people[] = [
+                    'first_name' => (string) ($person['first_name'] ?? ''),
+                    'last_name' => (string) ($person['last_name'] ?? ''),
+                    'date_of_birth' => (string) ($person['date_of_birth'] ?? ''),
+                    'relationship' => $relationship !== '' ? $relationship : 'primary',
+                    'role' => (string) (($person['role'] ?? $relationship) ?: 'primary'),
+                    'is_primary' => (bool) ($person['is_primary'] ?? false),
+                    'phone' => $person['phone'] ?? null,
+                    'email' => $person['email'] ?? null,
+                ];
+            }
+            if ($people === []) {
+                $people[] = [
+                    'first_name' => '',
+                    'last_name' => '',
+                    'date_of_birth' => '',
+                    'relationship' => 'primary',
+                    'role' => 'primary',
+                    'is_primary' => true,
+                ];
+            }
+            $lines[] = [
+                'plan_id' => (string) $line->plan_id,
+                'billing_interval' => (string) ($line->billing_interval ?: 'yearly'),
+                'auto_renew' => (bool) $line->auto_renew,
+                'people' => $people,
+            ];
+        }
+
+        return [
+            'payer_first_name' => $order->payer_first_name,
+            'payer_last_name' => $order->payer_last_name,
+            'payer_email' => $order->payer_email,
+            'payer_phone' => $order->payer_phone,
+            'notes' => $order->notes,
+            'payment_method' => $order->payment_method,
+            'tax_exempt' => (bool) $order->tax_exempt,
+            'lines' => $lines,
+        ];
     }
 
     public function checkout(Request $request, string $token): View|RedirectResponse

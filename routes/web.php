@@ -318,6 +318,9 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/household-enrollment')->name('admin.household-enrollment.')->group(function () {
         Route::get('/', [HouseholdEnrollmentController::class, 'index'])->name('index');
         Route::post('/', [HouseholdEnrollmentController::class, 'store'])->name('store');
+        Route::post('/draft', [HouseholdEnrollmentController::class, 'storeDraft'])->name('draft.store');
+        Route::get('/drafts/{householdOrder}/edit', [HouseholdEnrollmentController::class, 'edit'])->name('edit');
+        Route::delete('/drafts/{householdOrder}', [HouseholdEnrollmentController::class, 'destroyDraft'])->name('draft.destroy');
         Route::get('/checkout/{token}', [HouseholdEnrollmentController::class, 'checkout'])->name('checkout');
         Route::post('/checkout', [HouseholdEnrollmentController::class, 'submitCheckout'])->name('checkout.submit');
         Route::post('/{householdOrder}/resend-payment-link', [HouseholdEnrollmentController::class, 'resendPaymentLink'])->name('resend-payment-link');

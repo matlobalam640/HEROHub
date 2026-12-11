@@ -31,6 +31,109 @@ class HouseholdEnrollmentService
     ) {}
 
     /**
+     * Persist a household package as draft — no portal invite, no payment email.
+     *
+     * @param  array{
+     *     payer_first_name: string,
+     *     payer_last_name: string,
+     *     payer_email: string,
+     *     payer_phone?: ?string,
+     *     payment_method?: ?string,
+     *     tax_exempt?: bool,
+     *     tax_exempt_set_by?: ?int,
+     *     notes?: ?string,
+     *     created_by?: ?int,
+     *     lines: list<array{
+     *         plan_id: int,
+     *         billing_interval?: string,
+     *         auto_renew?: bool,
+     *         covered_people: list<array<string, mixed>>
+     *     }>
+     * }  $data
+     */
+    public function saveDraft(array $data, ?HouseholdOrder $existing = null): HouseholdOrder
+    {
+        if ($existing && ! $existing->isDraft()) {
+            throw ValidationException::withMessages([
+                'draft' => 'Only draft household packages can be edited this way.',
+            ]);
+        }
+
+        $paymentMethod = $data['payment_method'] ?? null;
+        if ($paymentMethod !== null && $paymentMethod !== '' && ! in_array($paymentMethod, ['manual', 'email_link', 'usa_payments'], true)) {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Choose a valid payment method.',
+            ]);
+        }
+
+        $normalizedLines = $this->normalizeAndValidateLines($data['lines'] ?? [], (bool) ($data['tax_exempt'] ?? false));
+        if ($normalizedLines === []) {
+            throw ValidationException::withMessages([
+                'lines' => 'Add at least one plan line with covered people.',
+            ]);
+        }
+
+        $subtotal = round(collect($normalizedLines)->sum('line_total'), 2);
+        $probe = null;
+        if (! empty($data['tax_exempt'])) {
+            $probe = new Membership;
+            $probe->forceFill(['tax_exempt' => true]);
+        }
+        $taxSplit = TcaTax::split($subtotal, null, $probe);
+        $email = strtolower(trim($data['payer_email']));
+
+        return DB::transaction(function () use ($data, $normalizedLines, $taxSplit, $paymentMethod, $email, $existing) {
+            $attrs = [
+                'status' => HouseholdOrder::STATUS_DRAFT,
+                'payer_first_name' => trim($data['payer_first_name']),
+                'payer_last_name' => trim($data['payer_last_name']),
+                'payer_email' => $email,
+                'payer_phone' => isset($data['payer_phone']) ? trim((string) $data['payer_phone']) ?: null : null,
+                'account_user_id' => null,
+                'payment_method' => $paymentMethod ?: null,
+                'payment_status' => 'unpaid',
+                'payment_link_token' => null,
+                'payment_link_expires_at' => null,
+                'subtotal' => $taxSplit['base'],
+                'tax_amount' => $taxSplit['tax'],
+                'total_amount' => $taxSplit['total'],
+                'tax_exempt' => (bool) ($data['tax_exempt'] ?? false),
+                'tax_exempt_set_at' => ! empty($data['tax_exempt']) ? now() : null,
+                'tax_exempt_set_by' => $data['tax_exempt_set_by'] ?? null,
+                'paid_at' => null,
+                'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
+            ];
+
+            if ($existing) {
+                $existing->forceFill($attrs)->save();
+                $order = $existing;
+                $order->lines()->delete();
+            } else {
+                $order = HouseholdOrder::create(array_merge($attrs, [
+                    'reference' => 'HH-'.strtoupper(Str::random(10)),
+                    'created_by' => $data['created_by'] ?? null,
+                ]));
+            }
+
+            foreach ($normalizedLines as $index => $line) {
+                HouseholdOrderLine::create([
+                    'household_order_id' => $order->id,
+                    'sort_order' => $index,
+                    'plan_id' => $line['plan_id'],
+                    'billing_interval' => $line['billing_interval'],
+                    'qty' => 1,
+                    'auto_renew' => $line['auto_renew'],
+                    'unit_price' => $line['unit_price'],
+                    'line_total' => $line['line_total'],
+                    'covered_people' => $line['covered_people'],
+                ]);
+            }
+
+            return $order->fresh(['lines.plan', 'createdBy']);
+        });
+    }
+
+    /**
      * @param  array{
      *     payer_first_name: string,
      *     payer_last_name: string,
@@ -50,8 +153,14 @@ class HouseholdEnrollmentService
      * }  $data
      * @return array{order: HouseholdOrder, payment_url?: string}
      */
-    public function submit(array $data): array
+    public function submit(array $data, ?HouseholdOrder $draft = null): array
     {
+        if ($draft && ! $draft->isDraft()) {
+            throw ValidationException::withMessages([
+                'draft' => 'This household package is no longer a draft.',
+            ]);
+        }
+
         $paymentMethod = (string) ($data['payment_method'] ?? 'manual');
         if (! in_array($paymentMethod, ['manual', 'email_link', 'usa_payments'], true)) {
             throw ValidationException::withMessages([
@@ -80,7 +189,7 @@ class HouseholdEnrollmentService
         }
         $taxSplit = TcaTax::split($subtotal, null, $probe);
 
-        $order = DB::transaction(function () use ($data, $normalizedLines, $taxSplit, $paymentMethod) {
+        $order = DB::transaction(function () use ($data, $normalizedLines, $taxSplit, $paymentMethod, $draft) {
             $email = strtolower(trim($data['payer_email']));
             [$user] = $this->resolveOrCreatePayer(
                 $email,
@@ -88,8 +197,7 @@ class HouseholdEnrollmentService
                 trim($data['payer_last_name']),
             );
 
-            $order = HouseholdOrder::create([
-                'reference' => 'HH-'.strtoupper(Str::random(10)),
+            $attrs = [
                 'status' => $paymentMethod === 'manual'
                     ? HouseholdOrder::STATUS_PAID
                     : HouseholdOrder::STATUS_AWAITING_PAYMENT,
@@ -107,9 +215,19 @@ class HouseholdEnrollmentService
                 'tax_exempt_set_at' => ! empty($data['tax_exempt']) ? now() : null,
                 'tax_exempt_set_by' => $data['tax_exempt_set_by'] ?? null,
                 'paid_at' => $paymentMethod === 'manual' ? now() : null,
-                'created_by' => $data['created_by'] ?? null,
                 'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
-            ]);
+            ];
+
+            if ($draft) {
+                $draft->forceFill($attrs)->save();
+                $order = $draft;
+                $order->lines()->delete();
+            } else {
+                $order = HouseholdOrder::create(array_merge($attrs, [
+                    'reference' => 'HH-'.strtoupper(Str::random(10)),
+                    'created_by' => $data['created_by'] ?? null,
+                ]));
+            }
 
             foreach ($normalizedLines as $index => $line) {
                 HouseholdOrderLine::create([

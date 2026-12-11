@@ -77,6 +77,7 @@ class AdminHouseholdEnrollmentTest extends TestCase
             ->assertSee('Household multi-membership', false)
             ->assertSee('Package lines', false)
             ->assertSee('Add plan line', false)
+            ->assertSee('Save draft', false)
             ->getContent();
 
         $lineTotalPos = strpos($html, 'Line total:');
@@ -84,6 +85,127 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $this->assertNotFalse($lineTotalPos);
         $this->assertNotFalse($addPlanPos);
         $this->assertGreaterThan($lineTotalPos, $addPlanPos, 'Add plan line should render below the last package line.');
+    }
+
+    public function test_admin_can_save_edit_and_submit_household_draft_without_emailing_on_save(): void
+    {
+        Mail::fake();
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $individual = $this->createIndividualPlan();
+
+        $payload = [
+            'payer_first_name' => 'Draft',
+            'payer_last_name' => 'Payer',
+            'payer_email' => 'draft.payer@example.com',
+            'payer_phone' => '555-0199',
+            'payment_method' => 'email_link',
+            'notes' => 'Hold for Monday',
+            'lines' => [
+                [
+                    'plan_id' => $individual->id,
+                    'billing_interval' => 'yearly',
+                    'auto_renew' => '1',
+                    'covered_people' => [
+                        [
+                            'first_name' => 'Draft',
+                            'last_name' => 'Payer',
+                            'date_of_birth' => '1988-05-01',
+                            'relationship' => 'primary',
+                            'role' => 'primary',
+                            'is_primary' => '1',
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.household-enrollment.draft.store'), $payload)
+            ->assertRedirect();
+
+        $draft = HouseholdOrder::query()->where('payer_email', 'draft.payer@example.com')->first();
+        $this->assertNotNull($draft);
+        $this->assertTrue($draft->isDraft());
+        $this->assertNull($draft->account_user_id);
+        $this->assertSame(1, $draft->lines()->count());
+        $this->assertSame(0, User::query()->where('email', 'draft.payer@example.com')->count());
+        $this->assertSame(0, Membership::query()->count());
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+
+        $this->actingAs($admin)
+            ->get(route('admin.household-enrollment.edit', $draft))
+            ->assertOk()
+            ->assertSee('Editing draft', false)
+            ->assertSee('draft.payer@example.com', false)
+            ->assertSee('Update draft', false);
+
+        $payload['payer_last_name'] = 'Updated';
+        $payload['draft_id'] = $draft->id;
+        $this->actingAs($admin)
+            ->post(route('admin.household-enrollment.draft.store'), $payload)
+            ->assertRedirect(route('admin.household-enrollment.edit', $draft));
+
+        $draft->refresh();
+        $this->assertSame('Updated', $draft->payer_last_name);
+        $this->assertTrue($draft->isDraft());
+        Mail::assertNothingQueued();
+
+        $this->actingAs($admin)
+            ->post(route('admin.household-enrollment.store'), array_merge($payload, [
+                'payment_method' => 'manual',
+            ]))
+            ->assertRedirect(route('admin.household-enrollment.index'))
+            ->assertSessionHas('status');
+
+        $draft->refresh();
+        $this->assertTrue($draft->isPaid());
+        $this->assertNotNull($draft->account_user_id);
+        $this->assertSame(1, Membership::query()->where('household_order_id', $draft->id)->count());
+        $this->assertSame(1, HouseholdOrder::query()->count());
+    }
+
+    public function test_admin_can_delete_household_draft(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $individual = $this->createIndividualPlan();
+
+        $this->actingAs($admin)
+            ->post(route('admin.household-enrollment.draft.store'), [
+                'payer_first_name' => 'Delete',
+                'payer_last_name' => 'Me',
+                'payer_email' => 'delete.me@example.com',
+                'payment_method' => 'manual',
+                'lines' => [
+                    [
+                        'plan_id' => $individual->id,
+                        'billing_interval' => 'yearly',
+                        'auto_renew' => '1',
+                        'covered_people' => [
+                            [
+                                'first_name' => 'Delete',
+                                'last_name' => 'Me',
+                                'date_of_birth' => '1990-01-01',
+                                'relationship' => 'primary',
+                                'role' => 'primary',
+                                'is_primary' => '1',
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $draft = HouseholdOrder::query()->where('payer_email', 'delete.me@example.com')->first();
+        $this->assertNotNull($draft);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.household-enrollment.draft.destroy', $draft))
+            ->assertRedirect(route('admin.household-enrollment.index'));
+
+        $this->assertSame(0, HouseholdOrder::query()->count());
     }
 
     public function test_manual_household_package_creates_memberships_for_payer(): void
