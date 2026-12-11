@@ -501,32 +501,34 @@
                 </table>
             </div>
             @if ($cart['count'] > 0)
-                <div class="border-t border-slate-100 px-6 py-4 space-y-3 text-sm text-slate-700">
-                    <form method="POST" action="{{ route('admin.companies.cart-discount', $company) }}" class="flex flex-wrap items-end gap-3">
-                        @csrf
-                        <div>
+                <div class="border-t border-slate-100 px-6 py-4 text-sm text-slate-700">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 space-y-3">
+                        <form method="POST" action="{{ route('admin.companies.cart-discount', $company) }}" class="space-y-2">
+                            @csrf
                             <label for="cart_discount_amount" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Discount (USD)</label>
-                            <input id="cart_discount_amount" name="cart_discount_amount" type="number" min="0" step="0.01"
-                                   value="{{ old('cart_discount_amount', $company->cart_discount_amount) }}"
-                                   class="mt-1 w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-hero-primary focus:ring-hero-primary"
-                                   placeholder="0.00">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input id="cart_discount_amount" name="cart_discount_amount" type="number" min="0" step="0.01"
+                                       value="{{ old('cart_discount_amount', $company->cart_discount_amount) }}"
+                                       class="w-40 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-hero-primary focus:ring-hero-primary"
+                                       placeholder="0.00">
+                                <button type="submit" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50">
+                                    Apply discount
+                                </button>
+                            </div>
+                            <p class="text-xs text-slate-500">Applied once to the cart total before TCA. Clears after payment.</p>
+                        </form>
+                        <div class="space-y-1.5 border-t border-slate-200 pt-3">
+                            <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold">${{ number_format($cart['base'], 2) }}</span></div>
+                            @if (($cart['discount'] ?? 0) > 0)
+                                <div class="flex justify-between gap-3 text-emerald-800"><span>Discount</span><span class="font-semibold">-${{ number_format($cart['discount'], 2) }}</span></div>
+                            @endif
+                            <div class="flex justify-between gap-3"><span>{{ $cart['tax_label'] ?? 'TCA' }}</span><span class="font-semibold">${{ number_format($cart['tax'], 2) }}</span></div>
+                            <div class="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+                                <span>Cart total</span>
+                                <span>${{ number_format($cart['total'], 2) }}</span>
+                            </div>
+                            <div class="text-xs text-slate-500">{{ $cart['count'] }} employee(s) · {{ $cart['interval'] }}</div>
                         </div>
-                        <button type="submit" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50">
-                            Apply discount
-                        </button>
-                        <p class="w-full text-xs text-slate-500">Applied once to the cart total before TCA. Clears after payment.</p>
-                    </form>
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                        <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold">${{ number_format($cart['base'], 2) }}</span></div>
-                        @if (($cart['discount'] ?? 0) > 0)
-                            <div class="flex justify-between gap-3 text-emerald-800"><span>Discount</span><span class="font-semibold">-${{ number_format($cart['discount'], 2) }}</span></div>
-                        @endif
-                        <div class="flex justify-between gap-3"><span>{{ $cart['tax_label'] ?? 'TCA' }}</span><span class="font-semibold">${{ number_format($cart['tax'], 2) }}</span></div>
-                        <div class="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
-                            <span>Cart total</span>
-                            <span>${{ number_format($cart['total'], 2) }}</span>
-                        </div>
-                        <div class="mt-1 text-xs text-slate-500">{{ $cart['count'] }} employee(s) · {{ $cart['interval'] }}</div>
                     </div>
                 </div>
             @endif
