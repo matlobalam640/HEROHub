@@ -687,9 +687,9 @@ class OrganizationEnrollmentRequestService
     }
 
     /**
-     * @param  array<int, array{plan_id?:int|string, qty?:int|string, billing_interval?:string, auto_renew?:bool|int|string}>  $planQuantities
+     * @param  array<int, array{plan_id?:int|string, qty?:int|string, family_size?:int|string, billing_interval?:string, auto_renew?:bool|int|string}>  $planQuantities
      * @return array{
-     *     lines: list<array{plan_id:int, code:string, name:string, qty:int, billing_interval:string, auto_renew:bool, unit_price:float, line_total:float}>,
+     *     lines: list<array{plan_id:int, code:string, name:string, qty:int, family_size:?int, billing_interval:string, auto_renew:bool, unit_price:float, line_total:float}>,
      *     tax_split: array{base:float, tax:float, total:float},
      *     seat_count: int
      * }
@@ -725,13 +725,33 @@ class OrganizationEnrollmentRequestService
 
         $lines = [];
         $subtotal = 0.0;
-        foreach ($quantities as $row) {
+        foreach ($quantities as $index => $row) {
             $plan = $plans->get((int) $row['plan_id']);
             $qty = (int) $row['qty'];
             $interval = $this->normalizeInterval((string) ($row['billing_interval'] ?? $defaultInterval));
-            $unit = $interval === 'monthly'
-                ? (float) ($plan->price_monthly ?: $plan->price)
-                : (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12));
+            $familySize = isset($row['family_size']) ? (int) $row['family_size'] : null;
+
+            if ($plan->isOrganizationFamilyPlan()) {
+                $allowedSizes = $plan->organizationFamilySizes();
+                if ($familySize === null || $familySize < 1) {
+                    // Legacy single-qty rows without family_size default to the included size (of 4).
+                    $familySize = $allowedSizes[0] ?? 4;
+                }
+                if (! in_array($familySize, $allowedSizes, true)) {
+                    throw ValidationException::withMessages([
+                        "plan_quantities.$index.family_size" => 'Choose Family of '.implode(', ', $allowedSizes).' for '.$plan->code.'.',
+                    ]);
+                }
+                $unit = $plan->unitPriceForFamilySize($familySize, $interval);
+                $displayName = $plan->name.' — '.$plan->familySizeLabel($familySize);
+            } else {
+                $familySize = null;
+                $unit = $interval === 'monthly'
+                    ? (float) ($plan->price_monthly ?: $plan->price)
+                    : (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12));
+                $displayName = $plan->name;
+            }
+
             $lineTotal = round($unit * $qty, 2);
             $subtotal += $lineTotal;
             $autoRenew = $interval === 'onetime'
@@ -742,8 +762,9 @@ class OrganizationEnrollmentRequestService
             $lines[] = [
                 'plan_id' => $plan->id,
                 'code' => $plan->code,
-                'name' => $plan->name,
+                'name' => $displayName,
                 'qty' => $qty,
+                'family_size' => $familySize,
                 'billing_interval' => $interval,
                 'auto_renew' => $autoRenew,
                 'unit_price' => round($unit, 2),

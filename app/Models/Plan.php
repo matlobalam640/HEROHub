@@ -181,6 +181,70 @@ class Plan extends Model
     }
 
     /**
+     * B2B Manager/Executive Family plans that sell Family of 4/5/6 seat packages.
+     */
+    public function isOrganizationFamilyPlan(): bool
+    {
+        if (! $this->isBusinessCategory()) {
+            return false;
+        }
+
+        return (int) ($this->included_members ?? 0) >= 4
+            && (int) ($this->max_members ?? 0) >= 5
+            && (float) ($this->addon_price_yearly ?? 0) > 0;
+    }
+
+    /**
+     * Supported family seat sizes for organization enrollment (typically 4, 5, 6).
+     *
+     * @return list<int>
+     */
+    public function organizationFamilySizes(): array
+    {
+        if (! $this->isOrganizationFamilyPlan()) {
+            return [];
+        }
+
+        $included = max(4, (int) $this->included_members);
+        $max = max($included, min(6, (int) ($this->max_members ?: 6)));
+
+        return range($included, $max);
+    }
+
+    /**
+     * Unit price for one family seat package of the given size (yearly/monthly/onetime).
+     * Family of 4 = base; of 5/6 = base + addon × extra members.
+     */
+    public function unitPriceForFamilySize(int $familySize, string $interval = 'yearly'): float
+    {
+        $interval = strtolower($interval);
+        $baseYearly = (float) ($this->price ?: (($this->price_monthly ?? 0) * 12));
+        $baseMonthly = (float) ($this->price_monthly ?: $this->price);
+        $included = max(1, (int) ($this->included_members ?: 4));
+        $extra = max(0, $familySize - $included);
+        $addonYearly = (float) ($this->addon_price_yearly ?? 0);
+
+        if ($interval === 'monthly') {
+            $addonMonthly = $addonYearly > 0 ? round($addonYearly / 12, 2) : 0.0;
+
+            return round($baseMonthly + ($extra * $addonMonthly), 2);
+        }
+
+        // yearly + onetime use the annual list price.
+        return round($baseYearly + ($extra * $addonYearly), 2);
+    }
+
+    public function familySizeLabel(int $familySize): string
+    {
+        $included = max(4, (int) ($this->included_members ?: 4));
+        if ($familySize <= $included) {
+            return 'Family of up to '.$included;
+        }
+
+        return 'Family of '.$familySize;
+    }
+
+    /**
      * Total people covered on a household plan (primary member + dependents).
      * Uses plan maximum when set (e.g. 6 with paid add-ons).
      */

@@ -13,6 +13,7 @@
                 return [
                     'plan_id' => (int) ($line['plan_id'] ?? 0),
                     'qty' => (int) ($line['qty'] ?? 0),
+                    'family_size' => isset($line['family_size']) ? (int) $line['family_size'] : null,
                     'billing_interval' => $interval,
                     'auto_renew' => array_key_exists('auto_renew', $line)
                         ? (bool) $line['auto_renew']
@@ -26,17 +27,33 @@
             $planRows = [[
                 'plan_id' => 0,
                 'qty' => 0,
+                'family_size' => null,
                 'billing_interval' => $defaultInterval,
                 'auto_renew' => $defaultInterval !== 'onetime',
                 'unit_price' => 0,
             ]];
         }
-        $planOptions = $plans->map(fn ($plan) => [
-            'id' => (int) $plan->id,
-            'label' => $plan->code.' — '.$plan->name,
-            'price_yearly' => (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12)),
-            'price_monthly' => (float) ($plan->price_monthly ?: $plan->price),
-        ])->values();
+        $planOptions = $plans->map(function ($plan) {
+            $isFamily = $plan->isOrganizationFamilyPlan();
+            $familyOptions = [];
+            foreach ($plan->organizationFamilySizes() as $size) {
+                $familyOptions[] = [
+                    'size' => $size,
+                    'label' => $plan->familySizeLabel($size),
+                    'price_yearly' => $plan->unitPriceForFamilySize($size, 'yearly'),
+                    'price_monthly' => $plan->unitPriceForFamilySize($size, 'monthly'),
+                ];
+            }
+
+            return [
+                'id' => (int) $plan->id,
+                'label' => $plan->code.' — '.$plan->name,
+                'is_family' => $isFamily,
+                'family_options' => $familyOptions,
+                'price_yearly' => (float) ($plan->price ?: (($plan->price_monthly ?? 0) * 12)),
+                'price_monthly' => (float) ($plan->price_monthly ?: $plan->price),
+            ];
+        })->values();
     @endphp
 
     <div class="w-full max-w-none space-y-6">
@@ -134,7 +151,8 @@
                             <thead class="border-b border-slate-200 text-slate-500">
                                 <tr>
                                     <th class="py-2 pr-3 font-medium">Plan</th>
-                                    <th class="py-2 pr-3 font-medium">Employees</th>
+                                    <th class="py-2 pr-3 font-medium">Family size</th>
+                                    <th class="py-2 pr-3 font-medium">Qty</th>
                                     <th class="py-2 pr-3 font-medium">Interval</th>
                                     <th class="py-2 pr-3 font-medium">Auto renew</th>
                                     <th class="py-2 pr-3 font-medium">Unit</th>
@@ -151,12 +169,29 @@
                                                 class="w-full min-w-[16rem] rounded-xl border-slate-200 shadow-sm"
                                                 :name="`plan_quantities[${index}][plan_id]`"
                                                 x-model.number="row.plan_id"
+                                                @change="onPlanChange(row)"
                                             >
                                                 <option value="0">Select a plan…</option>
                                                 @foreach ($plans as $plan)
                                                     <option value="{{ (int) $plan->id }}">{{ $plan->code }} — {{ $plan->name }}</option>
                                                 @endforeach
                                             </select>
+                                        </td>
+                                        <td class="py-2 pr-3">
+                                            <template x-if="isFamilyPlan(row)">
+                                                <select
+                                                    class="w-44 rounded-xl border-slate-200 shadow-sm"
+                                                    :name="`plan_quantities[${index}][family_size]`"
+                                                    x-model.number="row.family_size"
+                                                >
+                                                    <template x-for="opt in familyOptions(row)" :key="opt.size">
+                                                        <option :value="opt.size" x-text="opt.label"></option>
+                                                    </template>
+                                                </select>
+                                            </template>
+                                            <template x-if="!isFamilyPlan(row)">
+                                                <span class="text-xs text-slate-400">—</span>
+                                            </template>
                                         </td>
                                         <td class="py-2 pr-3">
                                             <input
@@ -223,11 +258,15 @@
                             $lineAutoRenew = array_key_exists('auto_renew', $line)
                                 ? (bool) $line['auto_renew']
                                 : $lineInterval !== 'onetime';
+                            $lineFamilySize = isset($line['family_size']) ? (int) $line['family_size'] : null;
                         @endphp
                         <li>
                             {{ $line['code'] ?? ('Plan #'.($line['plan_id'] ?? '—')) }}
                             — {{ $line['name'] ?? '' }}
                             × {{ $line['qty'] ?? 0 }}
+                            @if ($lineFamilySize)
+                                · family of {{ $lineFamilySize }}
+                            @endif
                             · {{ $lineInterval }}
                             · auto renew {{ $lineAutoRenew ? 'yes' : 'no' }}
                             @ ${{ number_format((float) ($line['unit_price'] ?? 0), 2) }}
@@ -296,6 +335,7 @@
             const emptyRow = () => ({
                 plan_id: 0,
                 qty: 0,
+                family_size: null,
                 billing_interval: defaultInterval,
                 auto_renew: defaultInterval !== 'onetime',
                 unit_price: 0,
@@ -316,12 +356,27 @@
                 onIntervalChange(row) {
                     if (row.billing_interval === 'onetime') {
                         row.auto_renew = false;
-                    } else if (row.auto_renew === false && row.billing_interval !== 'onetime') {
-                        // leave unchecked if staff turned it off intentionally
+                    }
+                },
+                onPlanChange(row) {
+                    const plan = this.planFor(row);
+                    if (plan?.is_family) {
+                        const first = plan.family_options?.[0]?.size || 4;
+                        if (!row.family_size || !plan.family_options.some((opt) => Number(opt.size) === Number(row.family_size))) {
+                            row.family_size = first;
+                        }
+                    } else {
+                        row.family_size = null;
                     }
                 },
                 planFor(row) {
                     return this.plans.find((plan) => Number(plan.id) === Number(row.plan_id)) || null;
+                },
+                isFamilyPlan(row) {
+                    return !!this.planFor(row)?.is_family;
+                },
+                familyOptions(row) {
+                    return this.planFor(row)?.family_options || [];
                 },
                 rowInterval(row) {
                     const interval = String(row.billing_interval || this.billingCycle || 'yearly');
@@ -331,6 +386,15 @@
                     const plan = this.planFor(row);
                     if (!plan) {
                         return Number(row.unit_price || 0);
+                    }
+                    if (plan.is_family) {
+                        const size = Number(row.family_size || plan.family_options?.[0]?.size || 4);
+                        const opt = (plan.family_options || []).find((o) => Number(o.size) === size);
+                        if (opt) {
+                            return this.rowInterval(row) === 'monthly'
+                                ? Number(opt.price_monthly || 0)
+                                : Number(opt.price_yearly || 0);
+                        }
                     }
                     return this.rowInterval(row) === 'monthly'
                         ? Number(plan.price_monthly || 0)
