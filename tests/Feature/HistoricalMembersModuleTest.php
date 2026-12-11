@@ -49,8 +49,9 @@ CSV;
         $result = app(HistoricalMemberImportService::class)->importFromQuickBooksCsv($path);
 
         $this->assertSame([], $result['errors']);
-        $this->assertSame(3, $result['imported']);
-        $this->assertSame(3, HistoricalMember::query()->count());
+        $this->assertSame(2, $result['imported']);
+        $this->assertGreaterThan(0, $result['skipped_no_email']);
+        $this->assertSame(2, HistoricalMember::query()->count());
         $this->assertSame(0, User::query()->where('email', 'jane.historical@example.com')->count());
 
         $jane = HistoricalMember::query()->where('email', 'jane.historical@example.com')->first();
@@ -63,9 +64,29 @@ CSV;
         $vip = HistoricalMember::query()->where('email', 'vip.historical@example.com')->first();
         $this->assertSame(HistoricalMember::CATEGORY_RETAIL_VIP, $vip->last_category);
 
-        $noEmail = HistoricalMember::query()->whereNull('email')->where('full_name', 'No Email Member')->first();
-        $this->assertNotNull($noEmail);
-        $this->assertSame('no_email', $noEmail->portal_match);
+        $this->assertNull(
+            HistoricalMember::query()->whereNull('email')->where('full_name', 'No Email Member')->first()
+        );
+    }
+
+    public function test_reimport_removes_previously_imported_members_without_email(): void
+    {
+        HistoricalMember::create([
+            'identity_key' => hash('sha256', 'noemail:orphan'),
+            'full_name' => 'Orphan No Email',
+            'email' => null,
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'no_email',
+            'source' => 'quickbooks',
+        ]);
+
+        $path = storage_path('framework/testing-historical.csv');
+        file_put_contents($path, $this->sampleCsvContents());
+        $result = app(HistoricalMemberImportService::class)->importFromQuickBooksCsv($path);
+
+        $this->assertSame(1, $result['removed_no_email']);
+        $this->assertSame(0, HistoricalMember::query()->whereNull('email')->count());
+        $this->assertSame(2, HistoricalMember::query()->count());
     }
 
     public function test_import_links_existing_portal_user_and_marks_reactivated_when_active(): void
@@ -176,6 +197,6 @@ CSV;
             ->assertRedirect(route('admin.historical-members.index'))
             ->assertSessionHas('status');
 
-        $this->assertSame(3, HistoricalMember::query()->count());
+        $this->assertSame(2, HistoricalMember::query()->count());
     }
 }

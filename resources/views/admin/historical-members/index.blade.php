@@ -6,8 +6,8 @@
                     <div class="hero-dispatch-hero__eyebrow">Admin · Customers</div>
                     <h1 class="hero-dispatch-hero__title">Historical members</h1>
                     <p class="hero-dispatch-hero__lead">
-                        Previous HERO members imported from QuickBooks. Listed as inactive without overriding active portal memberships.
-                        When someone buys again on the new platform, their historical record links and can show as reactivated.
+                        Previous HERO members imported from QuickBooks (email required). Listed as inactive without overriding active portal memberships.
+                        <strong>Reactivated</strong> means that same email already has an <em>active</em> membership on this portal.
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -27,7 +27,7 @@
             </div>
         @endif
 
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
                 <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Total</div>
                 <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($stats['total']) }}</div>
@@ -39,21 +39,19 @@
             <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
                 <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Reactivated</div>
                 <div class="mt-1 text-xl font-bold text-emerald-700">{{ number_format($stats['reactivated']) }}</div>
+                <div class="mt-1 text-[11px] leading-snug text-slate-500">Email already has an active portal membership</div>
             </div>
             <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">With email</div>
-                <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($stats['with_email']) }}</div>
-            </div>
-            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">No email</div>
-                <div class="mt-1 text-xl font-bold text-amber-700">{{ number_format($stats['without_email']) }}</div>
+                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Linked portal account</div>
+                <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($stats['linked_existing']) }}</div>
+                <div class="mt-1 text-[11px] leading-snug text-slate-500">Matched by email (active or not)</div>
             </div>
         </div>
 
         <div class="hero-portal-panel overflow-hidden">
             <div class="border-b border-slate-100 px-4 py-4 sm:px-6">
                 <form method="GET" action="{{ route('admin.historical-members.index') }}" class="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 flex-1">
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 flex-1">
                         <div>
                             <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Category</label>
                             <select name="category" class="mt-1 w-full rounded-xl border border-slate-200 text-sm">
@@ -79,14 +77,6 @@
                                 <option value="reactivated" @selected(($filters['status'] ?? '') === 'reactivated')>Reactivated</option>
                             </select>
                         </div>
-                        <div>
-                            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Email</label>
-                            <select name="has_email" class="mt-1 w-full rounded-xl border border-slate-200 text-sm">
-                                <option value="" @selected(($filters['has_email'] ?? '') === '')>All</option>
-                                <option value="yes" @selected(($filters['has_email'] ?? '') === 'yes')>Has email</option>
-                                <option value="no" @selected(($filters['has_email'] ?? '') === 'no')>Missing email</option>
-                            </select>
-                        </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Search name, email, phone, company…"
@@ -101,6 +91,7 @@
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                         <tr>
+                            <th class="px-4 py-3 w-14">#</th>
                             <th class="px-4 py-3">Member</th>
                             <th class="px-4 py-3">Previous plan</th>
                             <th class="px-4 py-3">Category</th>
@@ -112,6 +103,9 @@
                     <tbody class="divide-y divide-slate-100 bg-white">
                         @forelse ($rows as $row)
                             <tr>
+                                <td class="px-4 py-3 tabular-nums text-slate-500">
+                                    {{ $rows->firstItem() + $loop->index }}
+                                </td>
                                 <td class="px-4 py-3">
                                     <a href="{{ route('admin.historical-members.show', $row) }}" class="font-semibold text-hero-primary hover:underline">
                                         {{ $row->full_name ?: '—' }}
@@ -158,7 +152,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="px-4 py-10 text-center text-slate-500">
+                                <td colspan="7" class="px-4 py-10 text-center text-slate-500">
                                     No historical members yet.
                                     @role('admin')
                                         <a href="{{ route('admin.historical-members.import') }}" class="font-semibold text-hero-primary hover:underline">Import the QuickBooks CSV</a>

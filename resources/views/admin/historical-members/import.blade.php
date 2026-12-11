@@ -5,7 +5,7 @@
             <h1 class="mt-2 text-2xl font-semibold text-slate-900">Import historical members</h1>
             <p class="mt-1 text-sm text-slate-600">
                 Upload a QuickBooks <strong>Sales by Member Detail</strong> CSV, or import the bundled export shipped with the portal.
-                Existing emails are linked to portal accounts when found; active memberships are never overwritten.
+                Only rows with a valid email are imported. Existing emails are linked to portal accounts when found; active memberships are never overwritten.
             </p>
         </div>
 

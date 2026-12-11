@@ -48,6 +48,8 @@ class ImportHistoricalMembersCommand extends Command
                 ['New purchase rows', (string) $result['purchases']],
                 ['Linked to existing portal users', (string) $result['linked_existing']],
                 ['Skipped source rows', (string) $result['skipped_rows']],
+                ['Skipped rows (no email)', (string) ($result['skipped_no_email'] ?? 0)],
+                ['Removed prior no-email members', (string) ($result['removed_no_email'] ?? 0)],
             ]
         );
 

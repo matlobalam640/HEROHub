@@ -32,6 +32,8 @@ class HistoricalMemberImportService
             'purchases' => 0,
             'linked_existing' => 0,
             'skipped_rows' => 0,
+            'skipped_no_email' => 0,
+            'removed_no_email' => 0,
             'batch' => $batch,
             'errors' => [],
         ];
@@ -117,6 +119,12 @@ class HistoricalMemberImportService
             $fullName = trim(preg_replace('/\s*\(deleted\)\s*/i', '', $rawName) ?? $rawName);
             $email = Str::lower($this->clean($data['Member email'] ?? ''));
             $email = ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) ? $email : null;
+            // Newsletter / portal outreach needs email — skip QB rows without a usable address.
+            if ($email === null) {
+                $result['skipped_no_email']++;
+
+                continue;
+            }
             $phone = $this->clean($data['Member phone'] ?? '');
             $company = $this->clean($data['Member company'] ?? '');
             $salesRep = $this->clean($data['Sales Rep'] ?? '');
@@ -198,6 +206,13 @@ class HistoricalMemberImportService
         }
 
         DB::transaction(function () use (&$result, $members, $batch) {
+            // Remove any previously imported rows that had no email (older import behavior).
+            $result['removed_no_email'] = HistoricalMember::query()
+                ->where(function ($q) {
+                    $q->whereNull('email')->orWhere('email', '');
+                })
+                ->delete();
+
             foreach ($members as $payload) {
                 $summary = $this->summarizePurchases($payload['purchases']);
                 $match = $this->resolvePortalMatch($payload['email'] ?? null);
