@@ -77,11 +77,12 @@
                     </tbody>
                 </table>
             </div>
-            @if($sales->hasPages())
-                <div class="border-t border-slate-100 px-5 py-4">
-                    {{ $sales->links() }}
-                </div>
-            @endif
+            <div class="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <x-listing-per-page :default="$perPageDefault ?? 20" :paginator="$sales" />
+                @if($sales->hasPages())
+                    <div>{{ $sales->links() }}</div>
+                @endif
+            </div>
         </div>
     </div>
 </x-portal-layout>

@@ -17,6 +17,7 @@ use App\Services\CompanyInvoiceDeliveryService;
 use App\Services\CompanyInvoicePaymentService;
 use App\Services\RecurringCompanyInvoiceService;
 use App\Support\InvoicePdfPresenter;
+use App\Support\ListingPerPage;
 use App\Support\ListingSort;
 use App\Support\TcaTax;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -70,14 +71,17 @@ class CompanyController extends Controller
             'id' => 'id',
         ], 'created_at', 'desc');
 
+        $perPage = ListingPerPage::resolve($request, 25);
+
         $companies = $companiesQuery
-            ->paginate(25)
+            ->paginate($perPage)
             ->withQueryString();
 
         return view('admin.companies.index', [
             'companies' => $companies,
             'search' => $search,
             'listingSort' => $listingSort,
+            'perPageDefault' => 25,
         ]);
     }
 

@@ -12,6 +12,7 @@
         array_filter([
             'sort' => request('sort'),
             'direction' => request('direction'),
+            'per_page' => request('per_page'),
         ], static fn ($v) => $v !== null && $v !== ''),
         $preserve
     );

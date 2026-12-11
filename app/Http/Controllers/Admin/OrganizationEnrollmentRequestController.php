@@ -7,6 +7,7 @@ use App\Models\OrganizationEnrollmentRequest;
 use App\Models\Partner;
 use App\Models\Plan;
 use App\Services\OrganizationEnrollmentRequestService;
+use App\Support\ListingPerPage;
 use App\Support\ListingSort;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -51,8 +52,10 @@ class OrganizationEnrollmentRequestController extends Controller
             'id' => 'id',
         ], 'created_at', 'desc');
 
+        $perPage = ListingPerPage::resolve($request, 25);
+
         $rows = $rowsQuery
-            ->paginate(25)
+            ->paginate($perPage)
             ->withQueryString();
 
         return view('admin.organization-enrollment-requests.index', [
@@ -61,6 +64,7 @@ class OrganizationEnrollmentRequestController extends Controller
             'segment' => $segment,
             'search' => $search,
             'listingSort' => $listingSort,
+            'perPageDefault' => 25,
         ]);
     }
 

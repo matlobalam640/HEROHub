@@ -3,6 +3,7 @@
     'users',
     /** @var array{sort?: string, direction?: string}|null $listingSort */
     'listingSort' => null,
+    'perPageDefault' => 25,
 ])
 
 @php
@@ -82,11 +83,12 @@
         </table>
     </div>
 
-    @if($users->hasPages())
-        <div class="border-t border-slate-100 px-4 py-3">
-            {{ $users->links() }}
-        </div>
-    @endif
+    <div class="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <x-listing-per-page :default="$perPageDefault ?? 25" :paginator="$users" />
+        @if($users->hasPages())
+            <div>{{ $users->links() }}</div>
+        @endif
+    </div>
 
     <div
         x-show="open"

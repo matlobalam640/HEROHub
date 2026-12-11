@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dispatch;
 
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
+use App\Support\ListingPerPage;
 use App\Support\ListingSort;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -45,8 +46,9 @@ class VerificationController extends Controller
                 'id' => 'id',
             ], 'created_at', 'desc');
 
+            $perPage = ListingPerPage::resolve($request, 25);
             $memberships = $membershipsQuery
-                ->paginate(25)
+                ->paginate($perPage)
                 ->withQueryString();
         }
 
@@ -55,6 +57,7 @@ class VerificationController extends Controller
             'memberships' => $memberships,
             'hasSearched' => $hasSearched,
             'listingSort' => $listingSort ?? ['sort' => 'created_at', 'direction' => 'desc'],
+            'perPageDefault' => 25,
         ]);
     }
 

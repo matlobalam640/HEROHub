@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Partner;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Partner\Concerns\ResolvesPartner;
 use App\Models\PartnerSale;
+use App\Support\ListingPerPage;
 use App\Support\ListingSort;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -47,13 +48,15 @@ class SalesController extends Controller
             'id' => 'id',
         ], 'created_at', 'desc');
 
-        $sales = $salesQuery->paginate(20)->withQueryString();
+        $perPage = ListingPerPage::resolve($request, 20);
+        $sales = $salesQuery->paginate($perPage)->withQueryString();
 
         return view('partner.sales.index', [
             'partner' => $partner,
             'sales' => $sales,
             'search' => $search,
             'listingSort' => $listingSort,
+            'perPageDefault' => 20,
         ]);
     }
 }

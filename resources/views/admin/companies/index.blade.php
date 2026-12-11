@@ -131,11 +131,12 @@
                 </table>
             </div>
 
-            @if ($companies->hasPages())
-                <div class="border-t border-slate-100 px-6 py-4">
-                    {{ $companies->links() }}
-                </div>
-            @endif
+            <div class="flex flex-col gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <x-listing-per-page :default="$perPageDefault ?? 25" :paginator="$companies" />
+                @if ($companies->hasPages())
+                    <div>{{ $companies->links() }}</div>
+                @endif
+            </div>
         </div>
 
         <div class="hero-portal-panel overflow-hidden">
