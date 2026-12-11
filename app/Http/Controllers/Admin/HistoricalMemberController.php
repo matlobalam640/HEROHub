@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\HistoricalMember;
+use App\Models\NewsletterCampaignRecipient;
 use App\Services\HistoricalMemberImportService;
 use App\Services\NewsletterCampaignService;
 use App\Support\ListingPerPage;
@@ -60,9 +61,22 @@ class HistoricalMemberController extends Controller
         ];
 
         $perPage = ListingPerPage::resolve($request, 40);
+        $rows = $query->paginate($perPage)->withQueryString();
+        $newsletterSentEmails = NewsletterCampaignRecipient::sentEmailLookup(
+            collect($rows->items())->pluck('email')
+        );
+        $rows->getCollection()->transform(function (HistoricalMember $row) use ($newsletterSentEmails) {
+            $email = Str::lower(trim((string) $row->email));
+            $row->setAttribute(
+                'newsletter_sent',
+                $email !== '' && isset($newsletterSentEmails[$email])
+            );
+
+            return $row;
+        });
 
         return view('admin.historical-members.index', [
-            'rows' => $query->paginate($perPage)->withQueryString(),
+            'rows' => $rows,
             'filters' => $filters,
             'filteredEmailCount' => $filteredEmailCount,
             'planCodes' => $planCodes,
@@ -158,9 +172,12 @@ class HistoricalMemberController extends Controller
 
         $historicalMember->load(['purchases', 'matchedUser.latestMembership.plan']);
 
+        $newsletterSent = NewsletterCampaignRecipient::sentEmailLookup([$historicalMember->email]) !== [];
+
         return view('admin.historical-members.show', [
             'member' => $historicalMember,
             'hasActivePortalMembership' => $historicalMember->hasPortalActiveMembership(),
+            'newsletterSent' => $newsletterSent,
         ]);
     }
 

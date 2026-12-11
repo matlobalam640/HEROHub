@@ -327,6 +327,11 @@ class NewslettersModuleTest extends TestCase
             ->assertDontSee('keep.me@example.com');
 
         $this->actingAs($admin)
+            ->get(route('admin.historical-members.index'))
+            ->assertOk()
+            ->assertDontSee('Newsletter sent');
+
+        $this->actingAs($admin)
             ->post(route('admin.newsletters.template', $campaign), [
                 'template_key' => 'welcome_back',
                 'locale' => 'fr',
@@ -350,6 +355,17 @@ class NewslettersModuleTest extends TestCase
         Mail::assertNotSent(NewsletterCampaignMail::class, function (NewsletterCampaignMail $mail) {
             return $mail->hasTo('skip.me@example.com');
         });
+
+        $this->actingAs($admin)
+            ->get(route('admin.historical-members.index'))
+            ->assertOk()
+            ->assertSee('Newsletter sent')
+            ->assertSee('Keep Me');
+
+        $this->actingAs($admin)
+            ->get(route('admin.historical-members.show', $keep))
+            ->assertOk()
+            ->assertSee('Newsletter sent');
     }
 
     public function test_historical_members_send_newsletter_filtered_selection(): void

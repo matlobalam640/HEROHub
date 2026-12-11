@@ -12,6 +12,9 @@
                 @else
                     <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">Inactive</span>
                 @endif
+                @if ($newsletterSent ?? false)
+                    <span class="rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800">Newsletter sent</span>
+                @endif
                 <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{{ $member->categoryLabel() }}</span>
                 @role('admin')
                     <form method="POST"
