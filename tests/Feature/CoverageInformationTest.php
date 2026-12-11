@@ -484,6 +484,7 @@ class CoverageInformationTest extends TestCase
                 'date_of_birth' => '2015-06-01',
                 'gender' => 'male',
                 'relationship' => 'child',
+                'phone' => '555-0299',
             ]],
             'insurance_company' => 'Global Health',
             'insurance_policy_number' => 'POL-123',

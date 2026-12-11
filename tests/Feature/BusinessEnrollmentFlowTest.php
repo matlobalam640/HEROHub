@@ -146,8 +146,8 @@ class BusinessEnrollmentFlowTest extends TestCase
         $this->actingAs($owner)
             ->get(route('business.employees.create'))
             ->assertOk()
-            ->assertSee('Cart summary', false)
-            ->assertSee('Add to cart', false);
+            ->assertSee('Overage cart', false)
+            ->assertSee('Add employee', false);
     }
 
     public function test_admin_can_reset_company_hr_password_and_email_credentials(): void

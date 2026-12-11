@@ -110,10 +110,10 @@ class AdminWalkInEnrollmentTest extends TestCase
         $membership = Membership::query()->whereHas('accountUser', fn ($q) => $q->where('email', 'biz.walkin@example.com'))->first();
         $this->assertNotNull($membership);
         $this->assertSame($plan->id, $membership->plan_id);
-        $this->assertSame('active', $membership->status);
+        $this->assertSame('pending_enrollment', $membership->status);
     }
 
-    public function test_manual_walk_in_enrollment_creates_active_membership(): void
+    public function test_manual_walk_in_enrollment_creates_pending_enrollment_membership(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('admin');
@@ -134,7 +134,7 @@ class AdminWalkInEnrollmentTest extends TestCase
 
         $membership = Membership::query()->whereHas('accountUser', fn ($q) => $q->where('email', 'walkin@example.com'))->first();
         $this->assertNotNull($membership);
-        $this->assertSame('active', $membership->status);
+        $this->assertSame('pending_enrollment', $membership->status);
         $this->assertSame('manual', $membership->billing_provider);
         $this->assertSame('manual', $membership->enrollment_payment_method);
         $this->assertEquals(199.99, (float) $membership->payment_base_amount);
@@ -287,7 +287,7 @@ class AdminWalkInEnrollmentTest extends TestCase
             ->assertSessionHas('status');
 
         $membership->refresh();
-        $this->assertSame('active', $membership->status);
+        $this->assertSame('pending_enrollment', $membership->status);
         $this->assertSame('usa_payments', $membership->billing_provider);
         $this->assertSame('SUB-WLK-1', $membership->billing_subscription_id);
         $this->assertNull(Cache::get(WalkInEnrollmentController::CHECKOUT_CACHE_PREFIX.$token));

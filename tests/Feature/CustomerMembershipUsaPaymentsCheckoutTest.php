@@ -152,7 +152,7 @@ class CustomerMembershipUsaPaymentsCheckoutTest extends TestCase
         $response->assertRedirect(route('customer.membership'));
 
         $membership->refresh();
-        $this->assertSame('active', $membership->status);
+        $this->assertSame('pending_enrollment', $membership->status);
         $this->assertSame('usa_payments', $membership->billing_provider);
         $this->assertSame('SUB-USA-1', $membership->billing_subscription_id);
         $this->assertTrue($membership->auto_renew);
