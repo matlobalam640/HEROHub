@@ -1,22 +1,12 @@
 <x-portal-layout>
     <div class="space-y-6">
         <div class="hero-dispatch-hero">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <div class="hero-dispatch-hero__eyebrow">Admin · Communications</div>
-                    <h1 class="hero-dispatch-hero__title">Newsletters</h1>
-                    <p class="hero-dispatch-hero__lead">
-                        Create targeted email campaigns for active, inactive, and historical members. Preview, test, then send — with unsubscribe and campaign history.
-                    </p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    @role('admin')
-                        <a href="{{ route('admin.newsletters.create') }}"
-                           class="rounded-xl border border-white/40 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm hover:bg-slate-50">
-                            Add newsletter
-                        </a>
-                    @endrole
-                </div>
+            <div>
+                <div class="hero-dispatch-hero__eyebrow">Admin · Communications</div>
+                <h1 class="hero-dispatch-hero__title">Newsletters</h1>
+                <p class="hero-dispatch-hero__lead">
+                    Create targeted email campaigns for active, inactive, and historical members. Preview, test, then send — with unsubscribe and campaign history.
+                </p>
             </div>
         </div>
 
