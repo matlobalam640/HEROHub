@@ -1678,9 +1678,10 @@
   }
 }
 
-/* Flatpickr — HERO branded (unlayered so it beats flatpickr.min.css) */
+/* Flatpickr — HERO branded (unlayered so it beats flatpickr.min.css / @tailwindcss/forms) */
 .flatpickr-calendar {
   width: 328px !important;
+  max-width: calc(100vw - 1.5rem) !important;
   z-index: 100000 !important;
   padding: 0.35rem 0.45rem 0.65rem !important;
   border-radius: 1.1rem !important;
@@ -1690,7 +1691,8 @@
     0 22px 48px -18px rgba(20, 29, 53, 0.38),
     0 8px 18px -10px rgba(20, 29, 53, 0.16) !important;
   font-family: "Open Sans", ui-sans-serif, system-ui, sans-serif !important;
-  overflow: hidden !important;
+  /* Keep header month <select> visible; clipping hid the month control. */
+  overflow: visible !important;
 }
 
 .flatpickr-calendar.open,
@@ -1708,39 +1710,93 @@
 .flatpickr-months {
   position: relative;
   margin: 0.15rem 0 0.35rem !important;
-  padding: 0.55rem 0.35rem !important;
+  padding: 0.55rem 2.35rem !important;
   border-radius: 0.85rem !important;
   background: linear-gradient(135deg, #141d35 0%, #1e2a45 55%, #243356 100%) !important;
+  overflow: visible !important;
 }
 
 .flatpickr-months .flatpickr-month {
-  height: 42px !important;
+  height: auto !important;
+  min-height: 42px !important;
   color: #ffffff !important;
   fill: #ffffff !important;
   overflow: visible !important;
 }
 
 .flatpickr-current-month {
+  position: relative !important;
+  left: auto !important;
+  width: 100% !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 0.85rem !important;
+  flex-wrap: nowrap !important;
+  gap: 0.55rem !important;
   padding-top: 0 !important;
-  height: 42px !important;
+  height: auto !important;
+  min-height: 42px !important;
   font-size: 0.95rem !important;
   font-weight: 700 !important;
   color: #ffffff !important;
+  pointer-events: auto !important;
 }
 
 .flatpickr-current-month .cur-month {
-  margin-right: 0.35rem !important;
+  display: inline-flex !important;
+  margin: 0 !important;
+  padding: 0.3rem 0.55rem !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 0.55rem !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  font-size: 0.9rem !important;
+  line-height: 1.25 !important;
+  white-space: nowrap !important;
 }
 
 .flatpickr-current-month .numInputWrapper {
-  margin-left: 0.35rem !important;
+  margin: 0 !important;
+  width: 4.75rem !important;
+  flex: 0 0 auto !important;
 }
 
-.flatpickr-current-month .flatpickr-monthDropdown-months,
+/* Month <select> — override Tailwind Forms so the month stays visible + selectable. */
+.flatpickr-current-month .flatpickr-monthDropdown-months {
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: relative !important;
+  float: none !important;
+  appearance: auto !important;
+  -webkit-appearance: menulist !important;
+  -moz-appearance: menulist !important;
+  margin: 0 !important;
+  padding: 0.3rem 0.45rem !important;
+  min-width: 7.5rem !important;
+  max-width: 10rem !important;
+  width: auto !important;
+  height: auto !important;
+  line-height: 1.25 !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 0.55rem !important;
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  font-size: 0.9rem !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+}
+
+.flatpickr-current-month .flatpickr-monthDropdown-months option {
+  color: #0f172a !important;
+  background: #ffffff !important;
+  font-weight: 600 !important;
+}
+
 .flatpickr-current-month input.cur-year {
   appearance: none !important;
   -webkit-appearance: none !important;
@@ -1761,10 +1817,6 @@
   background: rgba(222, 195, 40, 0.22) !important;
   border-color: rgba(222, 195, 40, 0.55) !important;
   color: #ffffff !important;
-}
-
-.flatpickr-current-month .numInputWrapper {
-  width: 4.5rem !important;
 }
 
 .flatpickr-current-month .numInputWrapper span.arrowUp,
