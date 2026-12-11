@@ -26,6 +26,31 @@
             </div>
         @endif
 
+        @php
+            $householdMemberships = $householdMemberships ?? collect();
+            $otherHouseholdPlans = $householdMemberships->filter(fn ($hm) => (int) $hm->id !== (int) $membership->id);
+        @endphp
+        @if ($otherHouseholdPlans->isNotEmpty())
+            <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800">
+                <p class="font-semibold">Household package — separate enrollment</p>
+                <p class="mt-1">You are completing enrollment for <span class="font-semibold">{{ $plan?->name ?? 'this plan' }}</span> ({{ $membership->membership_number }}). Other plans in this package need their own forms:</p>
+                <ul class="mt-2 space-y-1">
+                    @foreach ($otherHouseholdPlans as $hm)
+                        <li>
+                            {{ $hm->plan?->name ?? 'Plan' }}
+                            ·
+                            @if (\App\Support\CoverageProfileRequirement::isComplete($hm))
+                                <span class="font-semibold text-emerald-700">Enrollment complete</span>
+                            @else
+                                <a href="{{ route('customer.membership.coverage', ['membership' => $hm->id]) }}" class="font-semibold text-[color:var(--hero-primary)] underline">Complete enrollment</a>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+                <a href="{{ route('customer.membership', ['membership' => $membership->id]) }}" class="mt-2 inline-flex text-xs font-semibold text-slate-600 underline">Back to household package</a>
+            </div>
+        @endif
+
         @if (session('status'))
             <div class="rounded-xl border px-4 py-3 text-sm {{ $usesVip10DayForm ? 'coverage-vip10-alert border-green-300/40 bg-green-900/30 text-green-100' : 'border-green-200 bg-green-50 text-green-800' }} {{ ($usesVipIndividualForm || $usesIndividualPlanForm) ? 'coverage-vip-alert' : '' }}">
                 {{ session('status') }}

@@ -36,7 +36,10 @@
                 @php
                     $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
                     $householdMemberships = $householdMemberships ?? collect();
-                    $showHouseholdWindow = $householdMemberships->count() > 1;
+                    $showHouseholdWindow = $membership->household_order_id && $householdMemberships->isNotEmpty();
+                    $incompleteHouseholdCount = $showHouseholdWindow
+                        ? $householdMemberships->filter(fn ($hm) => ! \App\Support\CoverageProfileRequirement::isComplete($hm))->count()
+                        : 0;
                 @endphp
 
                 @if($showHouseholdWindow)
@@ -45,11 +48,16 @@
                             <div>
                                 <div class="text-sm font-semibold uppercase tracking-wide text-slate-900">Household package</div>
                                 <div class="text-xs text-slate-500">
-                                    All memberships under this login
+                                    Complete a separate enrollment for each plan under this login
                                     @if($householdOrder)
                                         · Ref <span class="font-mono">{{ $householdOrder->reference }}</span>
                                     @endif
                                 </div>
+                                @if($incompleteHouseholdCount > 0)
+                                    <div class="mt-2 text-xs font-semibold text-amber-800">
+                                        {{ $incompleteHouseholdCount }} plan{{ $incompleteHouseholdCount === 1 ? '' : 's' }} still need enrollment forms.
+                                    </div>
+                                @endif
                             </div>
                             @if($householdOrder)
                                 <a href="{{ route('customer.membership.household-invoice') }}"
@@ -69,12 +77,18 @@
                                         ->filter()
                                         ->implode(', ');
                                     $isSelected = (int) $hm->id === (int) $membership->id;
+                                    $enrollmentComplete = \App\Support\CoverageProfileRequirement::isComplete($hm);
                                 @endphp
                                 <div class="flex flex-wrap items-start justify-between gap-3 px-6 py-4 {{ $isSelected ? 'bg-slate-50' : '' }}">
                                     <div class="min-w-0 flex-1">
                                         <div class="flex flex-wrap items-center gap-2">
                                             <div class="font-medium text-slate-900">{{ $hm->plan?->name ?? 'Plan' }}</div>
                                             @include('portal.partials.membership-status-badge', ['status' => $hm->status])
+                                            @if($enrollmentComplete)
+                                                <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">Enrollment complete</span>
+                                            @else
+                                                <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Enrollment needed</span>
+                                            @endif
                                             @if($hm->auto_renew)
                                                 <span class="text-xs font-semibold text-emerald-700">Auto-renew</span>
                                             @endif
@@ -89,7 +103,7 @@
                                         </a>
                                         <a href="{{ route('customer.membership.coverage', ['membership' => $hm->id]) }}"
                                            class="rounded-lg bg-hero-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-hero-primary-hover">
-                                            Coverage form
+                                            {{ $enrollmentComplete ? 'View coverage form' : 'Complete enrollment' }}
                                         </a>
                                     </div>
                                 </div>

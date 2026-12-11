@@ -27,7 +27,6 @@ class HouseholdEnrollmentService
     public function __construct(
         private readonly MembershipNumberGenerator $membershipNumberGenerator = new MembershipNumberGenerator(),
         private readonly UsaPaymentsMembershipCheckoutService $checkoutService = new UsaPaymentsMembershipCheckoutService(),
-        private readonly WalkInEnrollmentService $walkInEnrollmentService = new WalkInEnrollmentService(),
     ) {}
 
     /**
@@ -367,11 +366,14 @@ class HouseholdEnrollmentService
                 'payment_link_expires_at' => null,
             ])->save();
 
-            $this->walkInEnrollmentService->sendWalkInInvite(
-                $user,
-                $order->memberships()->with('plan')->orderBy('id')->first() ?? Membership::query()->where('household_order_id', $order->id)->first(),
-                alwaysSend: true,
-            );
+            $created = $order->memberships()->with('plan')->orderBy('id')->get();
+            if ($created->isNotEmpty()) {
+                app(MembershipLifecycleService::class)->sendHouseholdPendingEnrollmentInvite(
+                    $user,
+                    $created,
+                    issueNewPassword: true,
+                );
+            }
 
             return $order->fresh(['lines.plan', 'memberships.plan', 'accountUser']);
         });

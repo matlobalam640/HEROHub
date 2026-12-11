@@ -166,6 +166,175 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $this->assertNotNull($familyMembership);
         $this->assertSame(1, $familyMembership->dependents()->count());
         $this->assertSame('spouse', $familyMembership->dependents()->first()->relationship);
+
+        Mail::assertQueued(\App\Mail\Membership\UserMembershipEventMail::class, function ($mail) {
+            return $mail->subjectLine === 'Payment received — complete enrollment for each household plan'
+                && str_contains($mail->headline, 'separate enrollment form for each plan')
+                && collect($mail->detailLines)->contains(fn ($line) => str_contains((string) $line, 'Plans in this package (3)'));
+        });
+    }
+
+    public function test_executive_family_size_plans_appear_in_household_builder_and_enroll_separately(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $sbFamily4 = Plan::updateOrCreate(
+            ['code' => 'HB-04B'],
+            [
+                'name' => 'Executive Plan - Family up to 4',
+                'category' => 'business',
+                'tier' => 'executive',
+                'sort_order' => 60,
+                'billing_interval' => 'yearly',
+                'price' => 625.00,
+                'currency' => 'USD',
+                'active' => true,
+                'included_members' => 4,
+                'max_members' => 6,
+                'addon_price_yearly' => 122.00,
+            ]
+        );
+        $sbFamily5 = Plan::updateOrCreate(
+            ['code' => 'HB-04B-5'],
+            [
+                'name' => 'Executive Plan - Family of 5',
+                'category' => 'business',
+                'tier' => 'executive',
+                'sort_order' => 61,
+                'billing_interval' => 'yearly',
+                'price' => 747.00,
+                'currency' => 'USD',
+                'active' => true,
+                'included_members' => 5,
+                'max_members' => 5,
+            ]
+        );
+        $corpFamily4 = Plan::updateOrCreate(
+            ['code' => 'HC-04B'],
+            [
+                'name' => 'Executive Plan - Family up to 4',
+                'category' => 'corporate',
+                'tier' => 'executive',
+                'sort_order' => 60,
+                'billing_interval' => 'yearly',
+                'price' => 595.00,
+                'currency' => 'USD',
+                'active' => true,
+                'included_members' => 4,
+                'max_members' => 6,
+                'addon_price_yearly' => 95.00,
+            ]
+        );
+        $corpFamily6 = Plan::updateOrCreate(
+            ['code' => 'HC-04B-6'],
+            [
+                'name' => 'Executive Plan - Family of 6',
+                'category' => 'corporate',
+                'tier' => 'executive',
+                'sort_order' => 62,
+                'billing_interval' => 'yearly',
+                'price' => 785.00,
+                'currency' => 'USD',
+                'active' => true,
+                'included_members' => 6,
+                'max_members' => 6,
+            ]
+        );
+
+        $this->assertTrue($sbFamily4->allowsFamilyDependents());
+        $this->assertTrue($sbFamily5->allowsFamilyDependents());
+        $this->assertTrue($corpFamily4->allowsFamilyDependents());
+        $this->assertTrue($corpFamily6->allowsFamilyDependents());
+
+        $this->actingAs($admin)
+            ->get(route('admin.household-enrollment.index'))
+            ->assertOk()
+            ->assertSee('HB-04B', false)
+            ->assertSee('HB-04B-5', false)
+            ->assertSee('HC-04B', false)
+            ->assertSee('HC-04B-6', false)
+            ->assertSee('Executive Plan - Family of 5', false)
+            ->assertSee('Executive Plan - Family of 6', false);
+
+        $payload = [
+            'payer_first_name' => 'Alex',
+            'payer_last_name' => 'Executive',
+            'payer_email' => 'alex.executive@example.com',
+            'payment_method' => 'manual',
+            'lines' => [
+                [
+                    'plan_id' => $sbFamily5->id,
+                    'billing_interval' => 'yearly',
+                    'auto_renew' => '1',
+                    'covered_people' => [
+                        [
+                            'first_name' => 'Alex',
+                            'last_name' => 'Executive',
+                            'date_of_birth' => '1980-01-01',
+                            'relationship' => 'primary',
+                            'role' => 'primary',
+                            'is_primary' => '1',
+                        ],
+                        [
+                            'first_name' => 'Sam',
+                            'last_name' => 'Executive',
+                            'date_of_birth' => '1982-02-02',
+                            'relationship' => 'spouse',
+                            'role' => 'spouse',
+                        ],
+                    ],
+                ],
+                [
+                    'plan_id' => $corpFamily6->id,
+                    'billing_interval' => 'yearly',
+                    'auto_renew' => '1',
+                    'covered_people' => [
+                        [
+                            'first_name' => 'Jordan',
+                            'last_name' => 'Executive',
+                            'date_of_birth' => '1975-03-03',
+                            'relationship' => 'primary',
+                            'role' => 'primary',
+                            'is_primary' => '1',
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.household-enrollment.store'), $payload)
+            ->assertRedirect(route('admin.household-enrollment.index'))
+            ->assertSessionHas('status');
+
+        $order = HouseholdOrder::query()->where('payer_email', 'alex.executive@example.com')->first();
+        $this->assertNotNull($order);
+        $memberships = Membership::query()->where('household_order_id', $order->id)->orderBy('id')->get();
+        $this->assertCount(2, $memberships);
+        $this->assertTrue($memberships->every(fn (Membership $m) => $m->status === Membership::STATUS_PENDING_ENROLLMENT));
+        $this->assertSame(
+            [(int) $sbFamily5->id, (int) $corpFamily6->id],
+            $memberships->pluck('plan_id')->map(fn ($id) => (int) $id)->all()
+        );
+
+        $customer = User::query()->where('email', 'alex.executive@example.com')->first();
+        $this->assertNotNull($customer);
+
+        $this->actingAs($customer)
+            ->get(route('customer.membership', ['membership' => $memberships->first()->id]))
+            ->assertOk()
+            ->assertSee('Household package', false)
+            ->assertSee('Complete enrollment', false)
+            ->assertSee('Executive Plan - Family of 5', false)
+            ->assertSee('Executive Plan - Family of 6', false)
+            ->assertSee('2 plans still need enrollment forms', false);
+
+        Mail::assertQueued(\App\Mail\Membership\UserMembershipEventMail::class, function ($mail) {
+            return $mail->subjectLine === 'Payment received — complete enrollment for each household plan'
+                && collect($mail->detailLines)->contains(fn ($line) => str_contains((string) $line, 'HB-04B-5') || str_contains((string) $line, 'Family of 5'))
+                && collect($mail->detailLines)->contains(fn ($line) => str_contains((string) $line, 'HC-04B-6') || str_contains((string) $line, 'Family of 6'));
+        });
     }
 
     public function test_family_line_rejects_child_21_or_older(): void

@@ -173,6 +173,11 @@ class Plan extends Model
         $included = (int) ($this->included_members ?? 0);
 
         if ($included >= 4) {
+            $capacity = $this->householdMemberCapacity();
+            if ($capacity === $included && $included > 4) {
+                return 'Family of '.$included.' plan';
+            }
+
             return 'Family up to '.$included.' plan';
         }
 
@@ -185,10 +190,15 @@ class Plan extends Model
 
     /**
      * Retail (and similar) plans where the member may add household dependents in the customer portal.
+     * Also includes Small Business / Corporate family packages used in household enrollments.
      */
     public function allowsFamilyDependents(): bool
     {
-        return $this->retail_subgroup === 'annual_family';
+        if ($this->retail_subgroup === 'annual_family') {
+            return true;
+        }
+
+        return $this->isBusinessCategory() && (int) ($this->included_members ?? 0) >= 4;
     }
 
     /**

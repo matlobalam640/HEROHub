@@ -351,6 +351,42 @@ class MembershipLifecycleService
         );
     }
 
+    /**
+     * Invite after a multi-plan household package is paid — one login, separate enrollment per plan.
+     *
+     * @param  \Illuminate\Support\Collection<int, Membership>|iterable<Membership>  $memberships
+     */
+    public function sendHouseholdPendingEnrollmentInvite(User $user, iterable $memberships, bool $issueNewPassword = true): void
+    {
+        $memberships = collect($memberships)->values();
+        if ($memberships->isEmpty()) {
+            return;
+        }
+
+        $memberships->each(function (Membership $membership): void {
+            $membership->loadMissing('plan');
+        });
+        $planLines = $memberships
+            ->map(fn (Membership $m) => '• '.($m->plan?->name ?? 'Plan').' ('.$m->membership_number.') — '.$m->plan?->code)
+            ->all();
+
+        PortalInvite::sendCredentialsInvite(
+            user: $user,
+            subject: 'Payment received — complete enrollment for each household plan',
+            headline: 'Your household package is paid. Complete a separate enrollment form for each plan.',
+            detailLines: array_values(array_filter([
+                'Plans in this package ('.$memberships->count().'):',
+                ...$planLines,
+                'IMPORTANT: Payment alone does not activate coverage.',
+                'Open My membership → Household package, then Complete enrollment on each plan.',
+                'Your waiting period starts only after that plan’s enrollment form is submitted.',
+            ])),
+            issueNewPassword: $issueNewPassword,
+            actionLabel: 'Complete enrollments',
+            footerNote: 'Each plan has its own coverage form. Finish every form so all memberships can activate.',
+        );
+    }
+
     private function preferredStartFromProfile(Membership $membership): ?Carbon
     {
         $membership->loadMissing('coverageProfile');
