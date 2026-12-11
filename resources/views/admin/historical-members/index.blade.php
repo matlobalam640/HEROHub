@@ -220,6 +220,9 @@
                             <x-listing-sort-th label="Last purchase" column="last_purchase" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
                             <x-listing-sort-th label="Status" column="status" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                             <th class="px-4 py-3">Portal link</th>
+                            @role('admin')
+                                <th class="px-4 py-3 text-right">Actions</th>
+                            @endrole
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">
@@ -284,10 +287,27 @@
                                         <span class="text-amber-700">Needs email</span>
                                     @endif
                                 </td>
+                                @role('admin')
+                                    <td class="px-4 py-3 text-right">
+                                        <form method="POST"
+                                              action="{{ route('admin.historical-members.destroy', $row) }}"
+                                              class="inline"
+                                              data-swal-confirm="Delete {{ $row->full_name ?: ($row->email ?: 'this historical member') }}? Purchase history for this record will also be removed. This cannot be undone."
+                                              data-swal-title="Delete historical member?"
+                                              data-swal-confirm-text="Yes, delete"
+                                              data-swal-cancel-text="Cancel">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">
+                                                Delete
+                                            </button>
+                                        </form>
+                                    </td>
+                                @endrole
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ auth()->user()?->hasRole('admin') ? 8 : 7 }}" class="px-4 py-10 text-center text-slate-500">
+                                <td colspan="{{ auth()->user()?->hasRole('admin') ? 9 : 7 }}" class="px-4 py-10 text-center text-slate-500">
                                     No historical members yet.
                                     @role('admin')
                                         <a href="{{ route('admin.historical-members.import') }}" class="font-semibold text-hero-primary hover:underline">Import the QuickBooks CSV</a>

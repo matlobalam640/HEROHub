@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\HistoricalMember;
+use App\Models\HistoricalMemberPurchase;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
@@ -160,7 +161,8 @@ CSV;
             ->assertSee('Historical members', false)
             ->assertSee('Alpha Local', false)
             ->assertSee('Beta Vip', false)
-            ->assertSee('Select all 2 matching filter', false);
+            ->assertSee('Select all 2 matching filter', false)
+            ->assertSee('Delete', false);
 
         $this->actingAs($admin)
             ->get(route('admin.historical-members.index', ['category' => HistoricalMember::CATEGORY_RETAIL_VIP]))
@@ -199,5 +201,62 @@ CSV;
             ->assertSessionHas('status');
 
         $this->assertSame(2, HistoricalMember::query()->count());
+    }
+
+    public function test_admin_can_delete_historical_member_and_purchases(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $member = HistoricalMember::create([
+            'identity_key' => hash('sha256', 'email:delete.me@example.com'),
+            'full_name' => 'Delete Me',
+            'email' => 'delete.me@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'last_plan_code' => 'HR-02',
+            'last_category' => HistoricalMember::CATEGORY_RETAIL_LOCAL,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+        ]);
+
+        HistoricalMemberPurchase::create([
+            'historical_member_id' => $member->id,
+            'transaction_on' => now()->subYear()->toDateString(),
+            'product_full_name' => 'HERO RETAIL:HR-02',
+            'plan_code' => 'HR-02',
+            'category' => HistoricalMember::CATEGORY_RETAIL_LOCAL,
+            'amount' => 250,
+            'fingerprint' => hash('sha256', 'delete-me-purchase'),
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.historical-members.index', ['q' => 'Delete']))
+            ->delete(route('admin.historical-members.destroy', $member))
+            ->assertRedirect(route('admin.historical-members.index', ['q' => 'Delete']))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseMissing('historical_members', ['id' => $member->id]);
+        $this->assertDatabaseMissing('historical_member_purchases', ['historical_member_id' => $member->id]);
+    }
+
+    public function test_dispatch_cannot_delete_historical_member(): void
+    {
+        $dispatch = User::factory()->create();
+        $dispatch->assignRole('dispatch');
+
+        $member = HistoricalMember::create([
+            'identity_key' => hash('sha256', 'email:keep.me@example.com'),
+            'full_name' => 'Keep Me',
+            'email' => 'keep.me@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+        ]);
+
+        $this->actingAs($dispatch)
+            ->delete(route('admin.historical-members.destroy', $member))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('historical_members', ['id' => $member->id]);
     }
 }
