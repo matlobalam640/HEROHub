@@ -3,6 +3,8 @@
 use App\Http\Controllers\Admin\BusinessEnrollmentController;
 use App\Http\Controllers\Admin\CompanyController;
 use App\Http\Controllers\Admin\HistoricalMemberController;
+use App\Http\Controllers\Admin\NewsletterController;
+use App\Http\Controllers\NewsletterUnsubscribeController;
 use App\Http\Controllers\Admin\MembershipImportController;
 use App\Http\Controllers\Admin\OrganizationEnrollmentRequestController;
 use App\Http\Controllers\Admin\PortalInviteController;
@@ -91,6 +93,10 @@ Route::prefix('pay/company')->name('company.pay.')->group(function () {
         ->middleware('throttle:20,1')
         ->name('submit');
 });
+
+Route::get('/newsletters/unsubscribe', NewsletterUnsubscribeController::class)
+    ->middleware('throttle:30,1')
+    ->name('newsletters.unsubscribe');
 
 // Public Small Business / Corporate enrollment (website CTA)
 Route::prefix('enroll/organization')->name('public.organization-enrollment.')->group(function () {
@@ -266,6 +272,17 @@ Route::middleware('auth')->group(function () {
         Route::get('/import', [HistoricalMemberController::class, 'importForm'])->middleware('role:admin')->name('import');
         Route::post('/import', [HistoricalMemberController::class, 'import'])->middleware('role:admin')->name('import.store');
         Route::get('/{historicalMember}', [HistoricalMemberController::class, 'show'])->name('show');
+    });
+
+    Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/newsletters')->name('admin.newsletters.')->group(function () {
+        Route::get('/', [NewsletterController::class, 'index'])->name('index');
+        Route::get('/create', [NewsletterController::class, 'create'])->middleware('role:admin')->name('create');
+        Route::get('/audience-count', [NewsletterController::class, 'audienceCount'])->middleware('role:admin')->name('audience-count');
+        Route::post('/', [NewsletterController::class, 'store'])->middleware('role:admin')->name('store');
+        Route::get('/{newsletter}', [NewsletterController::class, 'show'])->name('show');
+        Route::get('/{newsletter}/preview', [NewsletterController::class, 'previewHtml'])->name('preview');
+        Route::post('/{newsletter}/test', [NewsletterController::class, 'sendTest'])->middleware('role:admin')->name('test');
+        Route::post('/{newsletter}/send', [NewsletterController::class, 'send'])->middleware('role:admin')->name('send');
     });
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/companies')->name('admin.companies.')->group(function () {

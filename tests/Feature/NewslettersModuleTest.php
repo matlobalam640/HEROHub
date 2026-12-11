@@ -1,0 +1,231 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\Newsletter\NewsletterCampaignMail;
+use App\Models\HistoricalMember;
+use App\Models\Membership;
+use App\Models\NewsletterCampaign;
+use App\Models\NewsletterUnsubscribe;
+use App\Models\Plan;
+use App\Models\User;
+use App\Services\NewsletterAudienceService;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
+use Tests\TestCase;
+
+class NewslettersModuleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RolesAndPermissionsSeeder::class);
+    }
+
+    private function admin(): User
+    {
+        $user = User::factory()->create(['email' => 'admin.news@example.com']);
+        $user->assignRole('admin');
+
+        return $user;
+    }
+
+    public function test_admin_can_view_newsletters_index_and_create_form(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->get(route('admin.newsletters.index'))
+            ->assertOk()
+            ->assertSee('Newsletters');
+
+        $this->actingAs($admin)
+            ->get(route('admin.newsletters.create'))
+            ->assertOk()
+            ->assertSee('New campaign')
+            ->assertSee('Historical members');
+    }
+
+    public function test_audience_resolver_includes_historical_and_excludes_unsubscribed(): void
+    {
+        HistoricalMember::create([
+            'identity_key' => hash('sha256', 'hist:a'),
+            'full_name' => 'Hist A',
+            'email' => 'hist.a@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+            'last_plan_code' => 'HR-02',
+        ]);
+        HistoricalMember::create([
+            'identity_key' => hash('sha256', 'hist:b'),
+            'full_name' => 'Hist B',
+            'email' => 'hist.b@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+            'last_plan_code' => 'HR-02C',
+        ]);
+        NewsletterUnsubscribe::create([
+            'email' => 'hist.b@example.com',
+            'unsubscribed_at' => now(),
+        ]);
+
+        $rows = app(NewsletterAudienceService::class)->resolve(NewsletterCampaign::AUDIENCE_HISTORICAL_ALL);
+        $emails = collect($rows)->pluck('email')->all();
+
+        $this->assertContains('hist.a@example.com', $emails);
+        $this->assertNotContains('hist.b@example.com', $emails);
+    }
+
+    public function test_audience_filters_active_retail_local(): void
+    {
+        $planLocal = Plan::create([
+            'code' => 'HR-02-TEST',
+            'name' => 'Local',
+            'category' => 'retail',
+            'tier' => 'local',
+            'billing_interval' => 'yearly',
+            'price' => 250,
+            'currency' => 'USD',
+            'active' => true,
+        ]);
+        $planVip = Plan::create([
+            'code' => 'HR-02C-TEST',
+            'name' => 'VIP',
+            'category' => 'retail',
+            'tier' => 'vip',
+            'billing_interval' => 'yearly',
+            'price' => 500,
+            'currency' => 'USD',
+            'active' => true,
+        ]);
+
+        $localUser = User::factory()->create(['email' => 'local.active@example.com']);
+        $localUser->assignRole('customer');
+        Membership::create([
+            'membership_number' => 'HERO-NL-LOCAL',
+            'account_user_id' => $localUser->id,
+            'plan_id' => $planLocal->id,
+            'status' => Membership::STATUS_ACTIVE,
+        ]);
+
+        $vipUser = User::factory()->create(['email' => 'vip.active@example.com']);
+        $vipUser->assignRole('customer');
+        Membership::create([
+            'membership_number' => 'HERO-NL-VIP',
+            'account_user_id' => $vipUser->id,
+            'plan_id' => $planVip->id,
+            'status' => Membership::STATUS_ACTIVE,
+        ]);
+
+        $rows = app(NewsletterAudienceService::class)->resolve(NewsletterCampaign::AUDIENCE_ACTIVE_RETAIL_LOCAL);
+        $emails = collect($rows)->pluck('email')->all();
+
+        $this->assertContains('local.active@example.com', $emails);
+        $this->assertNotContains('vip.active@example.com', $emails);
+    }
+
+    public function test_create_test_and_send_campaign_to_historical_audience(): void
+    {
+        Mail::fake();
+        $admin = $this->admin();
+
+        HistoricalMember::create([
+            'identity_key' => hash('sha256', 'hist:send'),
+            'full_name' => 'Send Target',
+            'email' => 'send.me@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+            'last_plan_code' => 'HR-02',
+        ]);
+
+        $response = $this->actingAs($admin)->post(route('admin.newsletters.store'), [
+            'name' => 'Welcome back EN',
+            'subject' => 'Welcome back to HERO',
+            'locale' => 'en',
+            'template_key' => 'welcome_back',
+            'audience' => NewsletterCampaign::AUDIENCE_HISTORICAL_ALL,
+        ]);
+
+        $campaign = NewsletterCampaign::query()->first();
+        $this->assertNotNull($campaign);
+        $response->assertRedirect(route('admin.newsletters.show', $campaign));
+        $this->assertSame('draft', $campaign->status);
+        $this->assertNotEmpty($campaign->html_body);
+
+        $this->actingAs($admin)
+            ->post(route('admin.newsletters.test', $campaign), [
+                'test_email' => 'tester@example.com',
+            ])
+            ->assertRedirect();
+
+        Mail::assertSent(NewsletterCampaignMail::class, function (NewsletterCampaignMail $mail) {
+            return $mail->hasTo('tester@example.com')
+                && str_contains($mail->subjectLine, '[TEST]');
+        });
+
+        $this->actingAs($admin)
+            ->post(route('admin.newsletters.send', $campaign), [
+                'confirm' => '1',
+            ])
+            ->assertRedirect(route('admin.newsletters.show', $campaign));
+
+        $campaign->refresh();
+        $this->assertSame(NewsletterCampaign::STATUS_SENT, $campaign->status);
+        $this->assertSame(1, $campaign->sent_count);
+        $this->assertSame(1, $campaign->recipient_count);
+
+        Mail::assertSent(NewsletterCampaignMail::class, function (NewsletterCampaignMail $mail) {
+            return $mail->hasTo('send.me@example.com')
+                && $mail->subjectLine === 'Welcome back to HERO'
+                && str_contains($mail->htmlBody, 'Unsubscribe');
+        });
+    }
+
+    public function test_signed_unsubscribe_route_records_email(): void
+    {
+        $url = URL::temporarySignedRoute(
+            'newsletters.unsubscribe',
+            now()->addDay(),
+            ['email' => 'leave.me@example.com']
+        );
+
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('unsubscribed', false);
+
+        $this->assertDatabaseHas('newsletter_unsubscribes', [
+            'email' => 'leave.me@example.com',
+        ]);
+    }
+
+    public function test_dispatch_can_view_but_not_create(): void
+    {
+        $dispatch = User::factory()->create(['email' => 'dispatch.news@example.com']);
+        $dispatch->assignRole('dispatch');
+
+        $this->actingAs($dispatch)
+            ->get(route('admin.newsletters.index'))
+            ->assertOk();
+
+        $this->actingAs($dispatch)
+            ->get(route('admin.newsletters.create'))
+            ->assertForbidden();
+    }
+
+    public function test_sidebar_includes_newsletters_link_for_admin(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->get(route('admin.newsletters.index'))
+            ->assertOk()
+            ->assertSee(route('admin.newsletters.index'), false);
+    }
+}
