@@ -271,6 +271,11 @@
                                     @else
                                         <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">Inactive</span>
                                     @endif
+                                    @if ($row->newsletter_sent)
+                                        <div class="mt-1">
+                                            <span class="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">Newsletter sent</span>
+                                        </div>
+                                    @endif
                                     @if ($row->deleted_in_quickbooks)
                                         <div class="mt-1 text-xs text-amber-700">Deleted in QB</div>
                                     @endif
