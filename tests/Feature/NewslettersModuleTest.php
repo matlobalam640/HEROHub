@@ -316,6 +316,17 @@ class NewslettersModuleTest extends TestCase
         $this->assertSame(0, $campaign->recipients()->where('email', 'skip.me@example.com')->count());
 
         $this->actingAs($admin)
+            ->get(route('admin.newsletters.show', $campaign))
+            ->assertOk()
+            ->assertSee('Email preview')
+            ->assertSee('Edit HTML')
+            ->assertSee('name="html_body"', false)
+            ->assertDontSee('Selected recipients')
+            ->assertDontSee('Sample recipients')
+            ->assertDontSee('Audience now')
+            ->assertDontSee('keep.me@example.com');
+
+        $this->actingAs($admin)
             ->post(route('admin.newsletters.template', $campaign), [
                 'template_key' => 'welcome_back',
                 'locale' => 'fr',

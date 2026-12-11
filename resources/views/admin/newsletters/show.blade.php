@@ -18,7 +18,7 @@
                     <div class="hero-dispatch-hero__eyebrow">Admin · Newsletters</div>
                     <h1 class="hero-dispatch-hero__title">{{ $campaign->name }}</h1>
                     <p class="hero-dispatch-hero__lead">
-                        {{ $campaign->subject }}
+                        Preview the email and edit its HTML here before sending a test or the campaign.
                     </p>
                 </div>
                 <a href="{{ route('admin.newsletters.index') }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
@@ -55,118 +55,75 @@
             ></div>
         @endif
 
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</div>
-                <div class="mt-1 text-lg font-bold text-slate-900">{{ $campaign->statusLabel() }}</div>
-            </div>
-            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Audience now</div>
-                <div class="mt-1 text-lg font-bold tabular-nums text-slate-900">{{ number_format($audienceCount) }}</div>
-            </div>
-            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Sent</div>
-                <div class="mt-1 text-lg font-bold tabular-nums text-emerald-700">{{ number_format($campaign->sent_count) }}</div>
-            </div>
-            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Failed / skipped</div>
-                <div class="mt-1 text-lg font-bold tabular-nums text-slate-900">{{ number_format($campaign->failed_count) }} / {{ number_format($campaign->skipped_unsubscribed) }}</div>
-            </div>
+        <div class="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+            <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">{{ $campaign->statusLabel() }}</span>
+            <span>{{ $campaign->audienceLabel() }}</span>
+            <span class="text-slate-400">·</span>
+            <span>
+                @if ($canManage && $campaign->status === 'draft')
+                    <span x-text="locale.toUpperCase()"></span> · <span x-text="templateKey"></span>
+                @else
+                    {{ strtoupper($campaign->locale) }} · {{ $campaign->template_key }}
+                @endif
+            </span>
+            @if ($campaign->sent_count > 0)
+                <span class="text-slate-400">·</span>
+                <span class="tabular-nums text-emerald-700 font-semibold">{{ number_format($campaign->sent_count) }} sent</span>
+            @endif
         </div>
 
-        <div class="grid gap-6 lg:grid-cols-3">
-            <div class="lg:col-span-2 space-y-6">
-                <div class="hero-portal-panel overflow-hidden">
-                    <div class="border-b border-slate-100 px-4 py-3 sm:px-6 flex items-center justify-between gap-3">
-                        <h2 class="text-sm font-semibold text-slate-900">Email preview</h2>
-                        <a href="{{ route('admin.newsletters.preview', $campaign) }}" target="_blank" rel="noopener"
-                           class="text-xs font-semibold text-[color:var(--hero-primary)] hover:underline"
-                           @if ($canManage && $campaign->status === 'draft')
-                               :href="previewUrl"
-                           @endif
-                        >Open full size</a>
-                    </div>
-                    <div class="relative bg-white">
-                        @if ($canManage && $campaign->status === 'draft')
-                            <div
-                                x-show="loading"
-                                x-cloak
-                                class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/80 backdrop-blur-[1px]"
-                            >
-                                <svg class="h-8 w-8 animate-spin text-[color:var(--hero-primary)]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                                <span class="text-sm font-medium text-slate-600">Updating preview…</span>
-                            </div>
-                            <iframe
-                                title="Newsletter preview"
-                                x-ref="preview"
-                                :src="previewUrl"
-                                @load="onPreviewLoad()"
-                                class="w-full bg-white border-0"
-                                style="min-height: 640px; height: 70vh;"
-                            ></iframe>
-                        @else
-                            <iframe
-                                title="Newsletter preview"
-                                src="{{ route('admin.newsletters.preview', $campaign) }}"
-                                class="w-full bg-white border-0"
-                                style="min-height: 640px; height: 70vh;"
-                            ></iframe>
-                        @endif
-                    </div>
+        <div class="grid gap-6 xl:grid-cols-2">
+            <div class="hero-portal-panel overflow-hidden">
+                <div class="border-b border-slate-100 px-4 py-3 sm:px-6 flex items-center justify-between gap-3">
+                    <h2 class="text-sm font-semibold text-slate-900">Email preview</h2>
+                    <a href="{{ route('admin.newsletters.preview', $campaign) }}" target="_blank" rel="noopener"
+                       class="text-xs font-semibold text-[color:var(--hero-primary)] hover:underline"
+                       @if ($canManage && $campaign->status === 'draft')
+                           :href="previewUrl"
+                       @endif
+                    >Open full size</a>
                 </div>
-
-                @if ($recipients->total() > 0)
-                    <div class="hero-portal-panel overflow-hidden">
-                        <div class="border-b border-slate-100 px-4 py-3 sm:px-6">
-                            <h2 class="text-sm font-semibold text-slate-900">
-                                {{ $campaign->status === 'draft' ? 'Selected recipients' : 'Delivery log' }}
-                            </h2>
+                <div class="relative bg-white">
+                    @if ($canManage && $campaign->status === 'draft')
+                        <div
+                            x-show="loading"
+                            x-cloak
+                            class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/80 backdrop-blur-[1px]"
+                        >
+                            <svg class="h-8 w-8 animate-spin text-[color:var(--hero-primary)]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span class="text-sm font-medium text-slate-600">Updating preview…</span>
                         </div>
-                        <div class="overflow-x-auto">
-                            <table class="min-w-full divide-y divide-slate-100 text-sm">
-                                <thead class="bg-slate-50/80 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                    <tr>
-                                        <th class="px-4 py-3">Email</th>
-                                        <th class="px-4 py-3">Source</th>
-                                        <th class="px-4 py-3">Status</th>
-                                        <th class="px-4 py-3">Error</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-slate-100">
-                                    @foreach ($recipients as $row)
-                                        <tr>
-                                            <td class="px-4 py-2.5">{{ $row->email }}</td>
-                                            <td class="px-4 py-2.5 text-slate-500">{{ $row->source }}</td>
-                                            <td class="px-4 py-2.5">{{ $row->status }}</td>
-                                            <td class="px-4 py-2.5 text-xs text-rose-700">{{ $row->error }}</td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                            <x-listing-per-page :default="$recipientsPerPageDefault ?? 50" :paginator="$recipients" page-name="recipients_page" />
-                            @if ($recipients->hasPages())
-                                <div>{{ $recipients->links() }}</div>
-                            @endif
-                        </div>
-                    </div>
-                @endif
+                        <iframe
+                            title="Newsletter preview"
+                            x-ref="preview"
+                            :src="previewUrl"
+                            @load="onPreviewLoad()"
+                            class="w-full bg-white border-0"
+                            style="min-height: 720px; height: 75vh;"
+                        ></iframe>
+                    @else
+                        <iframe
+                            title="Newsletter preview"
+                            src="{{ route('admin.newsletters.preview', $campaign) }}"
+                            class="w-full bg-white border-0"
+                            style="min-height: 720px; height: 75vh;"
+                        ></iframe>
+                    @endif
+                </div>
             </div>
 
             <div class="space-y-4">
                 @if ($canManage && $campaign->status === 'draft')
                     <div class="hero-portal-panel p-4 sm:p-5 space-y-4">
-                        <h2 class="text-sm font-semibold text-slate-900">Newsletter template</h2>
-                        <p class="text-xs text-slate-500">
-                            Choose the branded template and language for
-                            <strong class="text-slate-800">{{ number_format($audienceCount) }}</strong>
-                            {{ $campaign->usesManualRecipients() ? 'selected historical members' : 'recipients' }}.
-                            Edit the HTML below before sending a test or the campaign.
-                        </p>
+                        <div>
+                            <h2 class="text-sm font-semibold text-slate-900">Edit HTML</h2>
+                            <p class="mt-1 text-xs text-slate-500">
+                                Update the newsletter content here. Saving refreshes the preview on the left.
+                            </p>
+                        </div>
                         <form
                             x-ref="templateForm"
                             method="POST"
@@ -181,30 +138,32 @@
                                 <input type="text" name="name" x-model="name"
                                        class="mt-1 w-full rounded-xl border border-slate-200 text-sm">
                             </div>
-                            <div>
-                                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Template</label>
-                                <select
-                                    name="template_key"
-                                    x-model="templateKey"
-                                    @change="onTemplateSelectionChange()"
-                                    class="mt-1 w-full rounded-xl border border-slate-200 text-sm"
-                                >
-                                    @foreach (($templates ?? []) as $key => $meta)
-                                        <option value="{{ $key }}">{{ $meta['label'] }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Language</label>
-                                <select
-                                    name="locale"
-                                    x-model="locale"
-                                    @change="onTemplateSelectionChange()"
-                                    class="mt-1 w-full rounded-xl border border-slate-200 text-sm"
-                                >
-                                    <option value="en">English</option>
-                                    <option value="fr">Français</option>
-                                </select>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Template</label>
+                                    <select
+                                        name="template_key"
+                                        x-model="templateKey"
+                                        @change="onTemplateSelectionChange()"
+                                        class="mt-1 w-full rounded-xl border border-slate-200 text-sm"
+                                    >
+                                        @foreach (($templates ?? []) as $key => $meta)
+                                            <option value="{{ $key }}">{{ $meta['label'] }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Language</label>
+                                    <select
+                                        name="locale"
+                                        x-model="locale"
+                                        @change="onTemplateSelectionChange()"
+                                        class="mt-1 w-full rounded-xl border border-slate-200 text-sm"
+                                    >
+                                        <option value="en">English</option>
+                                        <option value="fr">Français</option>
+                                    </select>
+                                </div>
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Subject</label>
@@ -216,7 +175,7 @@
                                 <textarea
                                     name="html_body"
                                     x-model="htmlBody"
-                                    rows="14"
+                                    rows="22"
                                     class="mt-1 w-full rounded-xl border border-slate-200 font-mono text-xs leading-5 text-slate-800"
                                     spellcheck="false"
                                 ></textarea>
@@ -229,67 +188,12 @@
                                 class="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
                                 :disabled="loading"
                             >
-                                <span x-show="!loading">Save content &amp; refresh preview</span>
+                                <span x-show="!loading">Save HTML &amp; refresh preview</span>
                                 <span x-show="loading" x-cloak>Updating…</span>
                             </button>
                         </form>
                     </div>
-                @endif
 
-                <div class="hero-portal-panel p-4 sm:p-5 space-y-3 text-sm">
-                    <h2 class="text-sm font-semibold text-slate-900">Details</h2>
-                    <dl class="space-y-2 text-slate-600">
-                        <div>
-                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Audience</dt>
-                            <dd>{{ $campaign->audienceLabel() }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Language / template</dt>
-                            <dd>
-                                @if ($canManage && $campaign->status === 'draft')
-                                    <span x-text="locale.toUpperCase()"></span> · <span x-text="templateKey"></span>
-                                @else
-                                    {{ strtoupper($campaign->locale) }} · {{ $campaign->template_key }}
-                                @endif
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Created by</dt>
-                            <dd>{{ $campaign->creator?->name ?? '—' }}</dd>
-                        </div>
-                        @if ($campaign->test_sent_at)
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Last test</dt>
-                                <dd>{{ $campaign->test_sent_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}</dd>
-                            </div>
-                        @endif
-                        @if ($campaign->sent_at)
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Sent at</dt>
-                                <dd>{{ $campaign->sent_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}</dd>
-                            </div>
-                        @endif
-                        @if ($campaign->last_error)
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-rose-600">Last error</dt>
-                                <dd class="text-rose-700">{{ $campaign->last_error }}</dd>
-                            </div>
-                        @endif
-                    </dl>
-
-                    @if (count($audienceSample))
-                        <div class="pt-2 border-t border-slate-100">
-                            <div class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Sample recipients</div>
-                            <ul class="space-y-1 text-xs text-slate-600">
-                                @foreach ($audienceSample as $row)
-                                    <li class="truncate">{{ $row['email'] }} <span class="text-slate-400">· {{ $row['source'] }}</span></li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endif
-                </div>
-
-                @if ($canManage && $campaign->status === 'draft')
                     <div class="hero-portal-panel p-4 sm:p-5 space-y-4">
                         <h2 class="text-sm font-semibold text-slate-900">Send test</h2>
                         <form method="POST" action="{{ route('admin.newsletters.test', $campaign) }}" class="space-y-3">
@@ -306,15 +210,16 @@
                     <div class="hero-portal-panel p-4 sm:p-5 space-y-4">
                         <h2 class="text-sm font-semibold text-slate-900">Send campaign</h2>
                         <p class="text-xs text-slate-500">
-                            This will email <strong class="text-slate-800">{{ number_format($audienceCount) }}</strong>
-                            {{ $campaign->usesManualRecipients() ? 'selected members' : 'unique addresses' }}. This cannot be undone.
+                            Sends to the campaign audience
+                            (<strong class="text-slate-800">({{ $campaign->audienceLabel() }})</strong>
+                            after you confirm. This cannot be undone.
                         </p>
                         <form method="POST" action="{{ route('admin.newsletters.send', $campaign) }}" class="space-y-3"
-                              onsubmit="return confirm('Send this newsletter to {{ number_format($audienceCount) }} recipients?');">
+                              onsubmit="return confirm('Send this newsletter now?');">
                             @csrf
                             <label class="flex items-start gap-2 text-sm text-slate-700">
                                 <input type="checkbox" name="confirm" value="1" required class="mt-1 rounded border-slate-300">
-                                <span>I confirm the template, language, and recipients are correct.</span>
+                                <span>I confirm the template, language, and content are correct.</span>
                             </label>
                             <button type="submit"
                                     class="w-full rounded-xl bg-[color:var(--hero-primary)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95">
@@ -322,9 +227,77 @@
                             </button>
                         </form>
                     </div>
+                @else
+                    <div class="hero-portal-panel p-4 sm:p-5 space-y-3 text-sm">
+                        <h2 class="text-sm font-semibold text-slate-900">Details</h2>
+                        <dl class="space-y-2 text-slate-600">
+                            <div>
+                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Subject</dt>
+                                <dd>{{ $campaign->subject }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Created by</dt>
+                                <dd>{{ $campaign->creator?->name ?? '—' }}</dd>
+                            </div>
+                            @if ($campaign->test_sent_at)
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Last test</dt>
+                                    <dd>{{ $campaign->test_sent_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}</dd>
+                                </div>
+                            @endif
+                            @if ($campaign->sent_at)
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Sent at</dt>
+                                    <dd>{{ $campaign->sent_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}</dd>
+                                </div>
+                            @endif
+                            @if ($campaign->last_error)
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-rose-600">Last error</dt>
+                                    <dd class="text-rose-700">{{ $campaign->last_error }}</dd>
+                                </div>
+                            @endif
+                        </dl>
+                    </div>
                 @endif
             </div>
         </div>
+
+        @if ($campaign->status !== 'draft' && $recipients->total() > 0)
+            <div class="hero-portal-panel overflow-hidden">
+                <div class="border-b border-slate-100 px-4 py-3 sm:px-6">
+                    <h2 class="text-sm font-semibold text-slate-900">Delivery log</h2>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-100 text-sm">
+                        <thead class="bg-slate-50/80 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            <tr>
+                                <th class="px-4 py-3">Email</th>
+                                <th class="px-4 py-3">Source</th>
+                                <th class="px-4 py-3">Status</th>
+                                <th class="px-4 py-3">Error</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($recipients as $row)
+                                <tr>
+                                    <td class="px-4 py-2.5">{{ $row->email }}</td>
+                                    <td class="px-4 py-2.5 text-slate-500">{{ $row->source }}</td>
+                                    <td class="px-4 py-2.5">{{ $row->status }}</td>
+                                    <td class="px-4 py-2.5 text-xs text-rose-700">{{ $row->error }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <x-listing-per-page :default="$recipientsPerPageDefault ?? 50" :paginator="$recipients" page-name="recipients_page" />
+                    @if ($recipients->hasPages())
+                        <div>{{ $recipients->links() }}</div>
+                    @endif
+                </div>
+            </div>
+        @endif
     </div>
 
     @if ($canManage && $campaign->status === 'draft')

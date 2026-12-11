@@ -99,38 +99,23 @@ class NewsletterController extends Controller
 
         $newsletter->load('creator');
 
-        if ($newsletter->usesManualRecipients()) {
-            $audienceCount = (int) $newsletter->recipient_count;
-            $audienceSample = $newsletter->recipients()
+        // Draft show is preview + HTML editing only — do not surface the recipient roster.
+        $recipients = null;
+        $recipientsPerPageDefault = 50;
+        if ($newsletter->status !== NewsletterCampaign::STATUS_DRAFT) {
+            $recipientsPerPage = ListingPerPage::resolve($request, 50);
+            $recipients = $newsletter->recipients()
                 ->orderBy('id')
-                ->limit(12)
-                ->get(['email', 'name', 'source'])
-                ->map(fn ($r) => [
-                    'email' => $r->email,
-                    'name' => $r->name,
-                    'source' => $r->source,
-                ])
-                ->all();
-        } else {
-            $preview = $this->campaigns->previewAudience($newsletter->audience, $newsletter->previous_plan_code);
-            $audienceCount = $preview['count'];
-            $audienceSample = $preview['sample'];
+                ->paginate($recipientsPerPage, ['*'], 'recipients_page')
+                ->withQueryString();
         }
-
-        $recipientsPerPage = ListingPerPage::resolve($request, 50);
-        $recipients = $newsletter->recipients()
-            ->orderBy('id')
-            ->paginate($recipientsPerPage, ['*'], 'recipients_page')
-            ->withQueryString();
 
         return view('admin.newsletters.show', [
             'campaign' => $newsletter,
-            'audienceCount' => $audienceCount,
-            'audienceSample' => $audienceSample,
             'recipients' => $recipients,
             'templates' => $this->templates->templates(),
             'canManage' => $request->user()?->hasRole('admin') ?? false,
-            'recipientsPerPageDefault' => 50,
+            'recipientsPerPageDefault' => $recipientsPerPageDefault,
         ]);
     }
 
