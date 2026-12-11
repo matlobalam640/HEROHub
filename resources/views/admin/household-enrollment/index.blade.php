@@ -1,3 +1,7 @@
+@php
+    $form = $initialForm ?? null;
+    $editing = $editingOrder ?? null;
+@endphp
 <x-portal-layout>
     <div class="space-y-6">
         <div class="hero-dispatch-hero">
@@ -86,6 +90,59 @@
             </div>
         @endif
 
+        @if (($drafts ?? collect())->isNotEmpty())
+            <div class="hero-portal-panel overflow-hidden">
+                <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                    <div class="text-sm font-semibold text-slate-900">Saved drafts</div>
+                    <div class="text-xs text-slate-500">Not sent to the client yet — open to edit, then submit when ready.</div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-100 text-sm">
+                        <thead class="bg-slate-50/80 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            <tr>
+                                <th class="px-4 py-3 sm:px-6">Payer</th>
+                                <th class="px-4 py-3">Reference</th>
+                                <th class="px-4 py-3">Lines</th>
+                                <th class="px-4 py-3">Total</th>
+                                <th class="px-4 py-3">Updated</th>
+                                <th class="px-4 py-3 sm:px-6"></th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($drafts as $draft)
+                                <tr @class(['bg-sky-50/50' => isset($editingOrder) && $editingOrder->id === $draft->id])>
+                                    <td class="px-4 py-3 sm:px-6">
+                                        <div class="font-semibold text-slate-900">{{ $draft->payerFullName() }}</div>
+                                        <div class="text-xs text-slate-500">{{ $draft->payer_email }}</div>
+                                    </td>
+                                    <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ $draft->reference }}</td>
+                                    <td class="px-4 py-3 tabular-nums">{{ $draft->lines->count() }}</td>
+                                    <td class="px-4 py-3 tabular-nums">${{ number_format((float) $draft->total_amount, 2) }}</td>
+                                    <td class="px-4 py-3 text-slate-500 whitespace-nowrap">
+                                        {{ optional($draft->updated_at)->timezone(config('app.timezone'))->format('M j, Y g:i A') }}
+                                    </td>
+                                    <td class="px-4 py-3 sm:px-6">
+                                        <div class="flex flex-wrap items-center justify-end gap-2">
+                                            <a href="{{ route('admin.household-enrollment.edit', $draft) }}"
+                                               class="rounded-lg bg-[color:var(--hero-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95">
+                                                Edit
+                                            </a>
+                                            <form method="POST" action="{{ route('admin.household-enrollment.draft.destroy', $draft) }}"
+                                                  onsubmit="return confirm('Delete this draft?');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Delete</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
+
         @if ($plans->isEmpty())
             <div class="hero-portal-panel p-6 text-sm text-amber-900">
                 No active plans are available. Activate retail catalog plans before building a household package.
@@ -98,10 +155,21 @@
                       planPricing: @js($planPricing),
                       taxRate: {{ (float) ($taxRate ?? 0.10) }},
                       maxChildAge: {{ (int) $maxChildAge }},
-                      taxExempt: {{ old('tax_exempt') ? 'true' : 'false' }},
+                      taxExempt: {{ old('tax_exempt', $form['tax_exempt'] ?? false) ? 'true' : 'false' }},
                       usaPaymentsEnabled: {{ $usaPaymentsEnabled ? 'true' : 'false' }},
+                      initialLines: @js(old('lines') ? null : ($form['lines'] ?? null)),
                   })">
                 @csrf
+                @if ($editing)
+                    <input type="hidden" name="draft_id" value="{{ $editing->id }}">
+                    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                        Editing draft <span class="font-mono font-semibold">{{ $editing->reference }}</span>
+                        for {{ $editing->payerFullName() }}.
+                        <strong>Save draft</strong> keeps it unpublished;
+                        <strong>Submit</strong> sends/charges according to the payment method.
+                        <a href="{{ route('admin.household-enrollment.index') }}" class="ml-1 font-semibold underline">Start new instead</a>
+                    </div>
+                @endif
 
                 <div class="hero-portal-panel overflow-hidden">
                     <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
@@ -111,41 +179,35 @@
                     <div class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
                         <div>
                             <label class="block text-sm font-medium text-slate-700">First name</label>
-                            <input type="text" name="payer_first_name" required value="{{ old('payer_first_name') }}"
+                            <input type="text" name="payer_first_name" required value="{{ old('payer_first_name', $form['payer_first_name'] ?? '') }}"
                                    class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-700">Last name</label>
-                            <input type="text" name="payer_last_name" required value="{{ old('payer_last_name') }}"
+                            <input type="text" name="payer_last_name" required value="{{ old('payer_last_name', $form['payer_last_name'] ?? '') }}"
                                    class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-700">Portal email</label>
-                            <input type="email" name="payer_email" required value="{{ old('payer_email') }}"
+                            <input type="email" name="payer_email" required value="{{ old('payer_email', $form['payer_email'] ?? '') }}"
                                    class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-700">Phone</label>
-                            <input type="text" name="payer_phone" value="{{ old('payer_phone') }}"
+                            <input type="text" name="payer_phone" value="{{ old('payer_phone', $form['payer_phone'] ?? '') }}"
                                    class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
                         </div>
                         <div class="sm:col-span-2">
                             <label class="block text-sm font-medium text-slate-700">Notes (optional)</label>
-                            <textarea name="notes" rows="2" class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">{{ old('notes') }}</textarea>
+                            <textarea name="notes" rows="2" class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">{{ old('notes', $form['notes'] ?? '') }}</textarea>
                         </div>
                     </div>
                 </div>
 
                 <div class="hero-portal-panel overflow-hidden">
-                    <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
-                        <div>
-                            <div class="text-sm font-semibold text-slate-900">Package lines</div>
-                            <div class="text-xs text-slate-500">Add one line per plan. Adult children ({{ $maxChildAge }}+) get Individual lines, not family dependents.</div>
-                        </div>
-                        <button type="button" @click="addLine()"
-                                class="hero-btn-primary !px-3 !py-2 text-sm">
-                            Add plan line
-                        </button>
+                    <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                        <div class="text-sm font-semibold text-slate-900">Package lines</div>
+                        <div class="text-xs text-slate-500">Add one line per plan. Adult children ({{ $maxChildAge }}+) get Individual lines, not family dependents.</div>
                     </div>
 
                     <div class="space-y-6 p-6">
@@ -277,6 +339,13 @@
                                 </p>
                             </div>
                         </template>
+
+                        <div class="flex justify-start pt-1">
+                            <button type="button" @click="addLine()"
+                                    class="hero-btn-primary !px-3 !py-2 text-sm">
+                                Add plan line
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -323,7 +392,15 @@
                             </div>
                         </div>
                     </div>
-                    <div class="border-t border-slate-100 px-6 py-4">
+                    <div class="border-t border-slate-100 px-6 py-4 flex flex-wrap items-center gap-3">
+                        <button type="submit"
+                                formaction="{{ route('admin.household-enrollment.draft.store') }}"
+                                class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                                @click="showDobErrors = true"
+                                :disabled="! canSubmitHousehold()"
+                                :class="! canSubmitHousehold() && 'opacity-50 cursor-not-allowed'">
+                            {{ isset($editing) && $editing ? 'Update draft' : 'Save draft' }}
+                        </button>
                         <button type="submit"
                                 class="rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover"
                                 @click="showDobErrors = true"
@@ -331,7 +408,10 @@
                                 :class="! canSubmitHousehold() && 'opacity-50 cursor-not-allowed'">
                             Submit household package
                         </button>
-                        <p class="mt-2 text-xs text-red-700" x-show="showDobErrors && ! canSubmitHousehold()" x-cloak>
+                        <p class="w-full text-xs text-slate-500">
+                            Save draft stores the package without emailing or charging the client.
+                        </p>
+                        <p class="w-full text-xs text-red-700" x-show="showDobErrors && ! canSubmitHousehold()" x-cloak>
                             Fix errors before submitting — DOB is required for every person, and children {{ $maxChildAge }}+ need Individual plans.
                         </p>
                     </div>
@@ -361,12 +441,36 @@
                     auto_renew: true,
                     people: [blankPerson('primary')],
                 });
+                const hydrateLines = (rawLines) => {
+                    if (! Array.isArray(rawLines) || rawLines.length === 0) {
+                        return [blankLine()];
+                    }
+                    return rawLines.map((line) => ({
+                        key: uid(),
+                        plan_id: String(line.plan_id || ''),
+                        billing_interval: line.billing_interval || 'yearly',
+                        auto_renew: line.auto_renew !== false,
+                        people: (Array.isArray(line.people) && line.people.length
+                            ? line.people
+                            : [{ first_name: '', last_name: '', date_of_birth: '', relationship: 'primary', role: 'primary' }]
+                        ).map((person) => ({
+                            key: uid(),
+                            first_name: person.first_name || '',
+                            last_name: person.last_name || '',
+                            date_of_birth: person.date_of_birth || '',
+                            relationship: person.relationship || person.role || 'primary',
+                            role: person.role || person.relationship || 'primary',
+                            ageError: '',
+                            dobTouched: false,
+                        })),
+                    }));
+                };
 
                 return {
                     ...config,
                     showDobErrors: false,
-                    paymentMethod: @js(old('payment_method', $usaPaymentsEnabled ? 'email_link' : 'manual')),
-                    lines: [blankLine()],
+                    paymentMethod: @js(old('payment_method', $form['payment_method'] ?? ($usaPaymentsEnabled ? 'email_link' : 'manual'))),
+                    lines: hydrateLines(config.initialLines),
                     destroyDatePickers(root) {
                         root?.querySelectorAll?.('input.hero-date-input').forEach((input) => {
                             input._flatpickr?.destroy();

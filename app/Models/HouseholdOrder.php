@@ -76,6 +76,11 @@ class HouseholdOrder extends Model
         return trim($this->payer_first_name.' '.$this->payer_last_name);
     }
 
+    public function isDraft(): bool
+    {
+        return $this->status === self::STATUS_DRAFT;
+    }
+
     public function isAwaitingPayment(): bool
     {
         return $this->status === self::STATUS_AWAITING_PAYMENT && ! $this->paid_at;
