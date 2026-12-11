@@ -167,7 +167,10 @@ class NewslettersModuleTest extends TestCase
 
         Mail::assertSent(NewsletterCampaignMail::class, function (NewsletterCampaignMail $mail) {
             return $mail->hasTo('tester@example.com')
-                && str_contains($mail->subjectLine, '[TEST]');
+                && str_contains($mail->subjectLine, '[TEST]')
+                && ! str_contains($mail->htmlBody, 'data:image')
+                && str_contains($mail->htmlBody, 'brand/newsletter-hero-logo.png')
+                && str_contains($mail->htmlBody, 'brand/newsletter-halo-logo.png');
         });
 
         $this->actingAs($admin)
@@ -184,7 +187,44 @@ class NewslettersModuleTest extends TestCase
         Mail::assertSent(NewsletterCampaignMail::class, function (NewsletterCampaignMail $mail) {
             return $mail->hasTo('send.me@example.com')
                 && $mail->subjectLine === 'Welcome back to HERO'
-                && str_contains($mail->htmlBody, 'Unsubscribe');
+                && str_contains($mail->htmlBody, 'Unsubscribe')
+                && ! str_contains($mail->htmlBody, 'data:image')
+                && str_contains($mail->htmlBody, 'brand/newsletter-hero-logo.png');
+        });
+    }
+
+    public function test_legacy_data_uri_logos_are_rewritten_for_email_clients(): void
+    {
+        Mail::fake();
+        $admin = $this->admin();
+
+        $campaign = NewsletterCampaign::create([
+            'name' => 'Legacy logos',
+            'subject' => 'Legacy body',
+            'locale' => 'en',
+            'template_key' => 'welcome_back',
+            'audience' => NewsletterCampaign::AUDIENCE_HISTORICAL_ALL,
+            'status' => NewsletterCampaign::STATUS_DRAFT,
+            'html_body' => '<html><body>'
+                .'<img alt="HERO Client Rescue S.A." src="data:image/png;base64,aaa">'
+                .'<img alt="HALO Air Solutions" src="data:image/png;base64,bbb">'
+                .'</body></html>',
+            'created_by' => $admin->id,
+            'recipient_count' => 0,
+            'sent_count' => 0,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.newsletters.test', $campaign), [
+                'test_email' => 'legacy@example.com',
+            ])
+            ->assertRedirect();
+
+        Mail::assertSent(NewsletterCampaignMail::class, function (NewsletterCampaignMail $mail) {
+            return $mail->hasTo('legacy@example.com')
+                && ! str_contains($mail->htmlBody, 'data:image')
+                && str_contains($mail->htmlBody, 'brand/newsletter-hero-logo.png')
+                && str_contains($mail->htmlBody, 'brand/newsletter-halo-logo.png');
         });
     }
 

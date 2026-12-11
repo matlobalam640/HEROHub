@@ -36,6 +36,7 @@ class NewsletterTemplateService
             throw new \RuntimeException('Newsletter template file missing: '.$path);
         }
 
+        // Keep {{HERO_LOGO_URL}} / {{HALO_LOGO_URL}} placeholders; resolve at preview/send time.
         return (string) file_get_contents($path);
     }
 
@@ -47,6 +48,66 @@ class NewsletterTemplateService
         return $templates[$templateKey]['default_subject_'.$locale]
             ?? $templates[$templateKey]['default_subject_en']
             ?? 'HERO newsletter';
+    }
+
+    /**
+     * Email clients commonly strip data:image URIs. Prefer public HTTPS asset URLs.
+     */
+    public function absolutizeImages(string $html): string
+    {
+        $urls = $this->logoUrls();
+
+        $html = str_ireplace(
+            ['{{HERO_LOGO_URL}}', '{{HALO_LOGO_URL}}'],
+            [$urls['hero'], $urls['halo']],
+            $html
+        );
+
+        return (string) preg_replace_callback(
+            '/<img\b([^>]*?)src=(["\'])data:image\/[^"\']+\2([^>]*)>/i',
+            function (array $match) use ($urls): string {
+                $before = $match[1];
+                $quote = $match[2];
+                $after = $match[3];
+                $attrs = $before.$after;
+                $src = $urls['hero'];
+
+                if (stripos($attrs, 'halo') !== false) {
+                    $src = $urls['halo'];
+                } elseif (stripos($attrs, 'hero') !== false) {
+                    $src = $urls['hero'];
+                } else {
+                    // Unknown embedded image — leave as-is rather than guess.
+                    return $match[0];
+                }
+
+                return '<img'.$before.'src='.$quote.e($src).$quote.$after.'>';
+            },
+            $html
+        );
+    }
+
+    /**
+     * @return array{hero: string, halo: string}
+     */
+    public function logoUrls(): array
+    {
+        $hero = trim((string) config('heroportal.newsletter_hero_logo_url', ''));
+        $halo = trim((string) config('heroportal.newsletter_halo_logo_url', ''));
+
+        if ($hero === '') {
+            $fallback = trim((string) config('heroportal.mail_brand_logo_url', ''));
+            $hero = $fallback !== '' ? $fallback : asset('brand/newsletter-hero-logo.png');
+        }
+
+        if ($halo === '') {
+            $halo = asset('brand/newsletter-halo-logo.png');
+        }
+
+        return [
+            'hero' => $hero,
+            'halo' => $halo,
+        ];
     }
 
     public function injectUnsubscribe(string $html, string $email): string
