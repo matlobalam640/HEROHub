@@ -342,4 +342,109 @@ class NewslettersModuleTest extends TestCase
             'email' => 'local.one@example.com',
         ]);
     }
+
+    public function test_filtered_newsletter_includes_members_beyond_list_page_size(): void
+    {
+        $admin = $this->admin();
+
+        for ($i = 1; $i <= 45; $i++) {
+            HistoricalMember::create([
+                'identity_key' => hash('sha256', 'hist:bulk:'.$i),
+                'full_name' => 'Bulk '.$i,
+                'email' => sprintf('bulk.%02d@example.com', $i),
+                'status' => HistoricalMember::STATUS_INACTIVE,
+                'portal_match' => 'none',
+                'source' => 'quickbooks',
+                'last_plan_code' => 'HR-02C',
+                'last_category' => HistoricalMember::CATEGORY_RETAIL_VIP,
+            ]);
+        }
+
+        HistoricalMember::create([
+            'identity_key' => hash('sha256', 'hist:other'),
+            'full_name' => 'Other Local',
+            'email' => 'other.local@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+            'last_plan_code' => 'HR-02',
+            'last_category' => HistoricalMember::CATEGORY_RETAIL_LOCAL,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.historical-members.index', [
+                'category' => HistoricalMember::CATEGORY_RETAIL_VIP,
+            ]))
+            ->assertOk()
+            ->assertSee('Select all 45 matching filter', false)
+            ->assertSee('historicalMemberSelection', false);
+
+        $response = $this->actingAs($admin)->post(route('admin.historical-members.newsletter'), [
+            'selection_mode' => 'filtered',
+            'category' => HistoricalMember::CATEGORY_RETAIL_VIP,
+        ]);
+
+        $campaign = NewsletterCampaign::query()->latest('id')->first();
+        $this->assertNotNull($campaign);
+        $response->assertRedirect(route('admin.newsletters.show', $campaign));
+        $this->assertSame(45, $campaign->recipient_count);
+        $this->assertDatabaseMissing('newsletter_campaign_recipients', [
+            'newsletter_campaign_id' => $campaign->id,
+            'email' => 'other.local@example.com',
+        ]);
+    }
+
+    public function test_admin_can_edit_campaign_html_and_reload_template_via_ajax(): void
+    {
+        $admin = $this->admin();
+
+        $campaign = NewsletterCampaign::query()->create([
+            'name' => 'Editable draft',
+            'subject' => 'Original subject',
+            'locale' => 'en',
+            'template_key' => 'welcome_back',
+            'audience' => NewsletterCampaign::AUDIENCE_MANUAL_SELECTION,
+            'html_body' => '<html><body><p>Original</p></body></html>',
+            'status' => NewsletterCampaign::STATUS_DRAFT,
+            'recipient_count' => 0,
+            'created_by' => $admin->id,
+        ]);
+
+        $customHtml = '<html><body><p>Custom edit before send</p></body></html>';
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.newsletters.template', $campaign), [
+                'template_key' => 'welcome_back',
+                'locale' => 'en',
+                'subject' => 'Custom subject',
+                'name' => 'Editable draft',
+                'html_body' => $customHtml,
+                'reload_from_file' => false,
+            ])
+            ->assertOk()
+            ->assertJsonPath('subject', 'Custom subject')
+            ->assertJsonPath('html_body', $customHtml);
+
+        $campaign->refresh();
+        $this->assertSame($customHtml, $campaign->html_body);
+        $this->assertSame('Custom subject', $campaign->subject);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.newsletters.template', $campaign), [
+                'template_key' => 'welcome_back',
+                'locale' => 'fr',
+                'reload_from_file' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('locale', 'fr');
+
+        $campaign->refresh();
+        $this->assertSame('fr', $campaign->locale);
+        $this->assertNotSame($customHtml, $campaign->html_body);
+        $this->assertStringContainsString('HERO', $campaign->html_body);
+        $this->assertSame(
+            'HERO vous attend — plus fort que jamais, prêt à vous protéger.',
+            $campaign->subject
+        );
+    }
 }

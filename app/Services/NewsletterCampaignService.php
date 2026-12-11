@@ -118,15 +118,38 @@ class NewsletterCampaignService
         });
     }
 
-    public function applyTemplate(NewsletterCampaign $campaign, string $templateKey, string $locale, ?string $subject = null, ?string $name = null): NewsletterCampaign
-    {
+    public function applyTemplate(
+        NewsletterCampaign $campaign,
+        string $templateKey,
+        string $locale,
+        ?string $subject = null,
+        ?string $name = null,
+        ?string $htmlBody = null,
+        bool $reloadFromFile = true,
+    ): NewsletterCampaign {
         $locale = str_starts_with(strtolower($locale), 'fr') ? 'fr' : 'en';
+
+        if ($reloadFromFile) {
+            $html = $this->templates->loadHtml($templateKey, $locale);
+            $resolvedSubject = filled($subject)
+                ? $subject
+                : $this->templates->defaultSubject($templateKey, $locale);
+        } else {
+            $html = $htmlBody ?? (string) $campaign->html_body;
+            if ($html === '') {
+                $html = $this->templates->loadHtml($templateKey, $locale);
+            }
+            $resolvedSubject = filled($subject)
+                ? $subject
+                : ($campaign->subject ?: $this->templates->defaultSubject($templateKey, $locale));
+        }
+
         $campaign->forceFill([
             'template_key' => $templateKey,
             'locale' => $locale,
-            'subject' => $subject ?: $this->templates->defaultSubject($templateKey, $locale),
+            'subject' => $resolvedSubject,
             'name' => $name ?: $campaign->name,
-            'html_body' => $this->templates->loadHtml($templateKey, $locale),
+            'html_body' => $html,
         ])->save();
 
         return $campaign->fresh();

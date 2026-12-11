@@ -7,6 +7,7 @@ use App\Models\NewsletterCampaign;
 use App\Services\NewsletterAudienceService;
 use App\Services\NewsletterCampaignService;
 use App\Services\NewsletterTemplateService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -116,7 +117,7 @@ class NewsletterController extends Controller
         ]);
     }
 
-    public function applyTemplate(Request $request, NewsletterCampaign $newsletter): RedirectResponse
+    public function applyTemplate(Request $request, NewsletterCampaign $newsletter): RedirectResponse|JsonResponse
     {
         abort_unless($request->user()?->hasRole('admin'), 403);
         abort_unless($newsletter->status === NewsletterCampaign::STATUS_DRAFT, 422);
@@ -126,17 +127,43 @@ class NewsletterController extends Controller
             'subject' => ['nullable', 'string', 'max:255'],
             'locale' => ['required', 'in:en,fr'],
             'template_key' => ['required', Rule::in(array_keys($this->templates->templates()))],
+            'html_body' => ['nullable', 'string', 'max:500000'],
+            'reload_from_file' => ['sometimes', 'boolean'],
         ]);
 
-        $this->campaigns->applyTemplate(
+        $reloadFromFile = $request->boolean('reload_from_file', true);
+
+        $campaign = $this->campaigns->applyTemplate(
             $newsletter,
             $validated['template_key'],
             $validated['locale'],
             $validated['subject'] ?? null,
             $validated['name'] ?? null,
+            $validated['html_body'] ?? null,
+            $reloadFromFile,
         );
 
-        return back()->with('status', 'Template applied. Preview below, send a test, then send to the selected members.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => 'ok',
+                'message' => $reloadFromFile
+                    ? 'Template loaded. Preview updated.'
+                    : 'Edits saved. Preview updated.',
+                'html_body' => $campaign->html_body,
+                'subject' => $campaign->subject,
+                'name' => $campaign->name,
+                'locale' => $campaign->locale,
+                'template_key' => $campaign->template_key,
+                'preview_url' => route('admin.newsletters.preview', $campaign),
+            ]);
+        }
+
+        return back()->with(
+            'status',
+            $reloadFromFile
+                ? 'Template applied. Preview below, send a test, then send to the selected members.'
+                : 'Template edits saved. Preview below, send a test, then send to the selected members.'
+        );
     }
 
     public function previewHtml(Request $request, NewsletterCampaign $newsletter): Response

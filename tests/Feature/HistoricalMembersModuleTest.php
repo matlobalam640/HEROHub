@@ -159,7 +159,8 @@ CSV;
             ->assertOk()
             ->assertSee('Historical members', false)
             ->assertSee('Alpha Local', false)
-            ->assertSee('Beta Vip', false);
+            ->assertSee('Beta Vip', false)
+            ->assertSee('Select all 2 matching filter', false);
 
         $this->actingAs($admin)
             ->get(route('admin.historical-members.index', ['category' => HistoricalMember::CATEGORY_RETAIL_VIP]))
