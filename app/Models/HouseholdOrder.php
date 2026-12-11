@@ -16,6 +16,10 @@ class HouseholdOrder extends Model
 
     public const STATUS_CANCELLED = 'cancelled';
 
+    public const PAYER_TYPE_INDIVIDUAL = 'individual';
+
+    public const PAYER_TYPE_COMPANY = 'company';
+
     protected $fillable = [
         'reference',
         'status',
@@ -23,6 +27,8 @@ class HouseholdOrder extends Model
         'payer_last_name',
         'payer_email',
         'payer_phone',
+        'payer_type',
+        'payer_company_name',
         'account_user_id',
         'payment_method',
         'payment_status',
@@ -76,6 +82,11 @@ class HouseholdOrder extends Model
     public function payerFullName(): string
     {
         return trim($this->payer_first_name.' '.$this->payer_last_name);
+    }
+
+    public function isCompanyPayer(): bool
+    {
+        return $this->payer_type === self::PAYER_TYPE_COMPANY;
     }
 
     public function isDraft(): bool

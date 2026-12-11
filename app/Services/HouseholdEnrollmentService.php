@@ -102,6 +102,13 @@ class HouseholdEnrollmentService
                 ])->save();
             }
 
+            $payerType = ($data['payer_type'] ?? HouseholdOrder::PAYER_TYPE_INDIVIDUAL) === HouseholdOrder::PAYER_TYPE_COMPANY
+                ? HouseholdOrder::PAYER_TYPE_COMPANY
+                : HouseholdOrder::PAYER_TYPE_INDIVIDUAL;
+            $companyName = $payerType === HouseholdOrder::PAYER_TYPE_COMPANY
+                ? (trim((string) ($data['payer_company_name'] ?? '')) ?: null)
+                : null;
+
             $attrs = [
                 'status' => $keepAwaiting
                     ? HouseholdOrder::STATUS_AWAITING_PAYMENT
@@ -110,6 +117,8 @@ class HouseholdEnrollmentService
                 'payer_last_name' => trim($data['payer_last_name']),
                 'payer_email' => $email,
                 'payer_phone' => isset($data['payer_phone']) ? trim((string) $data['payer_phone']) ?: null : null,
+                'payer_type' => $payerType,
+                'payer_company_name' => $companyName,
                 'account_user_id' => $accountUserId,
                 'payment_method' => $paymentMethod ?: ($existing?->payment_method),
                 'payment_status' => 'unpaid',
@@ -223,6 +232,13 @@ class HouseholdEnrollmentService
                 trim($data['payer_last_name']),
             );
 
+            $payerType = ($data['payer_type'] ?? HouseholdOrder::PAYER_TYPE_INDIVIDUAL) === HouseholdOrder::PAYER_TYPE_COMPANY
+                ? HouseholdOrder::PAYER_TYPE_COMPANY
+                : HouseholdOrder::PAYER_TYPE_INDIVIDUAL;
+            $companyName = $payerType === HouseholdOrder::PAYER_TYPE_COMPANY
+                ? (trim((string) ($data['payer_company_name'] ?? '')) ?: null)
+                : null;
+
             $attrs = [
                 'status' => $paymentMethod === 'manual'
                     ? HouseholdOrder::STATUS_PAID
@@ -231,6 +247,8 @@ class HouseholdEnrollmentService
                 'payer_last_name' => trim($data['payer_last_name']),
                 'payer_email' => $email,
                 'payer_phone' => isset($data['payer_phone']) ? trim((string) $data['payer_phone']) ?: null : null,
+                'payer_type' => $payerType,
+                'payer_company_name' => $companyName,
                 'account_user_id' => $user->id,
                 'payment_method' => $paymentMethod,
                 'payment_status' => $paymentMethod === 'manual' ? 'paid' : 'unpaid',

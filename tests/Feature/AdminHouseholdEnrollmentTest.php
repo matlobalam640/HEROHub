@@ -75,6 +75,8 @@ class AdminHouseholdEnrollmentTest extends TestCase
             ->get(route('admin.household-enrollment.index'))
             ->assertOk()
             ->assertSee('Household multi-membership', false)
+            ->assertSee('Is this for a company or an individual?', false)
+            ->assertSee('Company name', false)
             ->assertSee('Package lines', false)
             ->assertSee('Add plan line', false)
             ->assertSee('Save as Draft', false)
@@ -87,6 +89,81 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $this->assertGreaterThan($lineTotalPos, $addPlanPos, 'Add plan line should render below the last package line.');
     }
 
+    public function test_admin_can_save_company_payer_on_household_draft(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $individual = $this->createIndividualPlan();
+
+        $this->actingAs($admin)
+            ->post(route('admin.household-enrollment.draft.store'), [
+                'payer_type' => 'company',
+                'payer_company_name' => 'Acme Holdings LLC',
+                'payer_first_name' => 'Pat',
+                'payer_last_name' => 'Manager',
+                'payer_email' => 'pat.manager@acme.test',
+                'payment_method' => 'email_link',
+                'lines' => [
+                    [
+                        'plan_id' => $individual->id,
+                        'billing_interval' => 'yearly',
+                        'auto_renew' => '1',
+                        'covered_people' => [
+                            [
+                                'first_name' => 'Pat',
+                                'last_name' => 'Manager',
+                                'date_of_birth' => '1985-02-02',
+                                'relationship' => 'primary',
+                                'role' => 'primary',
+                                'is_primary' => '1',
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $draft = HouseholdOrder::query()->where('payer_email', 'pat.manager@acme.test')->first();
+        $this->assertNotNull($draft);
+        $this->assertSame(HouseholdOrder::PAYER_TYPE_COMPANY, $draft->payer_type);
+        $this->assertSame('Acme Holdings LLC', $draft->payer_company_name);
+
+        $this->actingAs($admin)
+            ->get(route('admin.household-enrollment.index'))
+            ->assertOk()
+            ->assertSee('Acme Holdings LLC', false);
+
+        $this->actingAs($admin)
+            ->from(route('admin.household-enrollment.index'))
+            ->post(route('admin.household-enrollment.draft.store'), [
+                'payer_type' => 'company',
+                'payer_company_name' => '',
+                'payer_first_name' => 'Pat',
+                'payer_last_name' => 'Manager',
+                'payer_email' => 'missing.company@acme.test',
+                'payment_method' => 'email_link',
+                'lines' => [
+                    [
+                        'plan_id' => $individual->id,
+                        'billing_interval' => 'yearly',
+                        'auto_renew' => '1',
+                        'covered_people' => [
+                            [
+                                'first_name' => 'Pat',
+                                'last_name' => 'Manager',
+                                'date_of_birth' => '1985-02-02',
+                                'relationship' => 'primary',
+                                'role' => 'primary',
+                                'is_primary' => '1',
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('admin.household-enrollment.index'))
+            ->assertSessionHasErrors('payer_company_name');
+    }
+
     public function test_admin_can_save_edit_and_submit_household_draft_without_emailing_on_save(): void
     {
         Mail::fake();
@@ -95,6 +172,7 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $individual = $this->createIndividualPlan();
 
         $payload = [
+            'payer_type' => 'individual',
             'payer_first_name' => 'Draft',
             'payer_last_name' => 'Payer',
             'payer_email' => 'draft.payer@example.com',
@@ -127,6 +205,8 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $draft = HouseholdOrder::query()->where('payer_email', 'draft.payer@example.com')->first();
         $this->assertNotNull($draft);
         $this->assertTrue($draft->isDraft());
+        $this->assertSame(HouseholdOrder::PAYER_TYPE_INDIVIDUAL, $draft->payer_type);
+        $this->assertNull($draft->payer_company_name);
         $this->assertNull($draft->account_user_id);
         $this->assertSame(1, $draft->lines()->count());
         $this->assertSame(0, User::query()->where('email', 'draft.payer@example.com')->count());

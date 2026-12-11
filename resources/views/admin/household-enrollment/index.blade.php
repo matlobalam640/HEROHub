@@ -119,6 +119,9 @@
                                 <tr @class(['bg-sky-50/50' => isset($editingOrder) && $editingOrder->id === $draft->id])>
                                     <td class="px-4 py-3 sm:px-6">
                                         <div class="font-semibold text-slate-900">{{ $draft->payerFullName() }}</div>
+                                        @if ($draft->isCompanyPayer() && $draft->payer_company_name)
+                                            <div class="text-xs text-slate-600">{{ $draft->payer_company_name }}</div>
+                                        @endif
                                         <div class="text-xs text-slate-500">{{ $draft->payer_email }}</div>
                                     </td>
                                     <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ $draft->reference }}</td>
@@ -189,12 +192,38 @@
                     </div>
                 @endif
 
-                <div class="hero-portal-panel overflow-hidden">
+                <div
+                    class="hero-portal-panel overflow-hidden"
+                    x-data="{ payerType: @js(old('payer_type', $form['payer_type'] ?? 'individual')) }"
+                >
                     <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
                         <div class="text-sm font-semibold text-slate-900">Payer (portal login)</div>
                         <div class="text-xs text-slate-500">Owns every membership in this package under one email</div>
                     </div>
                     <div class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
+                        <div class="sm:col-span-2">
+                            <span class="block text-sm font-medium text-slate-700">Is this for a company or an individual?</span>
+                            <div class="mt-2 flex flex-wrap gap-4 text-sm text-slate-700">
+                                <label class="inline-flex items-center gap-2">
+                                    <input type="radio" name="payer_type" value="individual" x-model="payerType"
+                                           class="border-slate-300 text-hero-primary focus:ring-hero-primary">
+                                    Individual
+                                </label>
+                                <label class="inline-flex items-center gap-2">
+                                    <input type="radio" name="payer_type" value="company" x-model="payerType"
+                                           class="border-slate-300 text-hero-primary focus:ring-hero-primary">
+                                    Company
+                                </label>
+                            </div>
+                        </div>
+                        <div class="sm:col-span-2" x-show="payerType === 'company'" x-cloak>
+                            <label for="payer_company_name" class="block text-sm font-medium text-slate-700">Company name</label>
+                            <input id="payer_company_name" type="text" name="payer_company_name"
+                                   value="{{ old('payer_company_name', $form['payer_company_name'] ?? '') }}"
+                                   :required="payerType === 'company'"
+                                   class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                                   placeholder="Legal or trading name">
+                        </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-700">First name</label>
                             <input type="text" name="payer_first_name" required value="{{ old('payer_first_name', $form['payer_first_name'] ?? '') }}"

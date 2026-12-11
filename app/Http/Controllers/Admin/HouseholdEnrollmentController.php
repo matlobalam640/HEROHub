@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class HouseholdEnrollmentController extends Controller
@@ -218,6 +219,13 @@ class HouseholdEnrollmentController extends Controller
             'payer_last_name' => ['required', 'string', 'max:80'],
             'payer_email' => ['required', 'email', 'max:255'],
             'payer_phone' => ['nullable', 'string', 'max:30'],
+            'payer_type' => ['nullable', 'in:individual,company'],
+            'payer_company_name' => [
+                Rule::requiredIf(fn () => $request->input('payer_type') === HouseholdOrder::PAYER_TYPE_COMPANY),
+                'nullable',
+                'string',
+                'max:255',
+            ],
             'payment_method' => [$requirePaymentMethod ? 'required' : 'nullable', 'in:usa_payments,manual,email_link'],
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
             'tax_exempt' => ['sometimes', 'boolean'],
@@ -241,6 +249,15 @@ class HouseholdEnrollmentController extends Controller
         $validated['tax_exempt'] = $request->user()?->hasRole('admin') && $request->boolean('tax_exempt');
         if ($validated['tax_exempt']) {
             $validated['tax_exempt_set_by'] = (int) $request->user()->id;
+        }
+        $validated['payer_type'] = ($validated['payer_type'] ?? null) === HouseholdOrder::PAYER_TYPE_COMPANY
+            ? HouseholdOrder::PAYER_TYPE_COMPANY
+            : HouseholdOrder::PAYER_TYPE_INDIVIDUAL;
+        $validated['payer_company_name'] = $validated['payer_type'] === HouseholdOrder::PAYER_TYPE_COMPANY
+            ? trim((string) ($validated['payer_company_name'] ?? ''))
+            : null;
+        if ($validated['payer_company_name'] === '') {
+            $validated['payer_company_name'] = null;
         }
         $validated['discount_amount'] = \App\Support\EnrollmentTotalDiscount::normalize(
             isset($validated['discount_amount']) ? (string) $validated['discount_amount'] : null
@@ -311,6 +328,8 @@ class HouseholdEnrollmentController extends Controller
             'payer_last_name' => $order->payer_last_name,
             'payer_email' => $order->payer_email,
             'payer_phone' => $order->payer_phone,
+            'payer_type' => $order->payer_type ?: HouseholdOrder::PAYER_TYPE_INDIVIDUAL,
+            'payer_company_name' => $order->payer_company_name,
             'notes' => $order->notes,
             'payment_method' => $order->payment_method,
             'discount_amount' => (float) ($order->discount_amount ?? 0),
