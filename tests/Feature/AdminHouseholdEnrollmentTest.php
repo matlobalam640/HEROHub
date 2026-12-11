@@ -71,11 +71,19 @@ class AdminHouseholdEnrollmentTest extends TestCase
         $admin->assignRole('admin');
         $this->createFamilyPlan();
 
-        $this->actingAs($admin)
+        $html = $this->actingAs($admin)
             ->get(route('admin.household-enrollment.index'))
             ->assertOk()
             ->assertSee('Household multi-membership', false)
-            ->assertSee('Package lines', false);
+            ->assertSee('Package lines', false)
+            ->assertSee('Add plan line', false)
+            ->getContent();
+
+        $lineTotalPos = strpos($html, 'Line total:');
+        $addPlanPos = strpos($html, 'Add plan line');
+        $this->assertNotFalse($lineTotalPos);
+        $this->assertNotFalse($addPlanPos);
+        $this->assertGreaterThan($lineTotalPos, $addPlanPos, 'Add plan line should render below the last package line.');
     }
 
     public function test_manual_household_package_creates_memberships_for_payer(): void

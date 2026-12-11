@@ -137,15 +137,9 @@
                 </div>
 
                 <div class="hero-portal-panel overflow-hidden">
-                    <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
-                        <div>
-                            <div class="text-sm font-semibold text-slate-900">Package lines</div>
-                            <div class="text-xs text-slate-500">Add one line per plan. Adult children ({{ $maxChildAge }}+) get Individual lines, not family dependents.</div>
-                        </div>
-                        <button type="button" @click="addLine()"
-                                class="hero-btn-primary !px-3 !py-2 text-sm">
-                            Add plan line
-                        </button>
+                    <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                        <div class="text-sm font-semibold text-slate-900">Package lines</div>
+                        <div class="text-xs text-slate-500">Add one line per plan. Adult children ({{ $maxChildAge }}+) get Individual lines, not family dependents.</div>
                     </div>
 
                     <div class="space-y-6 p-6">
@@ -277,6 +271,13 @@
                                 </p>
                             </div>
                         </template>
+
+                        <div class="flex justify-start pt-1">
+                            <button type="button" @click="addLine()"
+                                    class="hero-btn-primary !px-3 !py-2 text-sm">
+                                Add plan line
+                            </button>
+                        </div>
                     </div>
                 </div>
 
