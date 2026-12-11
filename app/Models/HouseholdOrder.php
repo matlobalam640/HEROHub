@@ -31,6 +31,7 @@ class HouseholdOrder extends Model
         'payment_link_token',
         'payment_link_expires_at',
         'subtotal',
+        'discount_amount',
         'tax_amount',
         'total_amount',
         'tax_exempt',
@@ -44,6 +45,7 @@ class HouseholdOrder extends Model
     protected $casts = [
         'payment_link_expires_at' => 'datetime',
         'subtotal' => 'decimal:2',
+        'discount_amount' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
         'tax_exempt' => 'boolean',

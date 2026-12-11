@@ -115,6 +115,9 @@
                 <div class="space-y-3 p-6 text-sm text-slate-700">
                     <div class="flex justify-between gap-3"><span>{{ $plan->name }}</span><span class="font-semibold">${{ number_format($amounts['base'], 2) }}</span></div>
                     <div class="flex justify-between gap-3"><span>Billing</span><span>{{ $intervalLabel }}</span></div>
+                    @if (((float) ($amounts['discount'] ?? 0)) > 0)
+                        <div class="flex justify-between gap-3 text-emerald-800"><span>Discount</span><span class="font-semibold">-${{ number_format((float) $amounts['discount'], 2) }}</span></div>
+                    @endif
                     <div class="flex justify-between gap-3"><span>{{ $taxLabel ?? ('Tax ('.number_format((float) config('usa_payments.tax_rate', 0.10) * 100, 0).'%)') }}</span><span class="font-semibold">${{ number_format($amounts['tax'], 2) }}</span></div>
                     @if (! empty($taxExempt))
                         <p class="text-xs font-semibold text-emerald-700">TCA waived — tax-exempt membership</p>

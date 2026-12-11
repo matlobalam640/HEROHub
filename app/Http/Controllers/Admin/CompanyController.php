@@ -339,6 +339,7 @@ class CompanyController extends Controller
                 actor: $request->user(),
                 receipt: $receipt instanceof UploadedFile ? $receipt : null,
                 paymentNotes: $validated['payment_notes'] ?? null,
+                discountAmount: (float) ($company->cart_discount_amount ?? 0),
             );
 
             $status = $result['provisioned'].' employee(s) activated from already-paid invoice '.$invoiceReference
@@ -478,6 +479,7 @@ class CompanyController extends Controller
                 actor: $request->user(),
                 receipt: $receipt instanceof UploadedFile ? $receipt : null,
                 paymentNotes: $validated['payment_notes'] ?? null,
+                discountAmount: (float) ($company->cart_discount_amount ?? 0),
             );
 
             $status = $result['provisioned'].' employee(s) activated from CSV (already-paid invoice '.$invoiceReference
@@ -601,6 +603,30 @@ class CompanyController extends Controller
             $exempt
                 ? 'Company marked tax-exempt — TCA waived on business cart and invoices.'
                 : 'Company tax exemption removed — TCA will apply again.'
+        );
+    }
+
+    public function updateCartDiscount(Request $request, Company $company): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $validated = $request->validate([
+            'cart_discount_amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $discount = \App\Support\EnrollmentTotalDiscount::normalize(
+            isset($validated['cart_discount_amount']) ? (string) $validated['cart_discount_amount'] : null
+        );
+
+        $company->forceFill([
+            'cart_discount_amount' => $discount > 0 ? $discount : null,
+        ])->save();
+
+        return back()->with(
+            'status',
+            $discount > 0
+                ? 'Cart discount set to $'.number_format($discount, 2).' (applied to the pending employee cart total before TCA).'
+                : 'Cart discount cleared.'
         );
     }
 

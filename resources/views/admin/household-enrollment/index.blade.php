@@ -50,6 +50,12 @@
                         @php $resultExempt = ! empty($enrollmentResult['tax_exempt']); @endphp
                         <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
                             <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold">${{ number_format((float) $enrollmentResult['amounts']['base'], 2) }}</span></div>
+                            @if (((float) ($enrollmentResult['amounts']['discount'] ?? 0)) > 0)
+                                <div class="flex justify-between gap-3 text-emerald-800">
+                                    <span>Discount</span>
+                                    <span class="font-semibold">-${{ number_format((float) $enrollmentResult['amounts']['discount'], 2) }}</span>
+                                </div>
+                            @endif
                             <div class="flex justify-between gap-3">
                                 <span>{{ $resultExempt ? 'Tax exempt' : ('TCA ('.number_format(($taxRate ?? 0.10) * 100, 0).'%)') }}</span>
                                 <span class="font-semibold">${{ number_format((float) $enrollmentResult['amounts']['tax'], 2) }}</span>
@@ -156,6 +162,7 @@
                       taxRate: {{ (float) ($taxRate ?? 0.10) }},
                       maxChildAge: {{ (int) $maxChildAge }},
                       taxExempt: {{ old('tax_exempt', $form['tax_exempt'] ?? false) ? 'true' : 'false' }},
+                      discountAmount: @js(old('discount_amount', $form['discount_amount'] ?? '0')),
                       usaPaymentsEnabled: {{ $usaPaymentsEnabled ? 'true' : 'false' }},
                       initialLines: @js(old('lines') ? null : ($form['lines'] ?? null)),
                   })">
@@ -384,6 +391,14 @@
                                     Cash / check (activate now)
                                 </label>
                             </div>
+                            <div class="mt-4">
+                                <label for="discount_amount" class="block text-sm font-medium text-slate-700">Discount (USD)</label>
+                                <input id="discount_amount" name="discount_amount" type="number" min="0" step="0.01"
+                                       x-model="discountAmount"
+                                       class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary"
+                                       placeholder="0.00">
+                                <p class="mt-1 text-xs text-slate-500">Applied once to the package total before TCA.</p>
+                            </div>
                             @if(auth()->user()->hasRole('admin'))
                                 <label class="mt-4 inline-flex items-center gap-2 text-sm text-slate-700">
                                     <input type="checkbox" name="tax_exempt" value="1" x-model="taxExempt"
@@ -394,6 +409,10 @@
                         </div>
                         <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
                             <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold" x-text="'$' + money(subtotal())"></span></div>
+                            <div class="flex justify-between gap-3 text-emerald-800" x-show="discountValue() > 0" x-cloak>
+                                <span>Discount</span>
+                                <span class="font-semibold" x-text="'-$' + money(discountValue())"></span>
+                            </div>
                             <div class="flex justify-between gap-3">
                                 <span x-text="taxExempt ? 'Tax exempt' : ('TCA (' + Math.round(taxRate * 100) + '%)')"></span>
                                 <span class="font-semibold" x-text="'$' + money(taxAmount())"></span>
@@ -600,12 +619,21 @@
                     subtotal() {
                         return this.lines.reduce((sum, line) => sum + this.lineBase(line), 0);
                     },
+                    discountValue() {
+                        let discount = Math.max(0, Number(this.discountAmount || 0));
+                        const base = this.subtotal();
+                        if (discount > base) discount = base;
+                        return Math.round(discount * 100) / 100;
+                    },
+                    taxable() {
+                        return Math.round((this.subtotal() - this.discountValue()) * 100) / 100;
+                    },
                     taxAmount() {
                         if (this.taxExempt) return 0;
-                        return Math.round(this.subtotal() * this.taxRate * 100) / 100;
+                        return Math.round(this.taxable() * this.taxRate * 100) / 100;
                     },
                     total() {
-                        return Math.round((this.subtotal() + this.taxAmount()) * 100) / 100;
+                        return Math.round((this.taxable() + this.taxAmount()) * 100) / 100;
                     },
                     money(value) {
                         return Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

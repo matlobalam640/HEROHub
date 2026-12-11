@@ -75,6 +75,7 @@ class WalkInEnrollmentController extends Controller
             'last_name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
             'tax_exempt' => ['sometimes', 'boolean'],
         ]);
 
@@ -83,6 +84,9 @@ class WalkInEnrollmentController extends Controller
         if ($validated['tax_exempt']) {
             $validated['tax_exempt_set_by'] = (int) $request->user()->id;
         }
+        $validated['discount_amount'] = \App\Support\EnrollmentTotalDiscount::normalize(
+            isset($validated['discount_amount']) ? (string) $validated['discount_amount'] : null
+        );
 
         $plan = Plan::query()
             ->whereKey($validated['plan_id'])
@@ -91,7 +95,12 @@ class WalkInEnrollmentController extends Controller
             ->firstOrFail();
 
         $interval = $this->resolveInterval($plan, (string) ($validated['interval'] ?? ''));
-        $amounts = $this->enrollmentService->requireAmounts($plan, $interval, $validated['tax_exempt']);
+        $amounts = $this->enrollmentService->requireAmounts(
+            $plan,
+            $interval,
+            $validated['tax_exempt'],
+            (float) $validated['discount_amount']
+        );
         $taxNote = $validated['tax_exempt']
             ? 'tax exempt — TCA waived'
             : 'includes '.TcaTax::configuredPercentLabel().'% TCA tax';
@@ -286,8 +295,6 @@ class WalkInEnrollmentController extends Controller
 
         abort_unless($user !== null, 422, 'The enrollment is missing a linked portal user.');
 
-        $amounts = $this->checkoutService->checkoutAmounts($plan, $interval, $membership);
-
         $membership = $this->checkoutService->processCheckout(
             membership: $membership,
             plan: $plan,
@@ -297,15 +304,10 @@ class WalkInEnrollmentController extends Controller
             billingAddress: $validated,
         );
 
-        if ($amounts) {
-            $membership->forceFill([
-                'enrollment_payment_method' => 'usa_payments',
-                'payment_base_amount' => $amounts['base'],
-                'payment_tax_amount' => $amounts['tax'],
-                'payment_total_amount' => $amounts['total'],
-                'payment_billing_interval' => $interval,
-            ])->save();
-        }
+        $membership->forceFill([
+            'enrollment_payment_method' => 'usa_payments',
+            'payment_billing_interval' => $interval,
+        ])->save();
 
         $this->enrollmentService->sendWalkInInvite($user, $membership);
 
@@ -317,7 +319,12 @@ class WalkInEnrollmentController extends Controller
                 'member_name' => trim($validated['first_name'].' '.$validated['last_name']),
                 'email' => $validated['email'],
                 'payment_method' => 'usa_payments',
-                'amounts' => $amounts,
+                'amounts' => [
+                    'base' => (float) $membership->payment_base_amount,
+                    'discount' => (float) ($membership->payment_discount_amount ?? 0),
+                    'tax' => (float) $membership->payment_tax_amount,
+                    'total' => (float) $membership->payment_total_amount,
+                ],
             ])
             ->with('status', 'Payment successful. Walk-in membership is Pending Enrollment. Portal invite email sent — member must complete coverage form.');
     }

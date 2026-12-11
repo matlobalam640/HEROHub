@@ -26,6 +26,7 @@ class CompanyPayment extends Model
         'employee_count',
         'billing_interval',
         'subtotal',
+        'discount',
         'tax',
         'amount',
         'currency',
@@ -43,6 +44,7 @@ class CompanyPayment extends Model
     protected $casts = [
         'employee_count' => 'integer',
         'subtotal' => 'decimal:2',
+        'discount' => 'decimal:2',
         'tax' => 'decimal:2',
         'amount' => 'decimal:2',
         'paid_at' => 'datetime',

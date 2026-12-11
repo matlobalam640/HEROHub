@@ -111,6 +111,14 @@
                         <input id="postal_code" name="postal_code" value="{{ old('postal_code') }}"
                                class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary">
                     </div>
+                    <div class="sm:col-span-2">
+                        <label for="cart_discount_amount" class="block text-sm font-medium text-slate-700">Employee cart discount (USD)</label>
+                        <input id="cart_discount_amount" name="cart_discount_amount" type="number" min="0" step="0.01"
+                               value="{{ old('cart_discount_amount') }}"
+                               class="mt-2 w-full max-w-xs rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary"
+                               placeholder="0.00">
+                        <p class="mt-1 text-xs text-slate-500">Applied once to the pending employee cart total before TCA. You can change it later on the company page.</p>
+                    </div>
                     @if (auth()->user()?->hasRole('admin'))
                         <div class="sm:col-span-2">
                             <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3">

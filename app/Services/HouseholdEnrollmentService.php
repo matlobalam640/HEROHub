@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\UsaPayments\UsaPaymentsSubscriptionService;
 use App\Support\DependentAgePolicy;
 use App\Support\MembershipNumberGenerator;
+use App\Support\EnrollmentTotalDiscount;
 use App\Support\TcaTax;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -78,7 +79,10 @@ class HouseholdEnrollmentService
             $probe = new Membership;
             $probe->forceFill(['tax_exempt' => true]);
         }
-        $taxSplit = TcaTax::split($subtotal, null, $probe);
+        $discount = EnrollmentTotalDiscount::normalize(
+            isset($data['discount_amount']) ? (string) $data['discount_amount'] : null
+        );
+        $taxSplit = EnrollmentTotalDiscount::apply($subtotal, $discount, null, $probe);
         $email = strtolower(trim($data['payer_email']));
 
         return DB::transaction(function () use ($data, $normalizedLines, $taxSplit, $paymentMethod, $email, $existing) {
@@ -113,6 +117,7 @@ class HouseholdEnrollmentService
                 'payment_link_token' => null,
                 'payment_link_expires_at' => null,
                 'subtotal' => $taxSplit['base'],
+                'discount_amount' => $taxSplit['discount'],
                 'tax_amount' => $taxSplit['tax'],
                 'total_amount' => $taxSplit['total'],
                 'tax_exempt' => (bool) ($data['tax_exempt'] ?? false),
@@ -205,7 +210,10 @@ class HouseholdEnrollmentService
             $probe = new Membership;
             $probe->forceFill(['tax_exempt' => true]);
         }
-        $taxSplit = TcaTax::split($subtotal, null, $probe);
+        $discount = EnrollmentTotalDiscount::normalize(
+            isset($data['discount_amount']) ? (string) $data['discount_amount'] : null
+        );
+        $taxSplit = EnrollmentTotalDiscount::apply($subtotal, $discount, null, $probe);
 
         $order = DB::transaction(function () use ($data, $normalizedLines, $taxSplit, $paymentMethod, $draft) {
             $email = strtolower(trim($data['payer_email']));
@@ -227,6 +235,7 @@ class HouseholdEnrollmentService
                 'payment_method' => $paymentMethod,
                 'payment_status' => $paymentMethod === 'manual' ? 'paid' : 'unpaid',
                 'subtotal' => $taxSplit['base'],
+                'discount_amount' => $taxSplit['discount'],
                 'tax_amount' => $taxSplit['tax'],
                 'total_amount' => $taxSplit['total'],
                 'tax_exempt' => (bool) ($data['tax_exempt'] ?? false),
@@ -322,6 +331,9 @@ class HouseholdEnrollmentService
                 'Reference: '.$order->reference,
                 $planSummary !== '' ? 'Plans: '.$planSummary : null,
                 'Subtotal: $'.number_format((float) $order->subtotal, 2),
+                ((float) $order->discount_amount > 0)
+                    ? 'Discount: -$'.number_format((float) $order->discount_amount, 2)
+                    : null,
                 ($order->tax_exempt ? 'Tax exempt' : ('TCA: $'.number_format((float) $order->tax_amount, 2))),
                 'Total due: $'.number_format((float) $order->total_amount, 2),
                 'This secure payment link expires in '.self::PAYMENT_LINK_TTL_HOURS.' hours.',
@@ -467,15 +479,21 @@ class HouseholdEnrollmentService
 
             $lineCount = max(1, $order->lines->count());
             $taxPerLine = round(((float) $order->tax_amount) / $lineCount, 2);
+            $discountPerLine = round(((float) $order->discount_amount) / $lineCount, 2);
             $taxAssigned = 0.0;
+            $discountAssigned = 0.0;
 
             foreach ($order->lines as $index => $line) {
                 $isLast = $index === $order->lines->count() - 1;
                 $lineTax = $isLast
                     ? round(((float) $order->tax_amount) - $taxAssigned, 2)
                     : $taxPerLine;
+                $lineDiscount = $isLast
+                    ? round(((float) $order->discount_amount) - $discountAssigned, 2)
+                    : $discountPerLine;
                 $taxAssigned += $lineTax;
-                $lineTotal = round((float) $line->line_total + $lineTax, 2);
+                $discountAssigned += $lineDiscount;
+                $lineTotal = round((float) $line->line_total - $lineDiscount + $lineTax, 2);
 
                 $membership = $this->createMembershipFromLine(
                     order: $order,
@@ -484,6 +502,7 @@ class HouseholdEnrollmentService
                     paymentMeta: $paymentMeta,
                     amounts: [
                         'base' => (float) $line->line_total,
+                        'discount' => $lineDiscount,
                         'tax' => $lineTax,
                         'total' => $lineTotal,
                     ],
@@ -586,6 +605,7 @@ class HouseholdEnrollmentService
             'billing_subscription_id' => $this->resolveBillingSubscriptionId($line, $provider, $paymentMeta),
             'enrollment_payment_method' => $paymentMethod,
             'payment_base_amount' => $amounts['base'],
+            'payment_discount_amount' => $amounts['discount'] ?? 0,
             'payment_tax_amount' => $amounts['tax'],
             'payment_total_amount' => $amounts['total'],
             'payment_billing_interval' => $line->billing_interval,

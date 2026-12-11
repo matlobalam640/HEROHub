@@ -42,6 +42,7 @@ class Company extends Model
         'invited_at',
         'default_plan_id',
         'billing_per_employee_override',
+        'cart_discount_amount',
         'billing_cached_active_employees',
         'billing_cached_monthly_total',
         'billing_calculated_at',
@@ -49,6 +50,7 @@ class Company extends Model
 
     protected $casts = [
         'billing_per_employee_override' => 'decimal:2',
+        'cart_discount_amount' => 'decimal:2',
         'billing_cached_monthly_total' => 'decimal:2',
         'billing_calculated_at' => 'datetime',
         'billing_card_updated_at' => 'datetime',

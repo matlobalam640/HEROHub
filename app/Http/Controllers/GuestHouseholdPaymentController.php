@@ -33,6 +33,7 @@ class GuestHouseholdPaymentController extends Controller
             'token' => $token,
             'amounts' => [
                 'base' => (float) $order->subtotal,
+                'discount' => (float) $order->discount_amount,
                 'tax' => (float) $order->tax_amount,
                 'total' => (float) $order->total_amount,
             ],

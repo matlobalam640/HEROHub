@@ -7,6 +7,7 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
 use App\Support\MembershipNumberGenerator;
+use App\Support\EnrollmentTotalDiscount;
 use App\Support\TcaTax;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +44,10 @@ class WalkInEnrollmentService
             $plan = $this->resolveWalkInPlan((int) $data['plan_id']);
             // tax_exempt may only be set by an admin controller (never customer self-serve).
             $taxExempt = (bool) ($data['tax_exempt'] ?? false);
-            $amounts = $this->requireAmounts($plan, $interval, $taxExempt);
+            $discount = EnrollmentTotalDiscount::normalize(
+                isset($data['discount_amount']) ? (string) $data['discount_amount'] : null
+            );
+            $amounts = $this->requireAmounts($plan, $interval, $taxExempt, $discount);
             $email = strtolower(trim($data['email']));
             [$user, $userCreated] = $this->resolveOrCreateCustomer($email, trim($data['first_name']), trim($data['last_name']));
 
@@ -60,6 +64,7 @@ class WalkInEnrollmentService
                 'billing_provider' => $paymentMethod === 'email_link' ? 'usa_payments' : 'manual',
                 'enrollment_payment_method' => $paymentMethod,
                 'payment_base_amount' => $amounts['base'],
+                'payment_discount_amount' => $amounts['discount'],
                 'payment_tax_amount' => $amounts['tax'],
                 'payment_total_amount' => $amounts['total'],
                 'payment_billing_interval' => $interval,
@@ -109,7 +114,10 @@ class WalkInEnrollmentService
         $result = DB::transaction(function () use ($data, $interval) {
             $plan = $this->resolveWalkInPlan((int) $data['plan_id']);
             $taxExempt = (bool) ($data['tax_exempt'] ?? false);
-            $amounts = $this->requireAmounts($plan, $interval, $taxExempt);
+            $discount = EnrollmentTotalDiscount::normalize(
+                isset($data['discount_amount']) ? (string) $data['discount_amount'] : null
+            );
+            $amounts = $this->requireAmounts($plan, $interval, $taxExempt, $discount);
             $email = strtolower(trim($data['email']));
             [$user, $userCreated] = $this->resolveOrCreateCustomer($email, trim($data['first_name']), trim($data['last_name']));
 
@@ -127,6 +135,7 @@ class WalkInEnrollmentService
                 'billing_provider' => 'manual',
                 'enrollment_payment_method' => 'manual',
                 'payment_base_amount' => $amounts['base'],
+                'payment_discount_amount' => $amounts['discount'],
                 'payment_tax_amount' => $amounts['tax'],
                 'payment_total_amount' => $amounts['total'],
                 'payment_billing_interval' => $interval,
@@ -213,6 +222,9 @@ class WalkInEnrollmentService
     {
         $membership->loadMissing('plan');
         $taxLine = TcaTax::taxLineLabel(membership: $membership).': $'.number_format((float) $amounts['tax'], 2);
+        $discountLine = ((float) ($amounts['discount'] ?? 0)) > 0
+            ? 'Discount: -$'.number_format((float) $amounts['discount'], 2)
+            : null;
 
         Mail::to($user->email)->queue(new \App\Mail\Membership\UserMembershipEventMail(
             user: $user,
@@ -224,6 +236,7 @@ class WalkInEnrollmentService
                 'Membership #: '.$membership->membership_number,
                 $membership->plan?->name ? 'Plan: '.$membership->plan->name : null,
                 'Subtotal: $'.number_format((float) $amounts['base'], 2),
+                $discountLine,
                 $taxLine,
                 'Total due: $'.number_format((float) $amounts['total'], 2),
                 'This secure payment link expires in '.self::PAYMENT_LINK_TTL_HOURS.' hours.',
@@ -355,9 +368,9 @@ class WalkInEnrollmentService
     }
 
     /**
-     * @return array{base: float, tax: float, total: float, rate: float, exempt: bool}
+     * @return array{base: float, discount: float, taxable: float, tax: float, total: float, rate: float, exempt: bool}
      */
-    public function requireAmounts(Plan $plan, string $interval, bool $taxExempt = false): array
+    public function requireAmounts(Plan $plan, string $interval, bool $taxExempt = false, float $discountAmount = 0.0): array
     {
         $probe = null;
         if ($taxExempt) {
@@ -371,7 +384,7 @@ class WalkInEnrollmentService
             ]);
         }
 
-        return $amounts;
+        return EnrollmentTotalDiscount::apply((float) $amounts['base'], $discountAmount, null, $probe);
     }
 
     private function resolveWalkInPlan(int $planId): Plan
