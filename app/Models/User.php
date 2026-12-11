@@ -74,4 +74,12 @@ class User extends Authenticatable
     {
         return $this->hasOne(Membership::class, 'account_user_id')->latestOfMany('id');
     }
+
+    /**
+     * Historical QuickBooks members matched to this portal login (by email).
+     */
+    public function historicalMembers(): HasMany
+    {
+        return $this->hasMany(HistoricalMember::class, 'matched_user_id');
+    }
 }
