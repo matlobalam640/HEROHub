@@ -52,7 +52,7 @@ class AdminWalkInEnrollmentTest extends TestCase
     {
         $admin = User::factory()->create();
         $admin->assignRole('admin');
-        $this->createRetailPlan();
+        $plan = $this->createRetailPlan();
         Plan::create([
             'code' => 'SMB-01',
             'name' => 'Small business team',
@@ -64,13 +64,20 @@ class AdminWalkInEnrollmentTest extends TestCase
             'active' => true,
         ]);
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('admin.enrollment.index'))
             ->assertOk()
             ->assertSee('Enroll walk-in member', false)
             ->assertSee('Plan type', false)
             ->assertSee('Select plan type', false)
             ->assertSee('Select a plan', false);
+
+        // Monthly must use price_monthly ($20.83), not the annual list price ($199.99).
+        $response->assertViewHas('planPricing', function (array $planPricing) use ($plan) {
+            $monthly = $planPricing[(string) $plan->id]['monthly']['base'] ?? null;
+
+            return abs((float) $monthly - 20.83) < 0.001;
+        });
     }
 
     public function test_manual_walk_in_enrollment_accepts_small_business_plan(): void
@@ -134,6 +141,43 @@ class AdminWalkInEnrollmentTest extends TestCase
         $this->assertEquals(20.00, (float) $membership->payment_tax_amount);
         $this->assertEquals(219.99, (float) $membership->payment_total_amount);
         $this->assertMatchesRegularExpression('/^HERO-WLK-\d{4}-\d{6}$/', $membership->membership_number);
+    }
+
+    public function test_manual_walk_in_monthly_billing_uses_price_monthly_not_annual_price(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $plan = Plan::create([
+            'code' => 'HR-02',
+            'name' => 'Local – Individual (annual)',
+            'category' => 'retail',
+            'retail_subgroup' => 'annual_individual',
+            'sort_order' => 1,
+            'billing_interval' => 'yearly',
+            'price' => 250.00,
+            'price_monthly' => 27.00,
+            'currency' => 'USD',
+            'active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.enrollment.store'), [
+                'plan_id' => $plan->id,
+                'interval' => 'monthly',
+                'payment_method' => 'manual',
+                'first_name' => 'Month',
+                'last_name' => 'Payer',
+                'email' => 'month.walkin@example.com',
+            ])
+            ->assertRedirect(route('admin.enrollment.index'))
+            ->assertSessionHas('status');
+
+        $membership = Membership::query()->whereHas('accountUser', fn ($q) => $q->where('email', 'month.walkin@example.com'))->first();
+        $this->assertNotNull($membership);
+        $this->assertSame('monthly', $membership->payment_billing_interval);
+        $this->assertEquals(27.00, (float) $membership->payment_base_amount);
+        $this->assertEquals(2.70, (float) $membership->payment_tax_amount);
+        $this->assertEquals(29.70, (float) $membership->payment_total_amount);
     }
 
     public function test_email_payment_link_walk_in_creates_pending_membership_and_sends_pay_email(): void
