@@ -128,6 +128,16 @@
                         </div>
                     @endforeach
                     <div class="flex justify-between gap-3 border-t border-slate-100 pt-3">
+                        <span>Subtotal</span>
+                        <span class="font-semibold">${{ number_format($amounts['base'], 2) }}</span>
+                    </div>
+                    @if (((float) ($amounts['discount'] ?? 0)) > 0)
+                        <div class="flex justify-between gap-3 text-emerald-800">
+                            <span>Discount</span>
+                            <span class="font-semibold">-${{ number_format((float) $amounts['discount'], 2) }}</span>
+                        </div>
+                    @endif
+                    <div class="flex justify-between gap-3">
                         <span>{{ $taxLabel }}</span>
                         <span class="font-semibold">${{ number_format($amounts['tax'], 2) }}</span>
                     </div>

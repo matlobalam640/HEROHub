@@ -34,6 +34,7 @@ class BusinessEnrollmentService
      *     hr_email: string,
      *     hr_phone?: ?string,
      *     tax_exempt?: bool,
+     *     cart_discount_amount?: float|int|string|null,
      *     employees?: list<array<string, mixed>>,
      * }  $data
      * @return array{company: Company, owner: User, owner_created: bool, drafts_created: int}
@@ -43,6 +44,9 @@ class BusinessEnrollmentService
         $companyName = trim($data['company_name']);
         $hrEmail = strtolower(trim($data['hr_email']));
         $taxExempt = (bool) ($data['tax_exempt'] ?? false);
+        $cartDiscount = \App\Support\EnrollmentTotalDiscount::normalize(
+            isset($data['cart_discount_amount']) ? (string) $data['cart_discount_amount'] : null
+        );
 
         if ($companyName === '' || $hrEmail === '') {
             throw ValidationException::withMessages([
@@ -59,7 +63,7 @@ class BusinessEnrollmentService
             ]);
         }
 
-        return DB::transaction(function () use ($data, $companyName, $hrEmail, $actor, $taxExempt) {
+        return DB::transaction(function () use ($data, $companyName, $hrEmail, $actor, $taxExempt, $cartDiscount) {
             [$owner, $ownerCreated] = $this->resolveOrCreateHrOwner(
                 email: $hrEmail,
                 firstName: trim($data['hr_first_name']),
@@ -81,6 +85,7 @@ class BusinessEnrollmentService
                 'enrollment_status' => self::STATUS_ACTIVE,
                 'activated_at' => now(),
                 'invited_at' => now(),
+                'cart_discount_amount' => $cartDiscount > 0 ? $cartDiscount : null,
             ]);
 
             if ($taxExempt) {

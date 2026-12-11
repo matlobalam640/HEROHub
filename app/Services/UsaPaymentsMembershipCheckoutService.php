@@ -85,7 +85,18 @@ class UsaPaymentsMembershipCheckoutService
         array $billingAddress,
     ): Membership {
         $usaPlanId = $this->usaPaymentsPlanId($plan, $interval);
-        $amounts = $this->checkoutAmounts($plan, $interval, $membership);
+        // Prefer amounts already locked on the membership (includes order-total discounts).
+        $storedTotal = (float) ($membership->payment_total_amount ?? 0);
+        if ($storedTotal > 0) {
+            $amounts = [
+                'base' => (float) ($membership->payment_base_amount ?? 0),
+                'discount' => (float) ($membership->payment_discount_amount ?? 0),
+                'tax' => (float) ($membership->payment_tax_amount ?? 0),
+                'total' => $storedTotal,
+            ];
+        } else {
+            $amounts = $this->checkoutAmounts($plan, $interval, $membership);
+        }
 
         if ($usaPlanId === null || $amounts === null) {
             throw ValidationException::withMessages([

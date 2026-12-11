@@ -58,10 +58,14 @@ class BusinessEnrollmentController extends Controller
             'employees.*.plan_id' => ['nullable', 'integer', 'exists:plans,id'],
             'employees.*.billing_interval' => ['nullable', 'in:yearly,monthly,onetime'],
             'tax_exempt' => ['sometimes', 'boolean'],
+            'cart_discount_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         // Default taxed. Only admins may grant the rare company-level tax exemption.
         $validated['tax_exempt'] = $request->user()?->hasRole('admin') && $request->boolean('tax_exempt');
+        $validated['cart_discount_amount'] = \App\Support\EnrollmentTotalDiscount::normalize(
+            isset($validated['cart_discount_amount']) ? (string) $validated['cart_discount_amount'] : null
+        );
 
         $employeeRows = [];
         foreach ($validated['employees'] ?? [] as $row) {

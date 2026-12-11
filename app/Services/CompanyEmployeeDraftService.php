@@ -126,6 +126,7 @@ class CompanyEmployeeDraftService
         ?User $actor = null,
         ?UploadedFile $receipt = null,
         ?string $paymentNotes = null,
+        float $discountAmount = 0.0,
     ): array {
         $invoiceReference = trim($invoiceReference);
         $paymentSource = trim($paymentSource);
@@ -153,7 +154,6 @@ class CompanyEmployeeDraftService
         }
 
         $base = 0.0;
-        $tax = 0.0;
         $interval = null;
         foreach ($drafts as $draft) {
             $amounts = $this->lineAmounts($draft->plan ?? Plan::query()->find($draft->plan_id), $draft->billing_interval, $company);
@@ -164,14 +164,9 @@ class CompanyEmployeeDraftService
             }
             $interval ??= $draft->billing_interval;
             $base += $amounts['base'];
-            $tax += $amounts['tax'];
         }
 
-        $amounts = [
-            'base' => round($base, 2),
-            'tax' => round($tax, 2),
-            'total' => round($base + $tax, 2),
-        ];
+        $amounts = \App\Support\EnrollmentTotalDiscount::apply($base, $discountAmount, $company);
 
         $receiptPath = null;
         if ($receipt) {
@@ -206,6 +201,7 @@ class CompanyEmployeeDraftService
                     'employee_count' => count($draftIds),
                     'billing_interval' => $interval,
                     'subtotal' => $amounts['base'],
+                    'discount' => $amounts['discount'],
                     'tax' => $amounts['tax'],
                     'amount' => $amounts['total'],
                     'currency' => 'USD',
@@ -225,6 +221,7 @@ class CompanyEmployeeDraftService
                     'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
                     'activated_at' => $freshCompany->activated_at ?? now(),
                     'seat_limit' => max((int) ($freshCompany->seat_limit ?? 0), $activeSeats),
+                    'cart_discount_amount' => null,
                 ])->save();
 
                 return [
@@ -270,6 +267,7 @@ class CompanyEmployeeDraftService
             actor: $actor,
             receipt: $receipt,
             paymentNotes: $paymentNotes,
+            discountAmount: (float) ($company->cart_discount_amount ?? 0),
         );
     }
 
@@ -413,18 +411,19 @@ class CompanyEmployeeDraftService
      *     drafts: Collection<int, CompanyEmployeeDraft>,
      *     lines: list<array{draft: CompanyEmployeeDraft, base: float, tax: float, total: float}>,
      *     base: float,
+     *     discount: float,
+     *     taxable: float,
      *     tax: float,
      *     total: float,
      *     interval: string|null,
      *     count: int
      * }
      */
-    public function cartSummary(Company $company): array
+    public function cartSummary(Company $company, ?float $discountAmount = null): array
     {
         $drafts = $this->pendingDrafts($company);
         $lines = [];
         $base = 0.0;
-        $tax = 0.0;
         $interval = null;
 
         foreach ($drafts as $draft) {
@@ -443,15 +442,19 @@ class CompanyEmployeeDraftService
                 'total' => $amounts['total'],
             ];
             $base += $amounts['base'];
-            $tax += $amounts['tax'];
         }
+
+        $discount = $discountAmount ?? (float) ($company->cart_discount_amount ?? 0);
+        $priced = \App\Support\EnrollmentTotalDiscount::apply($base, $discount, $company);
 
         return [
             'drafts' => $drafts,
             'lines' => $lines,
-            'base' => round($base, 2),
-            'tax' => round($tax, 2),
-            'total' => round($base + $tax, 2),
+            'base' => $priced['base'],
+            'discount' => $priced['discount'],
+            'taxable' => $priced['taxable'],
+            'tax' => $priced['tax'],
+            'total' => $priced['total'],
             'interval' => $interval,
             'count' => $drafts->count(),
             'exempt' => (bool) $company->tax_exempt,
@@ -459,9 +462,9 @@ class CompanyEmployeeDraftService
         ];
     }
 
-    public function assertCartReady(Company $company): array
+    public function assertCartReady(Company $company, ?float $discountAmount = null): array
     {
-        $cart = $this->cartSummary($company);
+        $cart = $this->cartSummary($company, $discountAmount);
         if ($cart['count'] < 1) {
             throw ValidationException::withMessages([
                 'drafts' => 'Add at least one employee with a plan before paying.',

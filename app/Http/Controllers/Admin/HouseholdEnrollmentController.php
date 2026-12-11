@@ -163,6 +163,7 @@ class HouseholdEnrollmentController extends Controller
                     'payment_method' => 'email_link',
                     'amounts' => [
                         'base' => (float) $order->subtotal,
+                        'discount' => (float) $order->discount_amount,
                         'tax' => (float) $order->tax_amount,
                         'total' => (float) $order->total_amount,
                     ],
@@ -195,6 +196,7 @@ class HouseholdEnrollmentController extends Controller
                 'payment_method' => 'manual',
                 'amounts' => [
                     'base' => (float) $order->subtotal,
+                    'discount' => (float) $order->discount_amount,
                     'tax' => (float) $order->tax_amount,
                     'total' => (float) $order->total_amount,
                 ],
@@ -217,6 +219,7 @@ class HouseholdEnrollmentController extends Controller
             'payer_email' => ['required', 'email', 'max:255'],
             'payer_phone' => ['nullable', 'string', 'max:30'],
             'payment_method' => [$requirePaymentMethod ? 'required' : 'nullable', 'in:usa_payments,manual,email_link'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
             'tax_exempt' => ['sometimes', 'boolean'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'lines' => ['required', 'array', 'min:1'],
@@ -239,6 +242,9 @@ class HouseholdEnrollmentController extends Controller
         if ($validated['tax_exempt']) {
             $validated['tax_exempt_set_by'] = (int) $request->user()->id;
         }
+        $validated['discount_amount'] = \App\Support\EnrollmentTotalDiscount::normalize(
+            isset($validated['discount_amount']) ? (string) $validated['discount_amount'] : null
+        );
         $validated['created_by'] = (int) $request->user()->id;
 
         foreach ($validated['lines'] as $i => $line) {
@@ -307,6 +313,7 @@ class HouseholdEnrollmentController extends Controller
             'payer_phone' => $order->payer_phone,
             'notes' => $order->notes,
             'payment_method' => $order->payment_method,
+            'discount_amount' => (float) ($order->discount_amount ?? 0),
             'tax_exempt' => (bool) $order->tax_exempt,
             'lines' => $lines,
         ];

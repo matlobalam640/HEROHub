@@ -39,6 +39,7 @@ class GuestWalkInPaymentController extends Controller
 
         $amounts = [
             'base' => (float) ($membership->payment_base_amount ?: 0),
+            'discount' => (float) ($membership->payment_discount_amount ?: 0),
             'tax' => (float) ($membership->payment_tax_amount ?: 0),
             'total' => (float) ($membership->payment_total_amount ?: 0),
         ];
@@ -108,12 +109,9 @@ class GuestWalkInPaymentController extends Controller
             billingAddress: $validated,
         );
 
-        $amounts = $this->checkoutService->checkoutAmounts($plan, $interval, $membership);
         $membership->forceFill([
             'enrollment_payment_method' => 'email_link',
-            'payment_base_amount' => $amounts['base'] ?? $membership->payment_base_amount,
-            'payment_tax_amount' => $amounts['tax'] ?? $membership->payment_tax_amount,
-            'payment_total_amount' => $amounts['total'] ?? $membership->payment_total_amount,
+            // Keep the discounted totals that were locked at enrollment time.
             'payment_link_token' => null,
             'payment_link_expires_at' => null,
         ])->save();

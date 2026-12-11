@@ -46,6 +46,12 @@
                         @php $resultExempt = ! empty($enrollmentResult['tax_exempt']); @endphp
                         <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
                             <div class="flex justify-between gap-3"><span>Subtotal</span><span class="font-semibold">${{ number_format((float) $enrollmentResult['amounts']['base'], 2) }}</span></div>
+                            @if (((float) ($enrollmentResult['amounts']['discount'] ?? 0)) > 0)
+                                <div class="flex justify-between gap-3 text-emerald-800">
+                                    <span>Discount</span>
+                                    <span class="font-semibold">-${{ number_format((float) $enrollmentResult['amounts']['discount'], 2) }}</span>
+                                </div>
+                            @endif
                             <div class="flex justify-between gap-3">
                                 <span>{{ $resultExempt ? 'Tax exempt' : ('TCA ('.number_format(($taxRate ?? 0.10) * 100, 0).'%)') }}</span>
                                 <span class="font-semibold">${{ number_format((float) $enrollmentResult['amounts']['tax'], 2) }}</span>
@@ -132,6 +138,7 @@
                           planPricing: @js($planPricing ?? []),
                           taxRate: {{ (float) ($taxRate ?? 0.10) }},
                           taxExempt: {{ old('tax_exempt') ? 'true' : 'false' }},
+                          discountAmount: @js(old('discount_amount', '0')),
                           planType: @js(old('plan_category', $oldPlanCategory ?? '')),
                           planId: @js(old('plan_id') ? (string) old('plan_id') : ''),
                           interval: @js(old('interval', 'yearly')),
@@ -169,10 +176,14 @@
                               const priced = byInterval[this.interval] || null;
                               if (! priced) return null;
                               const base = Number(priced.base || 0);
+                              let discount = Math.max(0, Number(this.discountAmount || 0));
+                              if (discount > base) discount = base;
+                              const taxable = Math.round((base - discount) * 100) / 100;
                               if (this.taxExempt) {
-                                  return { base, tax: 0, total: base, exempt: true };
+                                  return { base, discount, taxable, tax: 0, total: taxable, exempt: true };
                               }
-                              return priced;
+                              const tax = Math.round(taxable * this.taxRate * 100) / 100;
+                              return { base, discount, taxable, tax, total: Math.round((taxable + tax) * 100) / 100, exempt: false };
                           },
                           money(value) {
                               return Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -272,11 +283,23 @@
                     </div>
 
                     <div class="sm:col-span-2" x-show="amounts()" x-cloak>
+                        <div class="mb-3">
+                            <label for="discount_amount" class="block text-sm font-medium text-slate-700">Discount (USD)</label>
+                            <input id="discount_amount" name="discount_amount" type="number" min="0" step="0.01"
+                                   x-model="discountAmount"
+                                   class="mt-2 w-full max-w-xs rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary"
+                                   placeholder="0.00">
+                            <p class="mt-1 text-xs text-slate-500">Applied once to the order total before TCA.</p>
+                        </div>
                         <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-700">
                             <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Amount to capture</div>
                             <div class="flex justify-between gap-3">
                                 <span>Subtotal</span>
                                 <span class="font-semibold tabular-nums text-slate-900" x-text="'$' + money(amounts()?.base)"></span>
+                            </div>
+                            <div class="mt-1.5 flex justify-between gap-3 text-emerald-800" x-show="Number(amounts()?.discount || 0) > 0" x-cloak>
+                                <span>Discount</span>
+                                <span class="font-semibold tabular-nums" x-text="'-$' + money(amounts()?.discount)"></span>
                             </div>
                             <div class="mt-1.5 flex justify-between gap-3">
                                 <span x-text="taxLineLabel()"></span>

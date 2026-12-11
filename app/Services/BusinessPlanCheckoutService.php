@@ -173,6 +173,7 @@ class BusinessPlanCheckoutService
 
         $amounts = [
             'base' => $cart['base'],
+            'discount' => $cart['discount'],
             'tax' => $cart['tax'],
             'total' => $cart['total'],
         ];
@@ -212,6 +213,7 @@ class BusinessPlanCheckoutService
                 'billing_provider' => 'usa_payments',
                 'billing_subscription_id' => $subscriptionId,
                 'subscribed_interval' => $interval ?: $company->subscribed_interval,
+                'cart_discount_amount' => null,
             ])->save();
 
             $invoiceNumber = sprintf('BIZ-%d-%s', $company->id, now()->format('YmdHis'));
@@ -224,6 +226,7 @@ class BusinessPlanCheckoutService
                 'employee_count' => (int) $cart['count'],
                 'billing_interval' => $interval,
                 'subtotal' => $amounts['base'],
+                'discount' => $amounts['discount'] ?? 0,
                 'tax' => $amounts['tax'],
                 'amount' => $amounts['total'],
                 'currency' => 'USD',
