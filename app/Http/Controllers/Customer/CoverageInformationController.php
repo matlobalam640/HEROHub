@@ -557,24 +557,25 @@ class CoverageInformationController extends Controller
             default => 'Coverage information saved. Thank you — your profile is now complete.',
         };
 
-        $household = CoverageProfileRequirement::householdMemberships($updated);
-        $remaining = $household
-            ->filter(fn (Membership $m) => (int) $m->id !== (int) $updated->id
-                && ! CoverageProfileRequirement::isComplete($m))
-            ->count();
+        if ($updated->household_order_id) {
+            $remaining = CoverageProfileRequirement::householdMemberships($updated)
+                ->filter(fn (Membership $m) => (int) $m->id !== (int) $updated->id
+                    && ! CoverageProfileRequirement::isComplete($m))
+                ->count();
 
-        if ($updated->household_order_id && $remaining > 0) {
-            $message .= ' '.$remaining.' other plan'
-                .($remaining === 1 ? '' : 's')
-                .' in this household package still need enrollment.';
+            if ($remaining > 0) {
+                $message .= ' '.$remaining.' other plan'
+                    .($remaining === 1 ? '' : 's')
+                    .' in this household package still need enrollment.';
 
-            return redirect()
-                ->route('customer.membership', ['membership' => $updated->id])
-                ->with('status', $message);
+                return redirect()
+                    ->route('customer.membership', ['membership' => $updated->id])
+                    ->with('status', $message);
+            }
         }
 
         return redirect()
-            ->route('customer.membership.coverage', ['membership' => $updated->id])
+            ->route('customer.membership.coverage')
             ->with('status', $message);
     }
 
