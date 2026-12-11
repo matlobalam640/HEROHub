@@ -15,7 +15,7 @@ class OrganizationEnrollmentLeadPlansUiTest extends TestCase
 
     private function createBusinessPlan(array $overrides = []): Plan
     {
-        return Plan::create(array_merge([
+        $attrs = array_merge([
             'code' => 'HB-04A',
             'name' => 'Executive Coverage',
             'category' => 'business',
@@ -26,7 +26,12 @@ class OrganizationEnrollmentLeadPlansUiTest extends TestCase
             'price_monthly' => 40.00,
             'currency' => 'USD',
             'active' => true,
-        ], $overrides));
+        ], $overrides);
+
+        $code = (string) $attrs['code'];
+        unset($attrs['code']);
+
+        return Plan::updateOrCreate(['code' => $code], $attrs);
     }
 
     public function test_lead_show_preloads_selected_plan_ids_in_editor(): void

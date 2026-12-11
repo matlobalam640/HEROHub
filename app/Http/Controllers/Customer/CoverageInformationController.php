@@ -33,6 +33,10 @@ class CoverageInformationController extends Controller
         $usesVip10DayForm = CoverageProfileRequirement::usesVip10DayForm($plan);
         $usesIndividualPlanForm = CoverageProfileRequirement::usesIndividualPlanForm($plan);
 
+        $householdMemberships = $membership->household_order_id
+            ? CoverageProfileRequirement::householdMemberships($membership)
+            : collect();
+
         return view('customer.membership.coverage-information', [
             'membership' => $membership,
             'plan' => $plan,
@@ -54,6 +58,7 @@ class CoverageInformationController extends Controller
             'usesVip10DayForm' => $usesVip10DayForm,
             'usesIndividualPlanForm' => $usesIndividualPlanForm,
             'formTitle' => $plan?->coverageFormTitle() ?? 'Coverage information',
+            'householdMemberships' => $householdMemberships,
         ]);
     }
 
@@ -551,6 +556,23 @@ class CoverageInformationController extends Controller
             Membership::STATUS_ACTIVE => 'Enrollment successfully completed! Your membership coverage is now ACTIVE.',
             default => 'Coverage information saved. Thank you — your profile is now complete.',
         };
+
+        if ($updated->household_order_id) {
+            $remaining = CoverageProfileRequirement::householdMemberships($updated)
+                ->filter(fn (Membership $m) => (int) $m->id !== (int) $updated->id
+                    && ! CoverageProfileRequirement::isComplete($m))
+                ->count();
+
+            if ($remaining > 0) {
+                $message .= ' '.$remaining.' other plan'
+                    .($remaining === 1 ? '' : 's')
+                    .' in this household package still need enrollment.';
+
+                return redirect()
+                    ->route('customer.membership', ['membership' => $updated->id])
+                    ->with('status', $message);
+            }
+        }
 
         return redirect()
             ->route('customer.membership.coverage')

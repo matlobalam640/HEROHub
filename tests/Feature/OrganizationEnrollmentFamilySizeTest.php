@@ -15,7 +15,7 @@ class OrganizationEnrollmentFamilySizeTest extends TestCase
 
     private function createFamilyPlan(array $overrides = []): Plan
     {
-        return Plan::create(array_merge([
+        $attrs = array_merge([
             'code' => 'HB-04B',
             'name' => 'Executive Plan - Family',
             'category' => 'business',
@@ -29,7 +29,12 @@ class OrganizationEnrollmentFamilySizeTest extends TestCase
             'addon_price_yearly' => 122.00,
             'currency' => 'USD',
             'active' => true,
-        ], $overrides));
+        ], $overrides);
+
+        $code = (string) $attrs['code'];
+        unset($attrs['code']);
+
+        return Plan::updateOrCreate(['code' => $code], $attrs);
     }
 
     public function test_family_plan_unit_prices_for_sizes_4_5_6(): void
