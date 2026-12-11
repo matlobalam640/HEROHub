@@ -57,7 +57,8 @@
                     <iframe
                         title="Newsletter preview"
                         src="{{ route('admin.newsletters.preview', $campaign) }}"
-                        class="w-full min-h-[520px] bg-white"
+                        class="w-full bg-white border-0"
+                        style="min-height: 640px; height: 70vh;"
                     ></iframe>
                 </div>
 
