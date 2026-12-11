@@ -73,12 +73,18 @@ class Plan extends Model
         }
 
         if ($interval === 'monthly') {
-            $amount = (float) ($this->price ?? 0);
-            if ($amount <= 0 && (float) ($this->price_monthly ?? 0) > 0) {
-                $amount = (float) $this->price_monthly;
+            // Prefer the explicit monthly list price (e.g. HR-02: price=$250/yr, price_monthly=$27).
+            // Do not fall back to `price` for yearly catalog rows — that charged the annual amount monthly.
+            if ((float) ($this->price_monthly ?? 0) > 0) {
+                return round((float) $this->price_monthly, 2);
             }
 
-            return $amount > 0 ? round($amount, 2) : null;
+            // For monthly-billed plans, `price` is the monthly amount.
+            if ($this->billing_interval === 'monthly' && (float) ($this->price ?? 0) > 0) {
+                return round((float) $this->price, 2);
+            }
+
+            return null;
         }
 
         if ($this->billing_interval === 'yearly' && (float) ($this->price ?? 0) > 0) {
@@ -88,6 +94,11 @@ class Plan extends Model
         $monthly = (float) ($this->price ?? 0);
         if ($monthly > 0) {
             return round($monthly * 12, 2);
+        }
+
+        $fromMonthlyField = (float) ($this->price_monthly ?? 0);
+        if ($fromMonthlyField > 0) {
+            return round($fromMonthlyField * 12, 2);
         }
 
         return null;

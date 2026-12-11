@@ -26,7 +26,8 @@ class AdminHouseholdEnrollmentTest extends TestCase
             'usa_payments.tokenization_key' => 'test-tokenization-key',
             'usa_payments.tax_rate' => 0.10,
             'usa_payments.plan_ids.HR-03C' => ['yearly' => 'HR-03CY'],
-            'usa_payments.plan_ids.HR-02C' => ['yearly' => 'HR-02CY'],
+            'usa_payments.plan_ids.HR-02C' => ['yearly' => 'HR-02CY', 'monthly' => 'HR-02CM'],
+            'usa_payments.plan_ids.HR-02' => ['yearly' => 'HR-02Y', 'monthly' => 'HR-02M'],
         ]);
     }
 
@@ -246,5 +247,64 @@ class AdminHouseholdEnrollmentTest extends TestCase
             ->assertSessionHasErrors(['lines.0.covered_people.0.date_of_birth']);
 
         $this->assertSame(0, HouseholdOrder::query()->count());
+    }
+
+    public function test_household_monthly_billing_uses_price_monthly_not_annual_price(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $plan = Plan::create([
+            'code' => 'HR-02',
+            'name' => 'Local – Individual (annual)',
+            'category' => 'retail',
+            'retail_subgroup' => 'annual_individual',
+            'sort_order' => 1,
+            'billing_interval' => 'yearly',
+            'price' => 250.00,
+            'price_monthly' => 27.00,
+            'currency' => 'USD',
+            'active' => true,
+            'included_members' => 1,
+            'max_members' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.household-enrollment.store'), [
+                'payer_first_name' => 'Month',
+                'payer_last_name' => 'Household',
+                'payer_email' => 'month.household@example.com',
+                'payment_method' => 'manual',
+                'lines' => [
+                    [
+                        'plan_id' => $plan->id,
+                        'billing_interval' => 'monthly',
+                        'auto_renew' => '1',
+                        'covered_people' => [
+                            [
+                                'first_name' => 'Month',
+                                'last_name' => 'Household',
+                                'date_of_birth' => '1985-06-15',
+                                'relationship' => 'primary',
+                                'role' => 'primary',
+                                'is_primary' => '1',
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('admin.household-enrollment.index'))
+            ->assertSessionHas('status');
+
+        $order = HouseholdOrder::query()->where('payer_email', 'month.household@example.com')->first();
+        $this->assertNotNull($order);
+        $this->assertEquals(27.00, (float) $order->subtotal);
+        $this->assertEquals(2.70, (float) $order->tax_amount);
+        $this->assertEquals(29.70, (float) $order->total_amount);
+
+        $line = $order->lines()->first();
+        $this->assertNotNull($line);
+        $this->assertSame('monthly', $line->billing_interval);
+        $this->assertEquals(27.00, (float) $line->unit_price);
+        $this->assertEquals(27.00, (float) $line->line_total);
     }
 }
