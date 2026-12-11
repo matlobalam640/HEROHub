@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Partner;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Partner\Concerns\ResolvesPartner;
 use App\Models\PartnerSale;
+use App\Support\ListingSort;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -17,7 +18,7 @@ class SalesController extends Controller
         $partner = $this->requirePartner($request);
         $search = trim((string) $request->query('q', ''));
 
-        $sales = PartnerSale::query()
+        $salesQuery = PartnerSale::query()
             ->where('partner_id', $partner->id)
             ->with(['plan', 'membership.members'])
             ->when($search !== '', function ($q) use ($search) {
@@ -35,16 +36,24 @@ class SalesController extends Controller
                                 });
                         });
                 });
-            })
-            ->latest('created_at')
-            ->orderByDesc('id')
-            ->paginate(20)
-            ->withQueryString();
+            });
+
+        $listingSort = ListingSort::apply($salesQuery, $request, [
+            'sold_at' => 'sold_at',
+            'sale_amount' => 'sale_amount',
+            'commission_percent' => 'commission_percent',
+            'commission_amount' => 'commission_amount',
+            'created_at' => 'created_at',
+            'id' => 'id',
+        ], 'created_at', 'desc');
+
+        $sales = $salesQuery->paginate(20)->withQueryString();
 
         return view('partner.sales.index', [
             'partner' => $partner,
             'sales' => $sales,
             'search' => $search,
+            'listingSort' => $listingSort,
         ]);
     }
 }

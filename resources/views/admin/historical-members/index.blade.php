@@ -110,6 +110,12 @@
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        @if (! empty($listingSort['sort']))
+                            <input type="hidden" name="sort" value="{{ $listingSort['sort'] }}">
+                        @endif
+                        @if (! empty($listingSort['direction']))
+                            <input type="hidden" name="direction" value="{{ $listingSort['direction'] }}">
+                        @endif
                         <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Search name, email, phone, company…"
                                class="min-w-[14rem] flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm">
                         <button type="submit" class="rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">Filter</button>
@@ -205,11 +211,11 @@
                                 </th>
                             @endrole
                             <th class="px-4 py-3 w-14">#</th>
-                            <th class="px-4 py-3">Member</th>
-                            <th class="px-4 py-3">Previous plan</th>
-                            <th class="px-4 py-3">Category</th>
-                            <th class="px-4 py-3">Last purchase</th>
-                            <th class="px-4 py-3">Status</th>
+                            <x-listing-sort-th label="Member" column="name" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Previous plan" column="plan" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Category" column="category" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Last purchase" column="last_purchase" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                            <x-listing-sort-th label="Status" column="status" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                             <th class="px-4 py-3">Portal link</th>
                         </tr>
                     </thead>

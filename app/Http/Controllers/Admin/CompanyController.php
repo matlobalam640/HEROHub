@@ -17,6 +17,7 @@ use App\Services\CompanyInvoiceDeliveryService;
 use App\Services\CompanyInvoicePaymentService;
 use App\Services\RecurringCompanyInvoiceService;
 use App\Support\InvoicePdfPresenter;
+use App\Support\ListingSort;
 use App\Support\TcaTax;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -45,7 +46,7 @@ class CompanyController extends Controller
 
         $search = trim((string) $request->query('q', ''));
 
-        $companies = Company::query()
+        $companiesQuery = Company::query()
             ->with(['ownerUser'])
             ->withCount([
                 'memberships',
@@ -58,15 +59,25 @@ class CompanyController extends Controller
                         ->orWhere('billing_email', 'like', '%'.$search.'%')
                         ->orWhereHas('ownerUser', fn ($owner) => $owner->where('email', 'like', '%'.$search.'%'));
                 });
-            })
-            ->latest('created_at')
-            ->orderByDesc('id')
+            });
+
+        $listingSort = ListingSort::apply($companiesQuery, $request, [
+            'name' => 'name',
+            'status' => 'enrollment_status',
+            'billing_email' => 'billing_email',
+            'employees' => 'memberships_count',
+            'created_at' => 'created_at',
+            'id' => 'id',
+        ], 'created_at', 'desc');
+
+        $companies = $companiesQuery
             ->paginate(25)
             ->withQueryString();
 
         return view('admin.companies.index', [
             'companies' => $companies,
             'search' => $search,
+            'listingSort' => $listingSort,
         ]);
     }
 
@@ -86,7 +97,7 @@ class CompanyController extends Controller
 
         $employeeSearch = trim((string) $request->query('q', ''));
 
-        $employees = Membership::query()
+        $employeesQuery = Membership::query()
             ->with(['plan', 'members'])
             ->where('company_id', $company->id)
             ->when($employeeSearch !== '', function ($q) use ($employeeSearch) {
@@ -102,19 +113,35 @@ class CompanyController extends Controller
                                 ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", [$like]);
                         });
                 });
-            })
-            ->latest('created_at')
-            ->orderByDesc('id')
-            ->limit(100)
-            ->get();
+            });
+
+        $employeeListingSort = ListingSort::apply($employeesQuery, $request, [
+            'membership_number' => 'membership_number',
+            'status' => 'status',
+            'created_at' => 'created_at',
+            'id' => 'id',
+        ], 'created_at', 'desc');
+
+        $employees = $employeesQuery->limit(100)->get();
 
         $this->recurringInvoices->generateForCompany($company);
 
-        $companyPayments = CompanyPayment::query()
-            ->where('company_id', $company->id)
-            ->orderByRaw('COALESCE(due_at, paid_at, created_at) DESC')
-            ->orderByDesc('id')
-            ->get();
+        $companyPaymentsQuery = CompanyPayment::query()
+            ->where('company_id', $company->id);
+
+        $paymentListingSort = ListingSort::apply($companyPaymentsQuery, $request, [
+            'invoice' => 'invoice_number',
+            'description' => 'description',
+            'due' => 'due_at',
+            'amount' => 'amount',
+            'status' => 'status',
+            'paid_at' => 'paid_at',
+            'created_at' => function ($query, string $direction): void {
+                $query->orderByRaw('COALESCE(due_at, paid_at, created_at) '.$direction);
+            },
+        ], 'created_at', 'desc');
+
+        $companyPayments = $companyPaymentsQuery->get();
 
         $duePayments = $companyPayments->filter(fn (CompanyPayment $payment) => $payment->isDue())->values();
         foreach ($duePayments as $duePayment) {
@@ -131,8 +158,10 @@ class CompanyController extends Controller
             'plans' => $plans,
             'employees' => $employees,
             'employeeSearch' => $employeeSearch,
+            'employeeListingSort' => $employeeListingSort,
             'duePayments' => $duePayments,
             'historyPayments' => $historyPayments,
+            'paymentListingSort' => $paymentListingSort,
             'upcomingInvoice' => $upcomingInvoice,
         ]);
     }

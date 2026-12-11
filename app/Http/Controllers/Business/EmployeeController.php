@@ -12,6 +12,7 @@ use App\Services\BusinessPlanCheckoutService;
 use App\Services\CompanyBillingService;
 use App\Services\CompanyEmployeeDraftService;
 use App\Services\CompanyPlanSeatService;
+use App\Support\ListingSort;
 use App\Support\MembershipCardPresenter;
 use App\Support\MembershipNumberGenerator;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -53,9 +54,7 @@ class EmployeeController extends Controller
 
         $employeesQuery = Membership::query()
             ->with(['plan', 'members', 'accountUser'])
-            ->where('company_id', $company->id)
-            ->latest('created_at')
-            ->orderByDesc('id');
+            ->where('company_id', $company->id);
 
         if ($filter === 'active') {
             $employeesQuery->where('status', 'active');
@@ -79,6 +78,13 @@ class EmployeeController extends Controller
             });
         }
 
+        $listingSort = ListingSort::apply($employeesQuery, $request, [
+            'membership_number' => 'membership_number',
+            'status' => 'status',
+            'created_at' => 'created_at',
+            'id' => 'id',
+        ], 'created_at', 'desc');
+
         $employees = $employeesQuery->get();
 
         return view('business.employees.index', [
@@ -86,6 +92,7 @@ class EmployeeController extends Controller
             'employees' => $employees,
             'filter' => $filter,
             'search' => $search,
+            'listingSort' => $listingSort,
         ]);
     }
 

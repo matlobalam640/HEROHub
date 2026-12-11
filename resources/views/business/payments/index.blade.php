@@ -38,13 +38,13 @@
                 <div class="p-6">
                     <div class="overflow-x-auto rounded-xl border border-amber-100">
                         <table class="min-w-full divide-y divide-amber-100 text-sm">
-                            <thead class="bg-amber-50/60">
+                            <thead class="bg-amber-50/60 text-slate-600">
                                 <tr>
-                                    <th class="px-3 py-2 text-left font-semibold text-slate-600">Invoice</th>
-                                    <th class="px-3 py-2 text-left font-semibold text-slate-600">Description</th>
-                                    <th class="px-3 py-2 text-left font-semibold text-slate-600">Due</th>
-                                    <th class="px-3 py-2 text-left font-semibold text-slate-600">Amount</th>
-                                    <th class="px-3 py-2 text-left font-semibold text-slate-600">Actions</th>
+                                    <x-listing-sort-th class="px-3 py-2 text-left" label="Invoice" column="invoice" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                                    <x-listing-sort-th class="px-3 py-2 text-left" label="Description" column="description" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                                    <x-listing-sort-th class="px-3 py-2 text-left" label="Due" column="due" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                                    <x-listing-sort-th class="px-3 py-2 text-left" label="Amount" column="amount" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                                    <th class="px-3 py-2 text-left font-semibold">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-amber-50 bg-white">
@@ -144,14 +144,14 @@
             <div class="p-6">
                 <div class="overflow-x-auto rounded-xl border border-slate-200">
                     <table class="min-w-full divide-y divide-slate-200 text-sm">
-                        <thead class="bg-slate-50">
+                        <thead class="bg-slate-50 text-slate-600">
                             <tr>
-                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Invoice</th>
-                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Description</th>
-                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Status</th>
-                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Paid</th>
-                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Amount</th>
-                                <th class="px-3 py-2 text-left font-semibold text-slate-600">Action</th>
+                                <x-listing-sort-th class="px-3 py-2 text-left" label="Invoice" column="invoice" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                                <x-listing-sort-th class="px-3 py-2 text-left" label="Description" column="description" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                                <x-listing-sort-th class="px-3 py-2 text-left" label="Status" column="status" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                                <x-listing-sort-th class="px-3 py-2 text-left" label="Paid" column="paid_at" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                                <x-listing-sort-th class="px-3 py-2 text-left" label="Amount" column="amount" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                                <th class="px-3 py-2 text-left font-semibold">Action</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 bg-white">

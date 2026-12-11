@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\HistoricalMember;
 use App\Services\HistoricalMemberImportService;
 use App\Services\NewsletterCampaignService;
+use App\Support\ListingSort;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -26,14 +27,22 @@ class HistoricalMemberController extends Controller
 
         $query = HistoricalMember::query()
             ->filter($filters)
-            ->with('matchedUser')
-            ->orderByDesc('last_purchase_on')
-            ->orderBy('full_name');
+            ->with('matchedUser');
 
         $filteredEmailCount = (clone $query)
             ->whereNotNull('email')
             ->where('email', '!=', '')
             ->count();
+
+        $listingSort = ListingSort::apply($query, $request, [
+            'name' => 'full_name',
+            'email' => 'email',
+            'plan' => 'last_plan_code',
+            'category' => 'last_category',
+            'last_purchase' => 'last_purchase_on',
+            'status' => 'status',
+            'id' => 'id',
+        ], 'last_purchase', 'desc', 'id');
 
         $planCodes = HistoricalMember::query()
             ->whereNotNull('last_plan_code')
@@ -55,6 +64,7 @@ class HistoricalMemberController extends Controller
             'filteredEmailCount' => $filteredEmailCount,
             'planCodes' => $planCodes,
             'stats' => $stats,
+            'listingSort' => $listingSort,
             'categories' => [
                 'all' => 'All categories',
                 HistoricalMember::CATEGORY_RETAIL_LOCAL => 'Retail – Local',

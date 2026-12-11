@@ -7,6 +7,16 @@
     'preserve' => [],
 ])
 
+@php
+    $preserve = array_merge(
+        array_filter([
+            'sort' => request('sort'),
+            'direction' => request('direction'),
+        ], static fn ($v) => $v !== null && $v !== ''),
+        $preserve
+    );
+@endphp
+
 <form method="GET" action="{{ $action }}" {{ $attributes->merge(['class' => 'flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end']) }}>
     @foreach ($preserve as $key => $preserved)
         @if ($preserved !== null && $preserved !== '' && $key !== $name)

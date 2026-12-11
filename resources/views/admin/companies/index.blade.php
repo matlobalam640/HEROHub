@@ -44,11 +44,11 @@
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                         <tr>
-                            <th class="px-4 py-3">Company</th>
-                            <th class="px-4 py-3">Status</th>
+                            <x-listing-sort-th label="Company" column="name" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Status" column="status" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                             <th class="px-4 py-3">HR person</th>
-                            <th class="px-4 py-3">Employees</th>
-                            <th class="px-4 py-3">Billing email</th>
+                            <x-listing-sort-th label="Employees" column="employees" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                            <x-listing-sort-th label="Billing email" column="billing_email" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                             <th class="px-4 py-3">Actions</th>
                         </tr>
                     </thead>

@@ -269,7 +269,10 @@
 
                             @isset($preview['adminUsers'])
                                 <div class="lg:col-span-2">
-                                    @include('portal.partials.admin-user-accounts', ['users' => $preview['adminUsers']])
+                                    @include('portal.partials.admin-user-accounts', [
+                                        'users' => $preview['adminUsers'],
+                                        'listingSort' => $listingSort ?? null,
+                                    ])
                                 </div>
                             @endisset
                         </div>

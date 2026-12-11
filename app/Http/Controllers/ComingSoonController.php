@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Membership;
 use App\Models\Partner;
 use App\Models\User;
+use App\Support\ListingSort;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -48,8 +49,10 @@ class ComingSoonController extends Controller
             default => [],
         };
 
+        $listingSort = ['sort' => 'created_at', 'direction' => 'desc'];
+
         if ($page === 'settings' && $request->user()?->hasRole('admin')) {
-            $preview['adminUsers'] = User::query()
+            $adminUsersQuery = User::query()
                 ->with('roles')
                 ->whereKeyNot($request->user()->id)
                 ->when($search !== '', function ($q) use ($search) {
@@ -58,9 +61,16 @@ class ComingSoonController extends Controller
                         $inner->where('name', 'like', $like)
                             ->orWhere('email', 'like', $like);
                     });
-                })
-                ->latest('created_at')
-                ->orderByDesc('id')
+                });
+
+            $listingSort = ListingSort::apply($adminUsersQuery, $request, [
+                'name' => 'name',
+                'email' => 'email',
+                'created_at' => 'created_at',
+                'id' => 'id',
+            ], 'created_at', 'desc');
+
+            $preview['adminUsers'] = $adminUsersQuery
                 ->paginate(25)
                 ->withQueryString()
                 ->withPath(route('portal.coming-soon', ['page' => 'settings']));
@@ -71,6 +81,7 @@ class ComingSoonController extends Controller
             'preview' => $preview,
             'search' => $search,
             'headerMetrics' => $this->headerMetrics($page, $preview),
+            'listingSort' => $listingSort,
         ]);
     }
 

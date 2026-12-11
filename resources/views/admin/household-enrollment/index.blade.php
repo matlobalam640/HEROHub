@@ -100,11 +100,11 @@
                     <table class="min-w-full divide-y divide-slate-100 text-sm">
                         <thead class="bg-slate-50/80 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                             <tr>
-                                <th class="px-4 py-3 sm:px-6">Payer</th>
-                                <th class="px-4 py-3">Reference</th>
+                                <x-listing-sort-th class="px-4 py-3 sm:px-6" label="Payer" column="payer" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                                <x-listing-sort-th label="Reference" column="reference" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                                 <th class="px-4 py-3">Lines</th>
-                                <th class="px-4 py-3">Total</th>
-                                <th class="px-4 py-3">Updated</th>
+                                <x-listing-sort-th label="Total" column="total" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                                <x-listing-sort-th label="Updated" column="updated_at" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
                                 <th class="px-4 py-3 sm:px-6"></th>
                             </tr>
                         </thead>

@@ -9,6 +9,7 @@ use App\Services\CompanyInvoicePaymentService;
 use App\Services\RecurringCompanyInvoiceService;
 use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Support\InvoicePdfPresenter;
+use App\Support\ListingSort;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,9 +53,19 @@ class PaymentHistoryController extends Controller
                         ->orWhere('provider', 'like', $like)
                         ->orWhere('payment_notes', 'like', $like);
                 });
-            })
-            ->orderByRaw('COALESCE(due_at, paid_at, created_at) DESC')
-            ->orderByDesc('id');
+            });
+
+        $listingSort = ListingSort::apply($paymentsQuery, $request, [
+            'invoice' => 'invoice_number',
+            'description' => 'description',
+            'due' => 'due_at',
+            'amount' => 'amount',
+            'status' => 'status',
+            'paid_at' => 'paid_at',
+            'created_at' => function ($query, string $direction): void {
+                $query->orderByRaw('COALESCE(due_at, paid_at, created_at) '.$direction);
+            },
+        ], 'created_at', 'desc');
 
         $payments = $paymentsQuery->get();
 
@@ -71,6 +82,7 @@ class PaymentHistoryController extends Controller
             'upcoming' => $upcoming,
             'usaPaymentsEnabled' => UsaPaymentsMembershipCheckoutService::isEnabled(),
             'search' => $search,
+            'listingSort' => $listingSort,
         ]);
     }
 

@@ -7,6 +7,7 @@ use App\Models\OrganizationEnrollmentRequest;
 use App\Models\Partner;
 use App\Models\Plan;
 use App\Services\OrganizationEnrollmentRequestService;
+use App\Support\ListingSort;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -19,7 +20,7 @@ class OrganizationEnrollmentRequestController extends Controller
         $search = trim((string) $request->query('q', ''));
 
         // Org leads = wire/check inquiries (card checkouts create the HR portal after payment, not a sales lead).
-        $rows = OrganizationEnrollmentRequest::query()
+        $rowsQuery = OrganizationEnrollmentRequest::query()
             ->with('partner')
             ->where(function ($q) {
                 $q->where('payment_preference', OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE)
@@ -37,9 +38,20 @@ class OrganizationEnrollmentRequestController extends Controller
                         ->orWhere('contact_phone', 'like', $like)
                         ->orWhereHas('partner', fn ($p) => $p->where('name', 'like', $like));
                 });
-            })
-            ->latest('created_at')
-            ->orderByDesc('id')
+            });
+
+        $listingSort = ListingSort::apply($rowsQuery, $request, [
+            'reference' => 'reference',
+            'company' => 'company_name',
+            'segment' => 'segment',
+            'contact' => 'contact_name',
+            'payment' => 'payment_status',
+            'status' => 'status',
+            'created_at' => 'created_at',
+            'id' => 'id',
+        ], 'created_at', 'desc');
+
+        $rows = $rowsQuery
             ->paginate(25)
             ->withQueryString();
 
@@ -48,6 +60,7 @@ class OrganizationEnrollmentRequestController extends Controller
             'status' => $status,
             'segment' => $segment,
             'search' => $search,
+            'listingSort' => $listingSort,
         ]);
     }
 

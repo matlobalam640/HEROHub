@@ -1,6 +1,8 @@
 @props([
     /** @var \Illuminate\Contracts\Pagination\LengthAwarePaginator<int, \App\Models\User> $users */
     'users',
+    /** @var array{sort?: string, direction?: string}|null $listingSort */
+    'listingSort' => null,
 ])
 
 @php
@@ -40,8 +42,8 @@
         <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
             <thead class="bg-slate-50/90 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                    <th class="px-4 py-3">{{ __('Name') }}</th>
-                    <th class="px-4 py-3">{{ __('Email') }}</th>
+                    <x-listing-sort-th :label="__('Name')" column="name" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                    <x-listing-sort-th :label="__('Email')" column="email" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                     <th class="px-4 py-3">{{ __('Roles') }}</th>
                     <th class="px-4 py-3 text-right">{{ __('Actions') }}</th>
                 </tr>

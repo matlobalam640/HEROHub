@@ -18,12 +18,12 @@
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                         <tr>
-                            <th class="px-4 py-3">Reference</th>
-                            <th class="px-4 py-3">Company</th>
-                            <th class="px-4 py-3">Segment</th>
-                            <th class="px-4 py-3">Contact</th>
-                            <th class="px-4 py-3">Payment</th>
-                            <th class="px-4 py-3">Status</th>
+                            <x-listing-sort-th label="Reference" column="reference" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Company" column="company" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Segment" column="segment" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Contact" column="contact" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Payment" column="payment" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Status" column="status" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                             <th class="px-4 py-3">Salesperson</th>
                         </tr>
                     </thead>

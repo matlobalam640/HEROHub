@@ -31,12 +31,12 @@
                 <table class="min-w-full divide-y divide-slate-100 text-sm">
                     <thead class="bg-slate-50/80 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <tr>
-                            <th class="px-4 py-3 sm:px-6">Campaign</th>
-                            <th class="px-4 py-3">Audience</th>
-                            <th class="px-4 py-3">Status</th>
-                            <th class="px-4 py-3 text-right">Recipients</th>
-                            <th class="px-4 py-3 text-right">Sent</th>
-                            <th class="px-4 py-3 sm:px-6">Updated</th>
+                            <x-listing-sort-th class="px-4 py-3 sm:px-6" label="Campaign" column="name" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Audience" column="audience" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Status" column="status" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th class="text-right" label="Recipients" column="recipients" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                            <x-listing-sort-th class="text-right" label="Sent" column="sent" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                            <x-listing-sort-th class="px-4 py-3 sm:px-6" label="Updated" column="updated_at" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">

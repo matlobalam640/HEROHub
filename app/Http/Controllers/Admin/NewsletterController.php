@@ -7,6 +7,7 @@ use App\Models\NewsletterCampaign;
 use App\Services\NewsletterAudienceService;
 use App\Services\NewsletterCampaignService;
 use App\Services\NewsletterTemplateService;
+use App\Support\ListingSort;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,13 +27,23 @@ class NewsletterController extends Controller
     {
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
-        $campaigns = NewsletterCampaign::query()
-            ->with('creator')
-            ->orderByDesc('id')
-            ->paginate(25);
+        $campaignsQuery = NewsletterCampaign::query()->with('creator');
+
+        $listingSort = ListingSort::apply($campaignsQuery, $request, [
+            'name' => 'name',
+            'audience' => 'audience',
+            'status' => 'status',
+            'recipients' => 'recipient_count',
+            'sent' => 'sent_count',
+            'updated_at' => 'updated_at',
+            'id' => 'id',
+        ], 'id', 'desc');
+
+        $campaigns = $campaignsQuery->paginate(25)->withQueryString();
 
         return view('admin.newsletters.index', [
             'campaigns' => $campaigns,
+            'listingSort' => $listingSort,
         ]);
     }
 

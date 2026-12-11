@@ -27,17 +27,17 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead class="bg-slate-50">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
                         <tr>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Partner</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Sold</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Membership #</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Plan</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Member</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Status</th>
-                            <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-600">Sale amount</th>
-                            <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-600">Commission %</th>
-                            <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-600">Commission owed</th>
+                            <th class="px-4 py-3 text-left">Partner</th>
+                            <x-listing-sort-th class="text-left" label="Sold" column="sold_at" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                            <th class="px-4 py-3 text-left">Membership #</th>
+                            <th class="px-4 py-3 text-left">Plan</th>
+                            <th class="px-4 py-3 text-left">Member</th>
+                            <th class="px-4 py-3 text-left">Status</th>
+                            <x-listing-sort-th class="text-right" label="Sale amount" column="sale_amount" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                            <x-listing-sort-th class="text-right" label="Commission %" column="commission_percent" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                            <x-listing-sort-th class="text-right" label="Commission owed" column="commission_amount" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">

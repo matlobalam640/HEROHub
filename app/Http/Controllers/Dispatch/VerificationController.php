@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dispatch;
 
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
+use App\Support\ListingSort;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -24,7 +25,7 @@ class VerificationController extends Controller
             $hasSearched = true;
             $escaped = '%'.addcslashes($q, '%_\\').'%';
 
-            $memberships = Membership::query()
+            $membershipsQuery = Membership::query()
                 ->with(['plan', 'company', 'members', 'dependents'])
                 ->where(function (Builder $query) use ($q, $escaped) {
                     $query->where('membership_number', 'like', $escaped)
@@ -33,9 +34,18 @@ class VerificationController extends Controller
                         ->orWhereHas('company', function (Builder $cq) use ($escaped) {
                             $cq->where('name', 'like', $escaped);
                         });
-                })
-                ->latest('created_at')
-                ->orderByDesc('id')
+                });
+
+            $listingSort = ListingSort::apply($membershipsQuery, $request, [
+                'membership_number' => 'membership_number',
+                'status' => 'status',
+                'starts_on' => 'coverage_starts_on',
+                'ends_on' => 'coverage_ends_on',
+                'created_at' => 'created_at',
+                'id' => 'id',
+            ], 'created_at', 'desc');
+
+            $memberships = $membershipsQuery
                 ->paginate(25)
                 ->withQueryString();
         }
@@ -44,6 +54,7 @@ class VerificationController extends Controller
             'q' => $q,
             'memberships' => $memberships,
             'hasSearched' => $hasSearched,
+            'listingSort' => $listingSort ?? ['sort' => 'created_at', 'direction' => 'desc'],
         ]);
     }
 

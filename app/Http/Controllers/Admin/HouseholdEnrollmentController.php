@@ -8,6 +8,7 @@ use App\Models\Plan;
 use App\Services\HouseholdEnrollmentService;
 use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Support\DependentAgePolicy;
+use App\Support\ListingSort;
 use App\Support\TcaTax;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -76,12 +77,20 @@ class HouseholdEnrollmentController extends Controller
             ]];
         })->all();
 
-        $drafts = HouseholdOrder::query()
+        $draftsQuery = HouseholdOrder::query()
             ->with(['lines.plan', 'createdBy'])
-            ->where('status', HouseholdOrder::STATUS_DRAFT)
-            ->orderByDesc('updated_at')
-            ->limit(40)
-            ->get();
+            ->where('status', HouseholdOrder::STATUS_DRAFT);
+
+        $listingSort = ListingSort::apply($draftsQuery, $request, [
+            'payer' => 'payer_last_name',
+            'email' => 'payer_email',
+            'reference' => 'reference',
+            'total' => 'total_amount',
+            'updated_at' => 'updated_at',
+            'id' => 'id',
+        ], 'updated_at', 'desc');
+
+        $drafts = $draftsQuery->limit(40)->get();
 
         return view('admin.household-enrollment.index', [
             'plans' => $plans,
@@ -94,6 +103,7 @@ class HouseholdEnrollmentController extends Controller
             'drafts' => $drafts,
             'editingOrder' => $editingOrder,
             'initialForm' => $editingOrder ? $this->formStateFromOrder($editingOrder) : null,
+            'listingSort' => $listingSort,
         ]);
     }
 

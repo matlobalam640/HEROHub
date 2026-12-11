@@ -49,15 +49,15 @@
                         <table class="min-w-full divide-y divide-slate-200 text-sm">
                             <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                                 <tr>
-                                    <th class="px-4 py-3">Membership ID</th>
+                                    <x-listing-sort-th label="Membership ID" column="membership_number" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                                     <th class="px-4 py-3">Account holder</th>
                                     <th class="px-4 py-3">Phone</th>
                                     <th class="px-4 py-3">Membership type</th>
                                     <th class="px-4 py-3">Coverage level</th>
-                                    <th class="px-4 py-3">Activation status</th>
+                                    <x-listing-sort-th label="Activation status" column="status" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
                                     <th class="px-4 py-3">Eligible</th>
-                                    <th class="px-4 py-3">Start date</th>
-                                    <th class="px-4 py-3">Expiration</th>
+                                    <x-listing-sort-th label="Start date" column="starts_on" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
+                                    <x-listing-sort-th label="Expiration" column="ends_on" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" default-direction="desc" />
                                     <th class="px-4 py-3">Company</th>
                                     <th class="px-4 py-3">Household</th>
                                 </tr>

@@ -213,10 +213,10 @@
                             <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                                 <tr>
                                     <th class="w-12 px-4 py-3">#</th>
-                                    <th class="px-4 py-3">Invoice</th>
-                                    <th class="px-4 py-3">Description</th>
-                                    <th class="px-4 py-3">Due</th>
-                                    <th class="px-4 py-3">Amount</th>
+                                    <x-listing-sort-th label="Invoice" column="invoice" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" />
+                                    <x-listing-sort-th label="Description" column="description" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" />
+                                    <x-listing-sort-th label="Due" column="due" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" default-direction="desc" />
+                                    <x-listing-sort-th label="Amount" column="amount" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" default-direction="desc" />
                                     <th class="px-4 py-3"></th>
                                 </tr>
                             </thead>
@@ -310,11 +310,11 @@
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <tr>
                             <th class="w-12 px-4 py-3">#</th>
-                            <th class="px-4 py-3">Invoice</th>
-                            <th class="px-4 py-3">Description</th>
-                            <th class="px-4 py-3">Status</th>
-                            <th class="px-4 py-3">Paid</th>
-                            <th class="px-4 py-3">Amount</th>
+                            <x-listing-sort-th label="Invoice" column="invoice" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Description" column="description" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Status" column="status" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" />
+                            <x-listing-sort-th label="Paid" column="paid_at" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" default-direction="desc" />
+                            <x-listing-sort-th label="Amount" column="amount" :sort="$paymentListingSort['sort'] ?? null" :direction="$paymentListingSort['direction'] ?? 'desc'" default-direction="desc" />
                             <th class="px-4 py-3"></th>
                         </tr>
                     </thead>
@@ -1041,9 +1041,9 @@
                         <tr>
                             <th class="w-12 px-4 py-3">#</th>
                             <th class="px-4 py-3">Member</th>
-                            <th class="px-4 py-3">Membership #</th>
+                            <x-listing-sort-th label="Membership #" column="membership_number" :sort="$employeeListingSort['sort'] ?? null" :direction="$employeeListingSort['direction'] ?? 'desc'" />
                             <th class="px-4 py-3">Plan</th>
-                            <th class="px-4 py-3">Status</th>
+                            <x-listing-sort-th label="Status" column="status" :sort="$employeeListingSort['sort'] ?? null" :direction="$employeeListingSort['direction'] ?? 'desc'" />
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">

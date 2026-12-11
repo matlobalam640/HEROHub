@@ -61,9 +61,9 @@
         </style>
         <div class="flex flex-wrap items-center justify-between gap-3">
             <nav class="hero-coverage-filter flex flex-wrap gap-2" aria-label="Coverage filter">
-                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'all', 'q' => $search ?? null])) }}" @if ($filter === 'all') data-coverage-active @endif>All</a>
-                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'active', 'q' => $search ?? null])) }}" @if ($filter === 'active') data-coverage-active @endif>Active</a>
-                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'inactive', 'q' => $search ?? null])) }}" @if ($filter === 'inactive') data-coverage-active @endif>Inactive / expired</a>
+                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'all', 'q' => $search ?? null, 'sort' => $listingSort['sort'] ?? null, 'direction' => $listingSort['direction'] ?? null])) }}" @if ($filter === 'all') data-coverage-active @endif>All</a>
+                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'active', 'q' => $search ?? null, 'sort' => $listingSort['sort'] ?? null, 'direction' => $listingSort['direction'] ?? null])) }}" @if ($filter === 'active') data-coverage-active @endif>Active</a>
+                <a href="{{ route('business.employees.index', array_filter(['coverage' => 'inactive', 'q' => $search ?? null, 'sort' => $listingSort['sort'] ?? null, 'direction' => $listingSort['direction'] ?? null])) }}" @if ($filter === 'inactive') data-coverage-active @endif>Inactive / expired</a>
             </nav>
             <x-listing-search
                 :action="route('business.employees.index')"
@@ -79,12 +79,12 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead class="bg-slate-50">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
                         <tr>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Employee</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Plan</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Status</th>
-                            <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-600">Actions</th>
+                            <x-listing-sort-th class="text-left" label="Employee" column="membership_number" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <th class="px-4 py-3 text-left">Plan</th>
+                            <x-listing-sort-th class="text-left" label="Status" column="status" :sort="$listingSort['sort'] ?? null" :direction="$listingSort['direction'] ?? 'desc'" />
+                            <th class="px-4 py-3 text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">
