@@ -273,6 +273,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/import', [HistoricalMemberController::class, 'import'])->middleware('role:admin')->name('import.store');
         Route::post('/newsletter', [HistoricalMemberController::class, 'composeNewsletter'])->middleware('role:admin')->name('newsletter');
         Route::get('/{historicalMember}', [HistoricalMemberController::class, 'show'])->name('show');
+        Route::delete('/{historicalMember}', [HistoricalMemberController::class, 'destroy'])->middleware('role:admin')->name('destroy');
     });
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/newsletters')->name('admin.newsletters.')->group(function () {

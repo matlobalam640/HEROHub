@@ -160,6 +160,20 @@ class HistoricalMemberController extends Controller
         ]);
     }
 
+    public function destroy(Request $request, HistoricalMember $historicalMember): RedirectResponse
+    {
+        abort_unless($request->user()?->hasRole('admin'), 403);
+
+        $label = $historicalMember->full_name ?: ($historicalMember->email ?: 'Historical member #'.$historicalMember->id);
+        $fromShow = $request->boolean('from_show');
+        $historicalMember->delete();
+
+        return ($fromShow
+            ? redirect()->route('admin.historical-members.index')
+            : back()
+        )->with('status', $label.' was deleted from historical members.');
+    }
+
     public function importForm(Request $request): View
     {
         abort_unless($request->user()?->hasRole('admin'), 403);

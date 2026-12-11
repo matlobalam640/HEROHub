@@ -6,13 +6,28 @@
                 <h1 class="mt-2 text-2xl font-semibold text-slate-900">{{ $member->full_name ?: 'Historical member' }}</h1>
                 <p class="mt-1 text-sm text-slate-600">Imported from QuickBooks · classified as {{ strtolower($member->statusLabel()) }}</p>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 @if ($member->status === 'reactivated')
                     <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Reactivated</span>
                 @else
                     <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">Inactive</span>
                 @endif
                 <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{{ $member->categoryLabel() }}</span>
+                @role('admin')
+                    <form method="POST"
+                          action="{{ route('admin.historical-members.destroy', $member) }}"
+                          data-swal-confirm="Delete {{ $member->full_name ?: ($member->email ?: 'this historical member') }}? Purchase history for this record will also be removed. This cannot be undone."
+                          data-swal-title="Delete historical member?"
+                          data-swal-confirm-text="Yes, delete"
+                          data-swal-cancel-text="Cancel">
+                        @csrf
+                        @method('DELETE')
+                        <input type="hidden" name="from_show" value="1">
+                        <button type="submit" class="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">
+                            Delete
+                        </button>
+                    </form>
+                @endrole
             </div>
         </div>
 
