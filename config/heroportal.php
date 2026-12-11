@@ -29,6 +29,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Newsletter campaign image URLs
+    |--------------------------------------------------------------------------
+    |
+    | Absolute HTTPS URLs preferred for email clients (many strip data: URIs).
+    | Defaults fall back to public/brand assets served from APP_URL.
+    |
+    */
+
+    'newsletter_hero_logo_url' => env('HERO_NEWSLETTER_HERO_LOGO_URL'),
+    'newsletter_halo_logo_url' => env('HERO_NEWSLETTER_HALO_LOGO_URL'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Optional customer billing portal URL
     |--------------------------------------------------------------------------
     |

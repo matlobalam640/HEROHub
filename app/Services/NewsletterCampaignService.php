@@ -19,11 +19,12 @@ class NewsletterCampaignService
 
     public function resolveHtml(NewsletterCampaign $campaign): string
     {
-        if (filled($campaign->html_body)) {
-            return (string) $campaign->html_body;
-        }
+        $html = filled($campaign->html_body)
+            ? (string) $campaign->html_body
+            : $this->templates->loadHtml($campaign->template_key, $campaign->locale);
 
-        return $this->templates->loadHtml($campaign->template_key, $campaign->locale);
+        // Drafts may still store data:image URIs or logo placeholders — rewrite for email clients.
+        return $this->templates->absolutizeImages($html);
     }
 
     /**
