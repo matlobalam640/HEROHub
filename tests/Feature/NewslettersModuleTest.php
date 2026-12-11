@@ -228,4 +228,118 @@ class NewslettersModuleTest extends TestCase
             ->assertOk()
             ->assertSee(route('admin.newsletters.index'), false);
     }
+
+    public function test_historical_members_send_newsletter_uses_selected_ids(): void
+    {
+        Mail::fake();
+        $admin = $this->admin();
+
+        $keep = HistoricalMember::create([
+            'identity_key' => hash('sha256', 'hist:keep'),
+            'full_name' => 'Keep Me',
+            'email' => 'keep.me@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+            'last_plan_code' => 'HR-02',
+            'last_category' => HistoricalMember::CATEGORY_RETAIL_LOCAL,
+        ]);
+        HistoricalMember::create([
+            'identity_key' => hash('sha256', 'hist:skip'),
+            'full_name' => 'Skip Me',
+            'email' => 'skip.me@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+            'last_plan_code' => 'HR-02C',
+            'last_category' => HistoricalMember::CATEGORY_RETAIL_VIP,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.historical-members.index'))
+            ->assertOk()
+            ->assertSee('Send Newsletter', false);
+
+        $response = $this->actingAs($admin)->post(route('admin.historical-members.newsletter'), [
+            'selection_mode' => 'ids',
+            'ids' => [$keep->id],
+        ]);
+
+        $campaign = NewsletterCampaign::query()->first();
+        $this->assertNotNull($campaign);
+        $response->assertRedirect(route('admin.newsletters.show', $campaign));
+        $this->assertSame(NewsletterCampaign::AUDIENCE_MANUAL_SELECTION, $campaign->audience);
+        $this->assertSame(1, $campaign->recipient_count);
+        $this->assertSame(1, $campaign->recipients()->where('email', 'keep.me@example.com')->count());
+        $this->assertSame(0, $campaign->recipients()->where('email', 'skip.me@example.com')->count());
+
+        $this->actingAs($admin)
+            ->post(route('admin.newsletters.template', $campaign), [
+                'template_key' => 'welcome_back',
+                'locale' => 'fr',
+                'subject' => 'HERO vous attend',
+                'name' => 'Selected FR',
+            ])
+            ->assertRedirect();
+
+        $campaign->refresh();
+        $this->assertSame('fr', $campaign->locale);
+        $this->assertSame('HERO vous attend', $campaign->subject);
+
+        $this->actingAs($admin)
+            ->post(route('admin.newsletters.send', $campaign), ['confirm' => '1'])
+            ->assertRedirect(route('admin.newsletters.show', $campaign));
+
+        Mail::assertSent(NewsletterCampaignMail::class, function (NewsletterCampaignMail $mail) {
+            return $mail->hasTo('keep.me@example.com')
+                && $mail->subjectLine === 'HERO vous attend';
+        });
+        Mail::assertNotSent(NewsletterCampaignMail::class, function (NewsletterCampaignMail $mail) {
+            return $mail->hasTo('skip.me@example.com');
+        });
+    }
+
+    public function test_historical_members_send_newsletter_filtered_selection(): void
+    {
+        $admin = $this->admin();
+
+        HistoricalMember::create([
+            'identity_key' => hash('sha256', 'hist:vip1'),
+            'full_name' => 'Vip One',
+            'email' => 'vip.one@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+            'last_plan_code' => 'HR-02C',
+            'last_category' => HistoricalMember::CATEGORY_RETAIL_VIP,
+        ]);
+        HistoricalMember::create([
+            'identity_key' => hash('sha256', 'hist:local1'),
+            'full_name' => 'Local One',
+            'email' => 'local.one@example.com',
+            'status' => HistoricalMember::STATUS_INACTIVE,
+            'portal_match' => 'none',
+            'source' => 'quickbooks',
+            'last_plan_code' => 'HR-02',
+            'last_category' => HistoricalMember::CATEGORY_RETAIL_LOCAL,
+        ]);
+
+        $response = $this->actingAs($admin)->post(route('admin.historical-members.newsletter'), [
+            'selection_mode' => 'filtered',
+            'category' => HistoricalMember::CATEGORY_RETAIL_VIP,
+        ]);
+
+        $campaign = NewsletterCampaign::query()->first();
+        $this->assertNotNull($campaign);
+        $response->assertRedirect(route('admin.newsletters.show', $campaign));
+        $this->assertSame(1, $campaign->recipient_count);
+        $this->assertDatabaseHas('newsletter_campaign_recipients', [
+            'newsletter_campaign_id' => $campaign->id,
+            'email' => 'vip.one@example.com',
+        ]);
+        $this->assertDatabaseMissing('newsletter_campaign_recipients', [
+            'newsletter_campaign_id' => $campaign->id,
+            'email' => 'local.one@example.com',
+        ]);
+    }
 }

@@ -271,6 +271,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [HistoricalMemberController::class, 'index'])->name('index');
         Route::get('/import', [HistoricalMemberController::class, 'importForm'])->middleware('role:admin')->name('import');
         Route::post('/import', [HistoricalMemberController::class, 'import'])->middleware('role:admin')->name('import.store');
+        Route::post('/newsletter', [HistoricalMemberController::class, 'composeNewsletter'])->middleware('role:admin')->name('newsletter');
         Route::get('/{historicalMember}', [HistoricalMemberController::class, 'show'])->name('show');
     });
 
@@ -281,6 +282,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/', [NewsletterController::class, 'store'])->middleware('role:admin')->name('store');
         Route::get('/{newsletter}', [NewsletterController::class, 'show'])->name('show');
         Route::get('/{newsletter}/preview', [NewsletterController::class, 'previewHtml'])->name('preview');
+        Route::post('/{newsletter}/template', [NewsletterController::class, 'applyTemplate'])->middleware('role:admin')->name('template');
         Route::post('/{newsletter}/test', [NewsletterController::class, 'sendTest'])->middleware('role:admin')->name('test');
         Route::post('/{newsletter}/send', [NewsletterController::class, 'send'])->middleware('role:admin')->name('send');
     });

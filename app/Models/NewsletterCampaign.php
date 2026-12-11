@@ -34,6 +34,8 @@ class NewsletterCampaign extends Model
 
     public const AUDIENCE_HISTORICAL_PREVIOUS_PLAN = 'historical_previous_plan';
 
+    public const AUDIENCE_MANUAL_SELECTION = 'manual_selection';
+
     protected $fillable = [
         'name',
         'subject',
@@ -80,17 +82,29 @@ class NewsletterCampaign extends Model
             self::AUDIENCE_INACTIVE_ALL => 'All inactive members (portal inactive/expired + historical)',
             self::AUDIENCE_HISTORICAL_ALL => 'Historical members (all with email)',
             self::AUDIENCE_HISTORICAL_PREVIOUS_PLAN => 'Historical – previous membership type (plan code)',
+            self::AUDIENCE_MANUAL_SELECTION => 'Selected historical members',
         ];
     }
 
     public function audienceLabel(): string
     {
+        if ($this->audience === self::AUDIENCE_MANUAL_SELECTION) {
+            $count = $this->recipient_count ?: $this->recipients()->count();
+
+            return 'Selected historical members ('.$count.')';
+        }
+
         $label = self::audienceOptions()[$this->audience] ?? $this->audience;
         if ($this->audience === self::AUDIENCE_HISTORICAL_PREVIOUS_PLAN && $this->previous_plan_code) {
             $label .= ' · '.$this->previous_plan_code;
         }
 
         return $label;
+    }
+
+    public function usesManualRecipients(): bool
+    {
+        return $this->audience === self::AUDIENCE_MANUAL_SELECTION;
     }
 
     public function statusLabel(): string

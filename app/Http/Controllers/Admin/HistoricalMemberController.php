@@ -5,33 +5,35 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\HistoricalMember;
 use App\Services\HistoricalMemberImportService;
+use App\Services\NewsletterCampaignService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class HistoricalMemberController extends Controller
 {
     public function __construct(
         private readonly HistoricalMemberImportService $importService,
+        private readonly NewsletterCampaignService $newsletters,
     ) {}
 
     public function index(Request $request): View
     {
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
-        $filters = [
-            'q' => $request->string('q')->toString(),
-            'category' => $request->string('category')->toString(),
-            'plan_code' => $request->string('plan_code')->toString(),
-            'status' => $request->string('status')->toString(),
-            'has_email' => $request->string('has_email')->toString(),
-        ];
+        $filters = $this->filtersFromRequest($request);
 
         $query = HistoricalMember::query()
             ->filter($filters)
             ->with('matchedUser')
             ->orderByDesc('last_purchase_on')
             ->orderBy('full_name');
+
+        $filteredEmailCount = (clone $query)
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->count();
 
         $planCodes = HistoricalMember::query()
             ->whereNotNull('last_plan_code')
@@ -50,6 +52,7 @@ class HistoricalMemberController extends Controller
         return view('admin.historical-members.index', [
             'rows' => $query->paginate(40)->withQueryString(),
             'filters' => $filters,
+            'filteredEmailCount' => $filteredEmailCount,
             'planCodes' => $planCodes,
             'stats' => $stats,
             'categories' => [
@@ -61,6 +64,78 @@ class HistoricalMemberController extends Controller
                 HistoricalMember::CATEGORY_OTHER => 'Other',
             ],
         ]);
+    }
+
+    public function composeNewsletter(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->hasRole('admin'), 403);
+
+        $validated = $request->validate([
+            'selection_mode' => ['required', 'in:ids,filtered'],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'exists:historical_members,id'],
+            'q' => ['nullable', 'string', 'max:255'],
+            'category' => ['nullable', 'string', 'max:64'],
+            'plan_code' => ['nullable', 'string', 'max:40'],
+            'status' => ['nullable', 'string', 'max:40'],
+            'has_email' => ['nullable', 'string', 'max:10'],
+        ]);
+
+        $query = HistoricalMember::query()
+            ->whereNotNull('email')
+            ->where('email', '!=', '');
+
+        if ($validated['selection_mode'] === 'filtered') {
+            $query->filter($this->filtersFromRequest($request));
+        } else {
+            $ids = $validated['ids'] ?? [];
+            if ($ids === []) {
+                return back()->withErrors(['ids' => 'Select at least one historical member with an email.']);
+            }
+            $query->whereIn('id', $ids);
+        }
+
+        $rows = [];
+        foreach ($query->orderBy('id')->cursor() as $member) {
+            /** @var HistoricalMember $member */
+            $email = Str::lower(trim((string) $member->email));
+            if ($email === '') {
+                continue;
+            }
+            $rows[] = [
+                'email' => $email,
+                'name' => $member->full_name,
+                'source' => 'historical',
+            ];
+        }
+
+        try {
+            $campaign = $this->newsletters->createDraftFromSelection(
+                name: 'Historical members · '.now()->timezone(config('app.timezone'))->format('M j, Y g:i A'),
+                rows: $rows,
+                createdBy: (int) $request->user()->id,
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['ids' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('admin.newsletters.show', $campaign)
+            ->with('status', 'Select a newsletter template, preview, then send to your '.$campaign->recipient_count.' selected members.');
+    }
+
+    /**
+     * @return array{q: string, category: string, plan_code: string, status: string, has_email: string}
+     */
+    private function filtersFromRequest(Request $request): array
+    {
+        return [
+            'q' => $request->string('q')->toString(),
+            'category' => $request->string('category')->toString(),
+            'plan_code' => $request->string('plan_code')->toString(),
+            'status' => $request->string('status')->toString(),
+            'has_email' => $request->string('has_email')->toString(),
+        ];
     }
 
     public function show(Request $request, HistoricalMember $historicalMember): View

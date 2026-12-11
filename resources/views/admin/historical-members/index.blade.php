@@ -1,5 +1,47 @@
+@php
+    $pageIds = $rows->getCollection()
+        ->filter(fn ($row) => filled($row->email))
+        ->pluck('id')
+        ->values()
+        ->all();
+@endphp
 <x-portal-layout>
-    <div class="space-y-6">
+    <div
+        class="space-y-6"
+        x-data="{
+            selected: [],
+            selectFiltered: false,
+            pageIds: @js($pageIds),
+            filteredEmailCount: {{ (int) $filteredEmailCount }},
+            togglePage(checked) {
+                this.selectFiltered = false;
+                this.selected = checked ? [...this.pageIds] : [];
+            },
+            toggleId(id, checked) {
+                this.selectFiltered = false;
+                id = Number(id);
+                if (checked) {
+                    if (!this.selected.includes(id)) this.selected.push(id);
+                } else {
+                    this.selected = this.selected.filter(x => x !== id);
+                }
+            },
+            chooseFiltered() {
+                this.selectFiltered = true;
+                this.selected = [...this.pageIds];
+            },
+            clearSelection() {
+                this.selectFiltered = false;
+                this.selected = [];
+            },
+            get countLabel() {
+                return this.selectFiltered ? this.filteredEmailCount : this.selected.length;
+            },
+            get canSend() {
+                return this.selectFiltered ? this.filteredEmailCount > 0 : this.selected.length > 0;
+            }
+        }"
+    >
         <div class="hero-dispatch-hero">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -13,7 +55,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                     @role('admin')
                         <a href="{{ route('admin.historical-members.import') }}"
-                           class="rounded-xl bg-[color:var(--hero-primary)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95">
+                           class="rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/20">
                             Import QuickBooks CSV
                         </a>
                     @endrole
@@ -24,6 +66,12 @@
         @if (session('status'))
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
                 {{ session('status') }}
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+                {{ $errors->first() }}
             </div>
         @endif
 
@@ -87,10 +135,54 @@
                 </form>
             </div>
 
+            @role('admin')
+                <div class="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                    <div class="text-sm text-slate-700">
+                        <span x-show="canSend" x-cloak>
+                            <strong class="tabular-nums" x-text="countLabel"></strong>
+                            <span x-text="selectFiltered ? 'matching filter (with email)' : 'selected on this page'"></span>
+                        </span>
+                        <span x-show="!canSend">Select members below, or select the whole filtered list, then send a newsletter.</span>
+                        <button type="button" class="ml-2 text-xs font-semibold text-[color:var(--hero-primary)] hover:underline" x-show="filteredEmailCount > 0" @click="chooseFiltered()">
+                            Select all {{ number_format($filteredEmailCount) }} matching filter
+                        </button>
+                        <button type="button" class="ml-2 text-xs font-semibold text-slate-500 hover:underline" x-show="canSend" x-cloak @click="clearSelection()">Clear</button>
+                    </div>
+                    <form method="POST" action="{{ route('admin.historical-members.newsletter') }}" class="shrink-0">
+                        @csrf
+                        <input type="hidden" name="selection_mode" :value="selectFiltered ? 'filtered' : 'ids'">
+                        <template x-for="id in selected" :key="id">
+                            <input type="hidden" name="ids[]" :value="id">
+                        </template>
+                        <input type="hidden" name="q" value="{{ $filters['q'] ?? '' }}">
+                        <input type="hidden" name="category" value="{{ $filters['category'] ?? '' }}">
+                        <input type="hidden" name="plan_code" value="{{ $filters['plan_code'] ?? '' }}">
+                        <input type="hidden" name="status" value="{{ $filters['status'] ?? '' }}">
+                        <input type="hidden" name="has_email" value="{{ $filters['has_email'] ?? '' }}">
+                        <button type="submit"
+                                class="rounded-xl bg-[color:var(--hero-primary)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-40"
+                                :disabled="!canSend">
+                            Send Newsletter
+                        </button>
+                    </form>
+                </div>
+            @endrole
+
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                         <tr>
+                            @role('admin')
+                                <th class="px-4 py-3 w-10">
+                                    <input type="checkbox"
+                                           class="rounded border-slate-300"
+                                           :checked="pageIds.length > 0 && pageIds.every(id => selected.includes(id))"
+                                           :indeterminate="selected.length > 0 && !pageIds.every(id => selected.includes(id)) && !selectFiltered"
+                                           @change="togglePage($event.target.checked)"
+                                           @click="selectFiltered = false"
+                                           aria-label="Select all on this page">
+                                </th>
+                            @endrole
                             <th class="px-4 py-3 w-14">#</th>
                             <th class="px-4 py-3">Member</th>
                             <th class="px-4 py-3">Previous plan</th>
@@ -102,7 +194,20 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">
                         @forelse ($rows as $row)
-                            <tr>
+                            <tr class="hover:bg-slate-50/60" @class(['bg-sky-50/40' => false])>
+                                @role('admin')
+                                    <td class="px-4 py-3">
+                                        @if ($row->email)
+                                            <input type="checkbox"
+                                                   class="rounded border-slate-300"
+                                                   value="{{ $row->id }}"
+                                                   :checked="selected.includes({{ (int) $row->id }}) || selectFiltered"
+                                                   @change="toggleId({{ (int) $row->id }}, $event.target.checked)">
+                                        @else
+                                            <span class="sr-only">No email</span>
+                                        @endif
+                                    </td>
+                                @endrole
                                 <td class="px-4 py-3 tabular-nums text-slate-500">
                                     {{ $rows->firstItem() + $loop->index }}
                                 </td>
@@ -152,7 +257,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="px-4 py-10 text-center text-slate-500">
+                                <td colspan="{{ auth()->user()?->hasRole('admin') ? 8 : 7 }}" class="px-4 py-10 text-center text-slate-500">
                                     No historical members yet.
                                     @role('admin')
                                         <a href="{{ route('admin.historical-members.import') }}" class="font-semibold text-hero-primary hover:underline">Import the QuickBooks CSV</a>

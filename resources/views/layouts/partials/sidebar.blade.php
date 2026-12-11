@@ -131,19 +131,17 @@
                                         <span class="min-w-0 flex-1 truncate leading-snug" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Historical members</span>
                                     </a>
                                 </li>
+                                <li class="sidebar-menu-item">
+                                    <a href="{{ route('admin.newsletters.index') }}"
+                                       class="sidebar-link group text-[0.8125rem] {{ request()->routeIs('admin.newsletters.*') ? 'sidebar-link-active' : '' }}"
+                                       @if(request()->routeIs('admin.newsletters.*')) aria-current="page" data-nav-active @endif
+                                       title="Newsletters">
+                                        <span class="sidebar-icon shrink-0"><i class="fa-solid fa-envelope-open-text fa-fw" aria-hidden="true"></i></span>
+                                        <span class="min-w-0 flex-1 truncate leading-snug" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Newsletters</span>
+                                    </a>
+                                </li>
                             </ul>
                         </div>
-                    </li>
-                </ul>
-                <ul class="sidebar-nav-stack mt-2" role="list">
-                    <li class="sidebar-menu-item">
-                        <a href="{{ route('admin.newsletters.index') }}"
-                           class="sidebar-link group {{ request()->routeIs('admin.newsletters.*') ? 'sidebar-link-active' : '' }}"
-                           @if(request()->routeIs('admin.newsletters.*')) aria-current="page" data-nav-active @endif
-                           title="Newsletters">
-                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-envelope-open-text fa-fw" aria-hidden="true"></i></span>
-                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Newsletters</span>
-                        </a>
                     </li>
                 </ul>
             </li>

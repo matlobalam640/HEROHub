@@ -72,6 +72,7 @@
                         <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Audience</label>
                         <select name="audience" x-model="audience" class="mt-1 w-full rounded-xl border border-slate-200 text-sm">
                             @foreach ($audienceOptions as $value => $label)
+                                @continue($value === \App\Models\NewsletterCampaign::AUDIENCE_MANUAL_SELECTION)
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
                         </select>

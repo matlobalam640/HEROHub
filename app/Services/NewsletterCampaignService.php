@@ -54,30 +54,54 @@ class NewsletterCampaignService
         $campaign->forceFill(['test_sent_at' => now()])->save();
     }
 
-    public function send(NewsletterCampaign $campaign): NewsletterCampaign
-    {
-        if (in_array($campaign->status, [NewsletterCampaign::STATUS_SENDING, NewsletterCampaign::STATUS_SENT], true)) {
-            throw new \RuntimeException('This campaign has already been sent or is sending.');
+    /**
+     * @param  list<array{email: string, name: ?string, source: string}>  $rows
+     */
+    public function createDraftFromSelection(
+        string $name,
+        array $rows,
+        int $createdBy,
+        string $locale = 'en',
+        string $templateKey = 'welcome_back',
+    ): NewsletterCampaign {
+        $locale = str_starts_with(strtolower($locale), 'fr') ? 'fr' : 'en';
+        $deduped = [];
+        foreach ($rows as $row) {
+            $email = Str::lower(trim((string) ($row['email'] ?? '')));
+            if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                continue;
+            }
+            if (isset($deduped[$email])) {
+                continue;
+            }
+            $deduped[$email] = [
+                'email' => $email,
+                'name' => $row['name'] ?? null,
+                'source' => $row['source'] ?? 'historical',
+            ];
         }
 
-        $recipients = $this->audiences->resolve($campaign->audience, $campaign->previous_plan_code);
-        $htmlBase = $this->resolveHtml($campaign);
+        if ($deduped === []) {
+            throw new \InvalidArgumentException('No valid email addresses in the selection.');
+        }
 
-        DB::transaction(function () use ($campaign, $recipients) {
-            $campaign->recipients()->delete();
-            $campaign->forceFill([
-                'status' => NewsletterCampaign::STATUS_SENDING,
-                'recipient_count' => count($recipients),
-                'sent_count' => 0,
-                'failed_count' => 0,
-                'skipped_unsubscribed' => 0,
-                'last_error' => null,
-            ])->save();
+        return DB::transaction(function () use ($name, $deduped, $createdBy, $locale, $templateKey) {
+            $campaign = NewsletterCampaign::query()->create([
+                'name' => $name,
+                'subject' => $this->templates->defaultSubject($templateKey, $locale),
+                'locale' => $locale,
+                'template_key' => $templateKey,
+                'audience' => NewsletterCampaign::AUDIENCE_MANUAL_SELECTION,
+                'html_body' => $this->templates->loadHtml($templateKey, $locale),
+                'status' => NewsletterCampaign::STATUS_DRAFT,
+                'recipient_count' => count($deduped),
+                'created_by' => $createdBy,
+            ]);
 
-            foreach (array_chunk($recipients, 200) as $chunk) {
-                $rows = [];
+            foreach (array_chunk(array_values($deduped), 200) as $chunk) {
+                $insert = [];
                 foreach ($chunk as $row) {
-                    $rows[] = [
+                    $insert[] = [
                         'newsletter_campaign_id' => $campaign->id,
                         'email' => $row['email'],
                         'name' => $row['name'],
@@ -87,9 +111,86 @@ class NewsletterCampaignService
                         'updated_at' => now(),
                     ];
                 }
-                NewsletterCampaignRecipient::query()->insert($rows);
+                NewsletterCampaignRecipient::query()->insert($insert);
             }
+
+            return $campaign;
         });
+    }
+
+    public function applyTemplate(NewsletterCampaign $campaign, string $templateKey, string $locale, ?string $subject = null, ?string $name = null): NewsletterCampaign
+    {
+        $locale = str_starts_with(strtolower($locale), 'fr') ? 'fr' : 'en';
+        $campaign->forceFill([
+            'template_key' => $templateKey,
+            'locale' => $locale,
+            'subject' => $subject ?: $this->templates->defaultSubject($templateKey, $locale),
+            'name' => $name ?: $campaign->name,
+            'html_body' => $this->templates->loadHtml($templateKey, $locale),
+        ])->save();
+
+        return $campaign->fresh();
+    }
+
+    public function send(NewsletterCampaign $campaign): NewsletterCampaign
+    {
+        if (in_array($campaign->status, [NewsletterCampaign::STATUS_SENDING, NewsletterCampaign::STATUS_SENT], true)) {
+            throw new \RuntimeException('This campaign has already been sent or is sending.');
+        }
+
+        $htmlBase = $this->resolveHtml($campaign);
+
+        if ($campaign->usesManualRecipients()) {
+            $count = $campaign->recipients()->count();
+            if ($count === 0) {
+                throw new \RuntimeException('This campaign has no selected recipients.');
+            }
+
+            $campaign->recipients()->where('status', '!=', 'pending')->update([
+                'status' => 'pending',
+                'error' => null,
+                'sent_at' => null,
+            ]);
+
+            $campaign->forceFill([
+                'status' => NewsletterCampaign::STATUS_SENDING,
+                'recipient_count' => $count,
+                'sent_count' => 0,
+                'failed_count' => 0,
+                'skipped_unsubscribed' => 0,
+                'last_error' => null,
+            ])->save();
+        } else {
+            $recipients = $this->audiences->resolve($campaign->audience, $campaign->previous_plan_code);
+
+            DB::transaction(function () use ($campaign, $recipients) {
+                $campaign->recipients()->delete();
+                $campaign->forceFill([
+                    'status' => NewsletterCampaign::STATUS_SENDING,
+                    'recipient_count' => count($recipients),
+                    'sent_count' => 0,
+                    'failed_count' => 0,
+                    'skipped_unsubscribed' => 0,
+                    'last_error' => null,
+                ])->save();
+
+                foreach (array_chunk($recipients, 200) as $chunk) {
+                    $rows = [];
+                    foreach ($chunk as $row) {
+                        $rows[] = [
+                            'newsletter_campaign_id' => $campaign->id,
+                            'email' => $row['email'],
+                            'name' => $row['name'],
+                            'source' => $row['source'],
+                            'status' => 'pending',
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ];
+                    }
+                    NewsletterCampaignRecipient::query()->insert($rows);
+                }
+            });
+        }
 
         $sent = 0;
         $failed = 0;

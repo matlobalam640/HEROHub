@@ -83,18 +83,60 @@ class NewsletterController extends Controller
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
         $newsletter->load('creator');
-        $preview = $this->campaigns->previewAudience($newsletter->audience, $newsletter->previous_plan_code);
+
+        if ($newsletter->usesManualRecipients()) {
+            $audienceCount = (int) $newsletter->recipient_count;
+            $audienceSample = $newsletter->recipients()
+                ->orderBy('id')
+                ->limit(12)
+                ->get(['email', 'name', 'source'])
+                ->map(fn ($r) => [
+                    'email' => $r->email,
+                    'name' => $r->name,
+                    'source' => $r->source,
+                ])
+                ->all();
+        } else {
+            $preview = $this->campaigns->previewAudience($newsletter->audience, $newsletter->previous_plan_code);
+            $audienceCount = $preview['count'];
+            $audienceSample = $preview['sample'];
+        }
+
         $recipients = $newsletter->recipients()
             ->orderBy('id')
             ->paginate(50, ['*'], 'recipients_page');
 
         return view('admin.newsletters.show', [
             'campaign' => $newsletter,
-            'audienceCount' => $preview['count'],
-            'audienceSample' => $preview['sample'],
+            'audienceCount' => $audienceCount,
+            'audienceSample' => $audienceSample,
             'recipients' => $recipients,
+            'templates' => $this->templates->templates(),
             'canManage' => $request->user()?->hasRole('admin') ?? false,
         ]);
+    }
+
+    public function applyTemplate(Request $request, NewsletterCampaign $newsletter): RedirectResponse
+    {
+        abort_unless($request->user()?->hasRole('admin'), 403);
+        abort_unless($newsletter->status === NewsletterCampaign::STATUS_DRAFT, 422);
+
+        $validated = $request->validate([
+            'name' => ['nullable', 'string', 'max:255'],
+            'subject' => ['nullable', 'string', 'max:255'],
+            'locale' => ['required', 'in:en,fr'],
+            'template_key' => ['required', Rule::in(array_keys($this->templates->templates()))],
+        ]);
+
+        $this->campaigns->applyTemplate(
+            $newsletter,
+            $validated['template_key'],
+            $validated['locale'],
+            $validated['subject'] ?? null,
+            $validated['name'] ?? null,
+        );
+
+        return back()->with('status', 'Template applied. Preview below, send a test, then send to the selected members.');
     }
 
     public function previewHtml(Request $request, NewsletterCampaign $newsletter): Response
@@ -188,7 +230,14 @@ class NewsletterController extends Controller
             'subject' => ['nullable', 'string', 'max:255'],
             'locale' => ['required', 'in:en,fr'],
             'template_key' => ['required', Rule::in(array_keys($this->templates->templates()))],
-            'audience' => ['required', Rule::in(array_keys(NewsletterCampaign::audienceOptions()))],
+            'audience' => [
+                'required',
+                Rule::in(array_keys(array_filter(
+                    NewsletterCampaign::audienceOptions(),
+                    fn ($label, $key) => $key !== NewsletterCampaign::AUDIENCE_MANUAL_SELECTION,
+                    ARRAY_FILTER_USE_BOTH
+                ))),
+            ],
             'previous_plan_code' => [
                 Rule::requiredIf(fn () => $request->input('audience') === NewsletterCampaign::AUDIENCE_HISTORICAL_PREVIOUS_PLAN),
                 'nullable',

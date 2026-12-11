@@ -62,10 +62,12 @@
                     ></iframe>
                 </div>
 
-                @if ($campaign->status !== 'draft' && $recipients->total() > 0)
+                @if ($recipients->total() > 0)
                     <div class="hero-portal-panel overflow-hidden">
                         <div class="border-b border-slate-100 px-4 py-3 sm:px-6">
-                            <h2 class="text-sm font-semibold text-slate-900">Delivery log</h2>
+                            <h2 class="text-sm font-semibold text-slate-900">
+                                {{ $campaign->status === 'draft' ? 'Selected recipients' : 'Delivery log' }}
+                            </h2>
                         </div>
                         <div class="overflow-x-auto">
                             <table class="min-w-full divide-y divide-slate-100 text-sm">
@@ -146,6 +148,46 @@
 
                 @if ($canManage && $campaign->status === 'draft')
                     <div class="hero-portal-panel p-4 sm:p-5 space-y-4">
+                        <h2 class="text-sm font-semibold text-slate-900">Newsletter template</h2>
+                        <p class="text-xs text-slate-500">
+                            Choose the branded template and language for
+                            <strong class="text-slate-800">{{ number_format($audienceCount) }}</strong>
+                            {{ $campaign->usesManualRecipients() ? 'selected historical members' : 'recipients' }}.
+                        </p>
+                        <form method="POST" action="{{ route('admin.newsletters.template', $campaign) }}" class="space-y-3">
+                            @csrf
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Campaign name</label>
+                                <input type="text" name="name" value="{{ old('name', $campaign->name) }}"
+                                       class="mt-1 w-full rounded-xl border border-slate-200 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Template</label>
+                                <select name="template_key" class="mt-1 w-full rounded-xl border border-slate-200 text-sm">
+                                    @foreach (($templates ?? []) as $key => $meta)
+                                        <option value="{{ $key }}" @selected(old('template_key', $campaign->template_key) === $key)>{{ $meta['label'] }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Language</label>
+                                <select name="locale" class="mt-1 w-full rounded-xl border border-slate-200 text-sm">
+                                    <option value="en" @selected(old('locale', $campaign->locale) === 'en')>English</option>
+                                    <option value="fr" @selected(old('locale', $campaign->locale) === 'fr')>Français</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Subject</label>
+                                <input type="text" name="subject" value="{{ old('subject', $campaign->subject) }}"
+                                       class="mt-1 w-full rounded-xl border border-slate-200 text-sm">
+                            </div>
+                            <button type="submit" class="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+                                Apply template &amp; refresh preview
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="hero-portal-panel p-4 sm:p-5 space-y-4">
                         <h2 class="text-sm font-semibold text-slate-900">Send test</h2>
                         <form method="POST" action="{{ route('admin.newsletters.test', $campaign) }}" class="space-y-3">
                             @csrf
@@ -161,18 +203,19 @@
                     <div class="hero-portal-panel p-4 sm:p-5 space-y-4">
                         <h2 class="text-sm font-semibold text-slate-900">Send campaign</h2>
                         <p class="text-xs text-slate-500">
-                            This will email about <strong class="text-slate-800">{{ number_format($audienceCount) }}</strong> unique addresses (current audience, minus unsubscribes). This cannot be undone.
+                            This will email <strong class="text-slate-800">{{ number_format($audienceCount) }}</strong>
+                            {{ $campaign->usesManualRecipients() ? 'selected members' : 'unique addresses' }}. This cannot be undone.
                         </p>
                         <form method="POST" action="{{ route('admin.newsletters.send', $campaign) }}" class="space-y-3"
                               onsubmit="return confirm('Send this newsletter to {{ number_format($audienceCount) }} recipients?');">
                             @csrf
                             <label class="flex items-start gap-2 text-sm text-slate-700">
                                 <input type="checkbox" name="confirm" value="1" required class="mt-1 rounded border-slate-300">
-                                <span>I confirm the audience, language, and subject are correct.</span>
+                                <span>I confirm the template, language, and recipients are correct.</span>
                             </label>
                             <button type="submit"
                                     class="w-full rounded-xl bg-[color:var(--hero-primary)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95">
-                                Send to audience
+                                Send Newsletter
                             </button>
                         </form>
                     </div>
