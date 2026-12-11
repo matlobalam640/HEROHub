@@ -43,6 +43,7 @@ class NewslettersModuleTest extends TestCase
             ->assertOk()
             ->assertSee('Newsletters')
             ->assertSee('Add newsletter')
+            ->assertSee('bg-hero-primary', false)
             ->assertSee(route('admin.newsletters.create'), false);
 
         $this->actingAs($admin)

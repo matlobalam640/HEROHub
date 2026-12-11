@@ -24,8 +24,8 @@
                 </div>
                 @role('admin')
                     <a href="{{ route('admin.newsletters.create') }}"
-                       class="inline-flex items-center gap-2 rounded-xl bg-[color:var(--hero-primary)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95">
-                        <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i>
+                       class="hero-btn-primary inline-flex items-center gap-2 rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover">
+                        <i class="fa-solid fa-plus text-xs text-white" aria-hidden="true"></i>
                         Add newsletter
                     </a>
                 @endrole
