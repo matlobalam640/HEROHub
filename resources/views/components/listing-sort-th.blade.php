@@ -38,17 +38,24 @@
 <th {{ $attributes->merge(['class' => 'px-4 py-3']) }} aria-sort="{{ $ariaSort }}">
     <a
         href="{{ $href }}"
-        class="group inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-slate-600 hover:text-slate-900"
+        class="group inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-slate-700 hover:text-slate-950"
         title="Sort by {{ $label }}"
     >
         <span>{{ $label }}</span>
-        <span class="inline-flex h-4 w-3 flex-col items-center justify-center text-[10px] leading-none" aria-hidden="true">
+        <span class="inline-flex shrink-0 items-center justify-center" aria-hidden="true">
             @if ($active && $currentDirection === 'asc')
-                <span class="text-[color:var(--hero-primary)]">▲</span>
+                <svg class="h-3.5 w-3.5 text-[color:var(--hero-primary)]" viewBox="0 0 12 12" fill="currentColor">
+                    <path d="M6 2.25 10.25 8H1.75L6 2.25Z"/>
+                </svg>
             @elseif ($active && $currentDirection === 'desc')
-                <span class="text-[color:var(--hero-primary)]">▼</span>
+                <svg class="h-3.5 w-3.5 text-[color:var(--hero-primary)]" viewBox="0 0 12 12" fill="currentColor">
+                    <path d="M6 9.75 1.75 4h8.5L6 9.75Z"/>
+                </svg>
             @else
-                <span class="text-slate-300 group-hover:text-slate-400">↕</span>
+                <svg class="h-3.5 w-3.5 text-slate-500 group-hover:text-slate-800" viewBox="0 0 12 12" fill="currentColor">
+                    <path d="M6 1.5 9.25 5.25H2.75L6 1.5Z"/>
+                    <path d="M6 10.5 2.75 6.75h6.5L6 10.5Z"/>
+                </svg>
             @endif
         </span>
     </a>
