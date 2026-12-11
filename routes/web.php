@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\BusinessEnrollmentController;
 use App\Http\Controllers\Admin\CompanyController;
+use App\Http\Controllers\Admin\HistoricalMemberController;
 use App\Http\Controllers\Admin\MembershipImportController;
 use App\Http\Controllers\Admin\OrganizationEnrollmentRequestController;
 use App\Http\Controllers\Admin\PortalInviteController;
@@ -258,6 +259,13 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['verified', 'role:admin'])->prefix('admin/companies')->name('admin.companies.')->group(function () {
         Route::get('/', [CompanyController::class, 'index'])->name('index');
         Route::post('/{company}/tax-exempt', [CompanyController::class, 'updateTaxExempt'])->name('tax-exempt');
+    });
+
+    Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/historical-members')->name('admin.historical-members.')->group(function () {
+        Route::get('/', [HistoricalMemberController::class, 'index'])->name('index');
+        Route::get('/import', [HistoricalMemberController::class, 'importForm'])->middleware('role:admin')->name('import');
+        Route::post('/import', [HistoricalMemberController::class, 'import'])->middleware('role:admin')->name('import.store');
+        Route::get('/{historicalMember}', [HistoricalMemberController::class, 'show'])->name('show');
     });
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/companies')->name('admin.companies.')->group(function () {

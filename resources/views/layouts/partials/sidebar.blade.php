@@ -122,6 +122,15 @@
                                         <span class="min-w-0 flex-1 truncate leading-snug" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Companies</span>
                                     </a>
                                 </li>
+                                <li class="sidebar-menu-item">
+                                    <a href="{{ route('admin.historical-members.index') }}"
+                                       class="sidebar-link group text-[0.8125rem] {{ request()->routeIs('admin.historical-members.*') ? 'sidebar-link-active' : '' }}"
+                                       @if(request()->routeIs('admin.historical-members.*')) aria-current="page" data-nav-active @endif
+                                       title="Historical members">
+                                        <span class="sidebar-icon shrink-0"><i class="fa-solid fa-clock-rotate-left fa-fw" aria-hidden="true"></i></span>
+                                        <span class="min-w-0 flex-1 truncate leading-snug" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Historical members</span>
+                                    </a>
+                                </li>
                             </ul>
                         </div>
                     </li>
