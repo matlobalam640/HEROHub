@@ -7,7 +7,9 @@ const DEFAULT_OPTIONS = {
     altFormat: 'd M Y',
     allowInput: true,
     disableMobile: true,
-    monthSelectorType: 'dropdowns',
+    // Flatpickr expects singular "dropdown" (not "dropdowns") — otherwise the
+    // month <select> is created empty and months are unselectable portal-wide.
+    monthSelectorType: 'dropdown',
     animate: true,
     clickOpens: true,
     static: false,

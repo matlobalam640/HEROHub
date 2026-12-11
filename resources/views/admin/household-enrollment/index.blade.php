@@ -228,7 +228,8 @@
                                                            placeholder="e.g. 30/09/1968"
                                                            x-init="$nextTick(() => { window.bindHeroDateInput?.($el); })"
                                                            @click.prevent="$el._flatpickr ? $el._flatpickr.open() : window.bindHeroDateInput?.($el)?.open()"
-                                                           @change="validatePersonAge(line, person)"
+                                                           @change="person.dobTouched = true; validatePersonAge(line, person)"
+                                                           @blur="person.dobTouched = true; validatePersonAge(line, person)"
                                                            @input="validatePersonAge(line, person)">
                                                     <button type="button"
                                                             class="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-slate-500 hover:text-hero-primary"
@@ -325,11 +326,12 @@
                     <div class="border-t border-slate-100 px-6 py-4">
                         <button type="submit"
                                 class="rounded-xl bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-hero-primary-hover"
-                                :disabled="hasAgeErrors() || lines.length === 0"
-                                :class="(hasAgeErrors() || lines.length === 0) && 'opacity-50 cursor-not-allowed'">
+                                @click="showDobErrors = true"
+                                :disabled="! canSubmitHousehold()"
+                                :class="! canSubmitHousehold() && 'opacity-50 cursor-not-allowed'">
                             Submit household package
                         </button>
-                        <p class="mt-2 text-xs text-red-700" x-show="hasAgeErrors()" x-cloak>
+                        <p class="mt-2 text-xs text-red-700" x-show="showDobErrors && ! canSubmitHousehold()" x-cloak>
                             Fix errors before submitting — DOB is required for every person, and children {{ $maxChildAge }}+ need Individual plans.
                         </p>
                     </div>
@@ -350,6 +352,7 @@
                     relationship,
                     role: relationship,
                     ageError: '',
+                    dobTouched: false,
                 });
                 const blankLine = () => ({
                     key: uid(),
@@ -361,6 +364,7 @@
 
                 return {
                     ...config,
+                    showDobErrors: false,
                     paymentMethod: @js(old('payment_method', $usaPaymentsEnabled ? 'email_link' : 'manual')),
                     lines: [blankLine()],
                     destroyDatePickers(root) {
@@ -433,7 +437,10 @@
                         person.ageError = '';
                         const age = this.ageOn(person.date_of_birth);
                         if (age === null) {
-                            person.ageError = 'Date of birth is required.';
+                            // Only show the required message after the field was touched or submit was attempted.
+                            if (person.dobTouched || this.showDobErrors) {
+                                person.ageError = 'Date of birth is required.';
+                            }
                             return;
                         }
                         const rel = String(person.relationship || '').toLowerCase();
@@ -441,6 +448,21 @@
                         if (childRels.includes(rel) && age >= this.maxChildAge) {
                             person.ageError = 'Needs an Individual plan (age ' + age + ' is not under ' + this.maxChildAge + ').';
                         }
+                    },
+                    personHasBlockingAgeIssue(person) {
+                        const age = this.ageOn(person.date_of_birth);
+                        if (age === null) {
+                            return true;
+                        }
+                        const rel = String(person.relationship || '').toLowerCase();
+                        const childRels = ['child', 'son', 'daughter', 'step_child', 'stepchild', 'foster_child', 'fosterchild'];
+                        return childRels.includes(rel) && age >= this.maxChildAge;
+                    },
+                    canSubmitHousehold() {
+                        if (this.lines.length === 0) {
+                            return false;
+                        }
+                        return ! this.lines.some((line) => line.people.some((p) => this.personHasBlockingAgeIssue(p)));
                     },
                     hasAgeErrors() {
                         return this.lines.some((line) => line.people.some((p) => {
