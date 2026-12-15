@@ -64,8 +64,10 @@
                         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
                                 <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Country</label>
-                                <input type="text" name="country" required value="{{ old('country', 'USA') }}"
+                                <input type="text" name="country" required value="{{ old('country') }}"
+                                       placeholder="e.g. Haiti or US"
                                        class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
+                                <p class="mt-1 text-xs text-slate-500">Use the card’s billing country (Haiti cards: Haiti / HT — not USA).</p>
                             </div>
                             <div>
                                 <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">State</label>

@@ -20,6 +20,17 @@ class UsaPaymentsSubscriptionService
     }
 
     /**
+     * @param  array{
+     *     phone?: ?string,
+     *     company?: ?string,
+     *     address1?: ?string,
+     *     address2?: ?string,
+     *     city?: ?string,
+     *     state?: ?string,
+     *     zip?: ?string,
+     *     country?: ?string
+     * }  $billing
+     *
      * @throws ConnectionException
      */
     public function addSubscription(
@@ -31,8 +42,9 @@ class UsaPaymentsSubscriptionService
         float $amount,
         float $tax,
         ?string $description = null,
+        array $billing = [],
     ): UsaPaymentResponse {
-        $response = Http::asForm()->post(config('usa_payments.transact_url'), [
+        $response = Http::asForm()->post(config('usa_payments.transact_url'), array_merge([
             'security_key' => config('usa_payments.security_key'),
             'type' => 'sale',
             'recurring' => 'add_subscription',
@@ -45,13 +57,24 @@ class UsaPaymentsSubscriptionService
             'first_name' => $firstName,
             'last_name' => $lastName,
             'customer_receipt' => true,
-        ]);
+        ], $this->billingPayload($billing)));
 
         return UsaPaymentResponse::fromHttpResponse($response);
     }
 
     /**
      * One-time card sale (no recurring subscription) — used for due company invoices.
+     *
+     * @param  array{
+     *     phone?: ?string,
+     *     company?: ?string,
+     *     address1?: ?string,
+     *     address2?: ?string,
+     *     city?: ?string,
+     *     state?: ?string,
+     *     zip?: ?string,
+     *     country?: ?string
+     * }  $billing
      *
      * @throws ConnectionException
      */
@@ -64,8 +87,9 @@ class UsaPaymentsSubscriptionService
         float $tax = 0.0,
         ?string $description = null,
         ?string $orderId = null,
+        array $billing = [],
     ): UsaPaymentResponse {
-        $payload = [
+        $payload = array_merge([
             'security_key' => config('usa_payments.security_key'),
             'type' => 'sale',
             'payment_token' => $token,
@@ -76,7 +100,7 @@ class UsaPaymentsSubscriptionService
             'first_name' => $firstName,
             'last_name' => $lastName,
             'customer_receipt' => true,
-        ];
+        ], $this->billingPayload($billing));
 
         if ($orderId !== null && trim($orderId) !== '') {
             $payload['orderid'] = substr(trim($orderId), 0, 50);
@@ -85,5 +109,69 @@ class UsaPaymentsSubscriptionService
         $response = Http::asForm()->post(config('usa_payments.transact_url'), $payload);
 
         return UsaPaymentResponse::fromHttpResponse($response);
+    }
+
+    /**
+     * @param  array<string, mixed>  $billing
+     * @return array<string, string>
+     */
+    private function billingPayload(array $billing): array
+    {
+        $map = [
+            'phone' => 'phone',
+            'company' => 'company',
+            'address1' => 'address1',
+            'address2' => 'address2',
+            'city' => 'city',
+            'state' => 'state',
+            'zip' => 'zip',
+            'country' => 'country',
+        ];
+
+        $out = [];
+        foreach ($map as $key => $gatewayField) {
+            if (! array_key_exists($key, $billing)) {
+                continue;
+            }
+            $value = trim((string) ($billing[$key] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+            if ($gatewayField === 'country') {
+                $value = $this->normalizeCountry($value);
+            }
+            $out[$gatewayField] = $value;
+        }
+
+        return $out;
+    }
+
+    private function normalizeCountry(string $country): string
+    {
+        $normalized = strtoupper(trim($country));
+        $aliases = [
+            'USA' => 'US',
+            'U.S.' => 'US',
+            'U.S.A.' => 'US',
+            'UNITED STATES' => 'US',
+            'UNITED STATES OF AMERICA' => 'US',
+            'HAITI' => 'HT',
+            'RÉPUBLIQUE D\'HAÏTI' => 'HT',
+            'REPUBLIQUE D\'HAITI' => 'HT',
+            'CANADA' => 'CA',
+            'DOMINICAN REPUBLIC' => 'DO',
+            'FRANCE' => 'FR',
+        ];
+
+        if (isset($aliases[$normalized])) {
+            return $aliases[$normalized];
+        }
+
+        // Already an ISO-ish 2-letter code.
+        if (preg_match('/^[A-Z]{2}$/', $normalized) === 1) {
+            return $normalized;
+        }
+
+        return $country;
     }
 }
