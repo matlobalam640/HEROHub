@@ -1,0 +1,234 @@
+name: Query USA Payments for household
+
+on:
+  workflow_dispatch:
+    inputs:
+      reference:
+        description: Household order reference (e.g. HH-9BYDV7JDPZ)
+        required: true
+        type: string
+      email:
+        description: Optional billing email override (defaults to order payer_email)
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  query:
+    name: Query Lightsail + USA Payments
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lookup order and gateway transactions
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /var/www/herohub
+            export HH_REF='${{ inputs.reference }}'
+            export HH_EMAIL_OVERRIDE='${{ inputs.email }}'
+            php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+            use App\Models\HouseholdOrder;
+            use Illuminate\Support\Facades\Http;
+
+            $ref = trim((string) (getenv('HH_REF') ?: ''));
+            $emailOverride = strtolower(trim((string) (getenv('HH_EMAIL_OVERRIDE') ?: '')));
+
+            if ($ref === '') {
+                fwrite(STDERR, "Missing reference\n");
+                exit(1);
+            }
+
+            $order = HouseholdOrder::query()
+                ->with(['memberships', 'accountUser', 'lines'])
+                ->where('reference', $ref)
+                ->first();
+
+            echo "=== HERO ORDER ===\n";
+            if (! $order) {
+                echo "ORDER_NOT_FOUND reference={$ref}\n";
+            } else {
+                echo "id={$order->id}\n";
+                echo "reference={$order->reference}\n";
+                echo "status={$order->status}\n";
+                echo "payment_status={$order->payment_status}\n";
+                echo "payment_method={$order->payment_method}\n";
+                echo "payment_provider=" . ($order->payment_provider ?: 'null') . "\n";
+                echo "payment_reference=" . ($order->payment_reference ?: 'null') . "\n";
+                echo "paid_at=" . ($order->paid_at?->toDateTimeString() ?: 'null') . "\n";
+                echo "payer_email={$order->payer_email}\n";
+                echo "payer_name={$order->payer_first_name} {$order->payer_last_name}\n";
+                echo "total_amount={$order->total_amount}\n";
+                echo "subtotal={$order->subtotal}\n";
+                echo "tax_amount={$order->tax_amount}\n";
+                echo "link_expires_at=" . ($order->payment_link_expires_at?->toDateTimeString() ?: 'null') . "\n";
+                echo "link_expired=" . (($order->payment_link_expires_at && $order->payment_link_expires_at->isPast()) ? 'yes' : 'no') . "\n";
+                echo "memberships=" . $order->memberships->count() . "\n";
+                echo "lines=" . $order->lines->count() . "\n";
+                echo "auto_renew_lines=" . $order->lines->where('auto_renew', true)->count() . "\n";
+                echo "created_at=" . ($order->created_at?->toDateTimeString() ?: 'null') . "\n";
+            }
+
+            $email = $emailOverride !== ''
+                ? $emailOverride
+                : strtolower(trim((string) ($order?->payer_email ?? '')));
+
+            $securityKey = config('usa_payments.security_key');
+            $queryUrl = config('usa_payments.query_url');
+            if (! is_string($securityKey) || $securityKey === '') {
+                fwrite(STDERR, "USA_PAYMENTS_SECURITY_KEY missing on server\n");
+                exit(1);
+            }
+
+            $start = '20261201000000';
+            $end = '20261216235959';
+
+            $queries = [];
+            if ($email !== '') {
+                $queries['by_email'] = [
+                    'security_key' => $securityKey,
+                    'email' => $email,
+                    'start_date' => $start,
+                    'end_date' => $end,
+                    'result_limit' => 50,
+                    'result_order' => 'reverse',
+                ];
+            }
+            $queries['by_order_id'] = [
+                'security_key' => $securityKey,
+                'order_id' => $ref,
+                'start_date' => $start,
+                'end_date' => $end,
+                'result_limit' => 50,
+                'result_order' => 'reverse',
+            ];
+
+            foreach ($queries as $label => $params) {
+                echo "\n=== USA PAYMENTS QUERY {$label} ===\n";
+                if ($label === 'by_email') {
+                    echo "email={$email}\n";
+                } else {
+                    echo "order_id={$ref}\n";
+                }
+                echo "window={$start} .. {$end}\n";
+
+                try {
+                    $response = Http::asForm()->timeout(90)->post($queryUrl, $params);
+                } catch (Throwable $e) {
+                    echo "REQUEST_FAILED=" . $e->getMessage() . "\n";
+                    continue;
+                }
+
+                echo "http_status=" . $response->status() . "\n";
+                $body = trim($response->body());
+                if ($body === '') {
+                    echo "EMPTY_BODY\n";
+                    continue;
+                }
+
+                if (! str_starts_with($body, '<?xml')) {
+                    echo "NON_XML_RESPONSE_PREFIX=" . substr(preg_replace('/security_key=[^&\s]+/', 'security_key=REDACTED', $body), 0, 300) . "\n";
+                    continue;
+                }
+
+                $xml = simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NOCDATA);
+                if ($xml === false) {
+                    echo "XML_PARSE_FAILED\n";
+                    continue;
+                }
+
+                $txCount = 0;
+                $approved = 0;
+                foreach ($xml->transaction ?? [] as $tx) {
+                    $txCount++;
+                    $transactionId = trim((string) ($tx->transaction_id ?? ''));
+                    $orderId = trim((string) ($tx->order_id ?? ''));
+                    $txEmail = strtolower(trim((string) ($tx->email ?? '')));
+                    $first = trim((string) ($tx->first_name ?? ''));
+                    $last = trim((string) ($tx->last_name ?? ''));
+                    $amount = trim((string) ($tx->action->amount ?? $tx->amount ?? ''));
+                    $condition = trim((string) ($tx->condition ?? ''));
+
+                    echo "---\n";
+                    echo "transaction_id={$transactionId}\n";
+                    echo "order_id={$orderId}\n";
+                    echo "email={$txEmail}\n";
+                    echo "name={$first} {$last}\n";
+                    echo "condition={$condition}\n";
+                    echo "amount={$amount}\n";
+
+                    $i = 0;
+                    foreach ($tx->action ?? [] as $action) {
+                        $success = trim((string) ($action->success ?? ''));
+                        if ($success === '1') {
+                            $approved++;
+                        }
+                        echo "action[{$i}].type=" . trim((string) ($action->action_type ?? ''))
+                            . " success={$success}"
+                            . " code=" . trim((string) ($action->response_code ?? ''))
+                            . " text=" . trim((string) ($action->response_text ?? ''))
+                            . " date=" . trim((string) ($action->date ?? ''))
+                            . " amount=" . trim((string) ($action->amount ?? ''))
+                            . "\n";
+                        $i++;
+                    }
+                }
+
+                echo "transactions_found={$txCount}\n";
+                echo "successful_actions={$approved}\n";
+                if ($txCount === 0) {
+                    echo "NO_TRANSACTIONS\n";
+                }
+            }
+
+            if ($email !== '') {
+                echo "\n=== USA PAYMENTS RECURRING BY EMAIL SCAN ===\n";
+                try {
+                    $response = Http::asForm()->timeout(120)->post($queryUrl, [
+                        'security_key' => $securityKey,
+                        'report_type' => 'recurring',
+                    ]);
+                    $body = trim($response->body());
+                    $matches = 0;
+                    if (str_starts_with($body, '<?xml')) {
+                        $xml = simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NOCDATA);
+                        if ($xml !== false) {
+                            foreach ($xml->subscription ?? [] as $sub) {
+                                $subEmail = strtolower(trim((string) ($sub->email ?? '')));
+                                if ($subEmail !== $email) {
+                                    continue;
+                                }
+                                $matches++;
+                                echo "subscription_id=" . trim((string) ($sub->subscription_id ?? ''))
+                                    . " name=" . trim((string) ($sub->first_name ?? '')) . ' ' . trim((string) ($sub->last_name ?? ''))
+                                    . " plan=" . trim((string) ($sub->plan->plan_id ?? ''))
+                                    . " completed=" . trim((string) ($sub->completed_payments ?? ''))
+                                    . " attempted=" . trim((string) ($sub->attempted_payments ?? ''))
+                                    . " next=" . trim((string) ($sub->next_charge_date ?? ''))
+                                    . "\n";
+                            }
+                        }
+                    } else {
+                        echo "NON_XML_RECURRING_PREFIX=" . substr($body, 0, 200) . "\n";
+                    }
+                    echo "subscriptions_for_email={$matches}\n";
+                    if ($matches === 0) {
+                        echo "NO_SUBSCRIPTIONS_FOR_EMAIL\n";
+                    }
+                } catch (Throwable $e) {
+                    echo "RECURRING_SCAN_FAILED=" . $e->getMessage() . "\n";
+                }
+            }
+
+            echo "\nDONE\n";
+            PHP
