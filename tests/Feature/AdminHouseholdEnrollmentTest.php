@@ -312,7 +312,11 @@ class AdminHouseholdEnrollmentTest extends TestCase
             ->get(route('admin.household-enrollment.edit', $order))
             ->assertOk()
             ->assertSee('Editing unpaid package', false)
-            ->assertSee('Save changes', false);
+            ->assertSee('Save changes', false)
+            // Plan options are server-rendered so Alpine can keep the saved selection visible.
+            ->assertSee('value="'.$individual->id.'"', false)
+            ->assertSee('\u0022plan_id\u0022:\u0022'.$individual->id.'\u0022', false)
+            ->assertSee($individual->name, false);
 
         $this->actingAs($admin)
             ->post(route('admin.household-enrollment.draft.store'), [

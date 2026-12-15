@@ -167,7 +167,18 @@
                       taxExempt: {{ old('tax_exempt', $form['tax_exempt'] ?? false) ? 'true' : 'false' }},
                       discountAmount: @js(old('discount_amount', $form['discount_amount'] ?? '0')),
                       usaPaymentsEnabled: {{ $usaPaymentsEnabled ? 'true' : 'false' }},
-                      initialLines: @js(old('lines') ? null : ($form['lines'] ?? null)),
+                      initialLines: @js(
+                          old('lines')
+                              ? collect(old('lines'))->map(function ($line) {
+                                  return [
+                                      'plan_id' => (string) ($line['plan_id'] ?? ''),
+                                      'billing_interval' => (string) ($line['billing_interval'] ?? 'yearly'),
+                                      'auto_renew' => ! empty($line['auto_renew']),
+                                      'people' => $line['covered_people'] ?? $line['people'] ?? [],
+                                  ];
+                              })->values()->all()
+                              : ($form['lines'] ?? null)
+                      ),
                   })">
                 @csrf
                 @if ($editing)
@@ -272,13 +283,15 @@
                                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                     <div class="sm:col-span-2">
                                         <label class="block text-xs font-medium uppercase tracking-wide text-slate-500">Plan</label>
+                                        {{-- Options are Blade-rendered (not Alpine x-for). Alpine x-for inside
+                                             <select> fails to keep the selected plan visible after hydrate/save. --}}
                                         <select :name="'lines['+lineIndex+'][plan_id]'" x-model="line.plan_id" required
                                                 @change="onPlanChange(line)"
                                                 class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
                                             <option value="">Select plan</option>
-                                            <template x-for="plan in Object.values(planMeta)" :key="plan.id">
-                                                <option :value="String(plan.id)" x-text="plan.label"></option>
-                                            </template>
+                                            @foreach ($planMeta as $planId => $plan)
+                                                <option value="{{ $planId }}">{{ $plan['label'] ?? $plan['name'] ?? ('Plan #'.$planId) }}</option>
+                                            @endforeach
                                         </select>
                                     </div>
                                     <div>
@@ -512,25 +525,30 @@
                     if (! Array.isArray(rawLines) || rawLines.length === 0) {
                         return [blankLine()];
                     }
-                    return rawLines.map((line) => ({
-                        key: uid(),
-                        plan_id: String(line.plan_id || ''),
-                        billing_interval: line.billing_interval || 'yearly',
-                        auto_renew: line.auto_renew !== false,
-                        people: (Array.isArray(line.people) && line.people.length
+                    return rawLines.map((line) => {
+                        const peopleSource = Array.isArray(line.people) && line.people.length
                             ? line.people
-                            : [{ first_name: '', last_name: '', date_of_birth: '', relationship: 'primary', role: 'primary' }]
-                        ).map((person) => ({
+                            : (Array.isArray(line.covered_people) && line.covered_people.length
+                                ? line.covered_people
+                                : [{ first_name: '', last_name: '', date_of_birth: '', relationship: 'primary', role: 'primary' }]);
+
+                        return {
                             key: uid(),
-                            first_name: person.first_name || '',
-                            last_name: person.last_name || '',
-                            date_of_birth: person.date_of_birth || '',
-                            relationship: person.relationship || person.role || 'primary',
-                            role: person.role || person.relationship || 'primary',
-                            ageError: '',
-                            dobTouched: false,
-                        })),
-                    }));
+                            plan_id: String(line.plan_id || ''),
+                            billing_interval: line.billing_interval || 'yearly',
+                            auto_renew: line.auto_renew !== false && line.auto_renew !== '0' && line.auto_renew !== 0,
+                            people: peopleSource.map((person) => ({
+                                key: uid(),
+                                first_name: person.first_name || '',
+                                last_name: person.last_name || '',
+                                date_of_birth: person.date_of_birth || '',
+                                relationship: person.relationship || person.role || 'primary',
+                                role: person.role || person.relationship || 'primary',
+                                ageError: '',
+                                dobTouched: false,
+                            })),
+                        };
+                    });
                 };
 
                 return {

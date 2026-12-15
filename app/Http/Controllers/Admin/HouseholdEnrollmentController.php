@@ -67,7 +67,7 @@ class HouseholdEnrollmentController extends Controller
 
         $planMeta = $plans->mapWithKeys(function (Plan $plan) {
             return [(string) $plan->id => [
-                'id' => $plan->id,
+                'id' => (string) $plan->id,
                 'name' => $plan->name,
                 'code' => $plan->code,
                 'category' => $plan->category,
