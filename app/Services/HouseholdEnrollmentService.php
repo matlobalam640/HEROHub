@@ -434,6 +434,7 @@ class HouseholdEnrollmentService
 
         $anyAutoRenew = $order->lines->contains(fn (HouseholdOrderLine $line) => $line->auto_renew);
         $gateway = app(UsaPaymentsSubscriptionService::class);
+        $billing = $this->gatewayBillingFromAddress($billingAddress);
 
         if ($anyAutoRenew) {
             $response = $gateway->addSubscription(
@@ -445,6 +446,7 @@ class HouseholdEnrollmentService
                 amount: (float) $order->total_amount,
                 tax: (float) $order->tax_amount,
                 description: 'Household package '.$order->reference,
+                billing: $billing,
             );
         } else {
             $response = $gateway->sale(
@@ -456,17 +458,20 @@ class HouseholdEnrollmentService
                 tax: (float) $order->tax_amount,
                 description: 'Household package '.$order->reference,
                 orderId: $order->reference,
+                billing: $billing,
             );
         }
 
         $parsed = $response->getParsedResponse();
         if (! $response->isApproved()) {
+            $gatewayText = trim((string) ($parsed['responsetext'] ?? ''));
             Log::warning('Household USA Payments declined.', [
                 'reference' => $order->reference,
                 'response_code' => $parsed['response_code'] ?? null,
+                'responsetext' => $gatewayText !== '' ? $gatewayText : null,
             ]);
             throw ValidationException::withMessages([
-                'payment' => $parsed['response_code_text'] ?: 'Payment was declined. Please check your card details and try again.',
+                'payment' => $this->formatGatewayDeclineMessage($parsed),
             ]);
         }
 
@@ -848,6 +853,56 @@ class HouseholdEnrollmentService
         $user->assignRole('customer');
 
         return [$user, true];
+    }
+
+    /**
+     * Map guest checkout billing fields onto USA Payments / NMI sale parameters.
+     *
+     * @param  array<string, mixed>  $billingAddress
+     * @return array{
+     *     phone?: ?string,
+     *     company?: ?string,
+     *     address1?: ?string,
+     *     city?: ?string,
+     *     state?: ?string,
+     *     zip?: ?string,
+     *     country?: ?string
+     * }
+     */
+    private function gatewayBillingFromAddress(array $billingAddress): array
+    {
+        return [
+            'phone' => isset($billingAddress['phone']) ? trim((string) $billingAddress['phone']) ?: null : null,
+            'company' => isset($billingAddress['company']) ? trim((string) $billingAddress['company']) ?: null : null,
+            'address1' => isset($billingAddress['street']) ? trim((string) $billingAddress['street']) ?: null : null,
+            'city' => isset($billingAddress['city']) ? trim((string) $billingAddress['city']) ?: null : null,
+            'state' => isset($billingAddress['state']) ? trim((string) $billingAddress['state']) ?: null : null,
+            'zip' => isset($billingAddress['zip_code']) ? trim((string) $billingAddress['zip_code']) ?: null : null,
+            'country' => isset($billingAddress['country']) ? trim((string) $billingAddress['country']) ?: null : null,
+        ];
+    }
+
+    /**
+     * Prefer the gateway's raw responsetext when it adds detail beyond the mapped code label.
+     *
+     * @param  array<string, mixed>  $parsed
+     */
+    private function formatGatewayDeclineMessage(array $parsed): string
+    {
+        $codeText = trim((string) ($parsed['response_code_text'] ?? ''));
+        $rawText = trim((string) ($parsed['responsetext'] ?? ''));
+
+        if ($rawText !== '' && strcasecmp($rawText, $codeText) !== 0) {
+            if ($codeText !== '') {
+                return $codeText.': '.$rawText;
+            }
+
+            return $rawText;
+        }
+
+        return $codeText !== ''
+            ? $codeText
+            : 'Payment was declined. Please check your card details and try again.';
     }
 
     /**
