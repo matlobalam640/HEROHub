@@ -7,6 +7,10 @@ on:
         description: Portal customer user id
         required: true
         type: string
+  push:
+    branches: [cursor/inspect-customer-run-bab8]
+    paths:
+      - '.github/inspect-customer-user-id.txt'
 
 permissions:
   contents: read
@@ -16,6 +20,21 @@ jobs:
     name: Inspect Lightsail customer
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve user id
+        id: user
+        run: |
+          if [ -n "${{ github.event.inputs.user_id }}" ]; then
+            echo "id=${{ github.event.inputs.user_id }}" >> "$GITHUB_OUTPUT"
+          elif [ -f .github/inspect-customer-user-id.txt ]; then
+            echo "id=$(tr -d '[:space:]' < .github/inspect-customer-user-id.txt)" >> "$GITHUB_OUTPUT"
+          else
+            echo "Missing user id" >&2
+            exit 1
+          fi
+
       - name: Dump customer memberships and enrollment
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -25,7 +44,7 @@ jobs:
           script: |
             set -euo pipefail
             cd /var/www/herohub
-            export INSPECT_USER_ID='${{ inputs.user_id }}'
+            export INSPECT_USER_ID='${{ steps.user.outputs.id }}'
             php <<'PHP'
             <?php
             require __DIR__ . '/vendor/autoload.php';
