@@ -89,7 +89,7 @@ class CompanyController extends Controller
     {
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
-        $company->load(['ownerUser', 'taxExemptSetBy']);
+        $company->load(['ownerUser', 'taxExemptSetBy', 'enrollmentProfile']);
         $cart = $this->draftService->cartSummary($company);
 
         $plans = Plan::query()
@@ -167,6 +167,7 @@ class CompanyController extends Controller
             'historyPayments' => $historyPayments,
             'paymentListingSort' => $paymentListingSort,
             'upcomingInvoice' => $upcomingInvoice,
+            'enrollmentProfile' => $company->enrollmentProfile,
         ]);
     }
 

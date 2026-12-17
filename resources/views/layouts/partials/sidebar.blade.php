@@ -354,6 +354,15 @@
                     </li>
                     @if(auth()->user()->hasAnyRole(['admin', 'dispatch']))
                     <li class="sidebar-menu-item">
+                        <a href="{{ route('admin.enrollment-data.index') }}"
+                           class="sidebar-link group {{ request()->routeIs('admin.enrollment-data.*') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('admin.enrollment-data.*')) aria-current="page" data-nav-active @endif
+                           title="Browse walk-in, household, org leads, and submitted enrollment forms">
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-inbox fa-fw" aria-hidden="true"></i></span>
+                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Enrollment data</span>
+                        </a>
+                    </li>
+                    <li class="sidebar-menu-item">
                         <a href="{{ route('admin.enrollment.index') }}"
                            class="sidebar-link group {{ request()->routeIs('admin.enrollment.*') ? 'sidebar-link-active' : '' }}"
                            @if(request()->routeIs('admin.enrollment.*')) aria-current="page" data-nav-active @endif
