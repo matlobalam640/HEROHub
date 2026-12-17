@@ -91,13 +91,64 @@ class EnrollmentDataOnDetailTest extends TestCase
             ->assertSee('O+', false)
             ->assertSee('id="enrollment-form-'.$membership->id.'"', false)
             ->assertSee('Walk-in / retail', false)
-            ->assertSee('openPanel(\'enrollment\')', false);
+            ->assertSee('openPanel(\'enrollment\')', false)
+            ->assertSee('Open membership', false)
+            ->assertDontSee('Pending enrollment', false);
 
         $this->actingAs($admin)
             ->get(route('portal.membership.show', $membership))
             ->assertOk()
             ->assertSee('Submitted coverage form', false)
             ->assertSee('Sam Contact', false);
+    }
+
+    public function test_customer_enrollment_shows_pending_when_form_not_submitted(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'Pending Member',
+            'email' => 'pending.member@example.test',
+        ]);
+        $customer->assignRole('customer');
+
+        $plan = Plan::create([
+            'code' => 'PEND-01',
+            'name' => 'Pending Plan',
+            'category' => 'retail',
+            'billing_interval' => 'yearly',
+            'price' => 199,
+            'currency' => 'USD',
+            'active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $membership = Membership::query()->create([
+            'plan_id' => $plan->id,
+            'account_user_id' => $customer->id,
+            'membership_number' => 'HERO-PEND-1',
+            'status' => Membership::STATUS_PENDING_ENROLLMENT,
+            'enrollment_submitted_at' => null,
+            'paid_at' => now(),
+            'payment_total_amount' => 219.00,
+        ]);
+
+        MembershipCoverageProfile::query()->create([
+            'membership_id' => $membership->id,
+            'occupation' => 'Engineer',
+            'blood_type' => 'A+',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', ['user' => $customer, 'panel' => 'enrollment']))
+            ->assertOk()
+            ->assertSee('Pending enrollment', false)
+            ->assertSee('awaiting coverage submit', false)
+            ->assertSee('Awaiting member to finish', false)
+            ->assertSee('HERO-PEND-1', false)
+            ->assertSee('Draft', false)
+            ->assertSee('Engineer', false);
     }
 
     public function test_company_detail_shows_enrollment_data_tab_with_form_and_org_lead(): void

@@ -129,100 +129,142 @@
     $statusTone = $membership?->enrollment_submitted_at
         ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
         : ($hasAny ? 'bg-amber-50 text-amber-900 ring-amber-200' : 'bg-slate-100 text-slate-600 ring-slate-200');
+
+    $extraSections = collect([
+        'Health questionnaire' => ['icon' => 'fa-clipboard-list', 'data' => $questionnaire],
+        'Trip details' => ['icon' => 'fa-plane', 'data' => $tripDetails],
+        'Travel preferences' => ['icon' => 'fa-suitcase', 'data' => $travelPrefs],
+    ])->filter(fn ($meta) => $meta['data']->isNotEmpty());
+
+    $openSections = [];
+    foreach ($sections as $label => $section) {
+        if ($section['fields']->isNotEmpty()) {
+            $openSections[] = $label;
+        }
+    }
+    if ($flags->isNotEmpty()) {
+        $openSections[] = 'Medical condition flags';
+    }
+    // Keep long questionnaire/trip sections collapsed by default for density.
 @endphp
 
-<div id="{{ $anchorId }}" @class([
-    'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm',
-    'membership-show-panel' => ! $compact,
-])>
-    <div class="border-b border-slate-100 bg-gradient-to-r from-slate-50 via-white to-[color:var(--hero-primary-soft)]/40 px-5 py-4 sm:px-6">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="text-sm font-semibold text-slate-900">{{ $panelTitle }}</h3>
-                    <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 {{ $statusTone }}">
-                        {{ $statusLabel }}
-                    </span>
-                </div>
-                <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-                    @if ($membership)
-                        <span class="font-mono font-semibold text-slate-700">{{ $membership->membership_number }}</span>
-                        @if ($membership->plan?->name)
-                            <span class="text-slate-300" aria-hidden="true">·</span>
-                            <span>{{ $membership->plan->name }}</span>
-                        @endif
+<div
+    id="{{ $anchorId }}"
+    @class([
+        'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm',
+        'membership-show-panel' => ! $compact,
+    ])
+    x-data="{
+        open: @js(array_values($openSections)),
+        toggle(name) {
+            if (this.open.includes(name)) {
+                this.open = this.open.filter((item) => item !== name);
+            } else {
+                this.open = [...this.open, name];
+            }
+        },
+        isOpen(name) {
+            return this.open.includes(name);
+        },
+    }"
+>
+    <div class="border-b border-slate-100 bg-slate-50/80 px-4 py-3 sm:px-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h3 class="text-sm font-semibold text-slate-900">{{ $panelTitle }}</h3>
+                <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 {{ $statusTone }}">
+                    {{ $statusLabel }}
+                </span>
+                @if ($membership)
+                    <span class="font-mono text-[11px] font-semibold text-slate-600">{{ $membership->membership_number }}</span>
+                    @if ($membership->plan?->name)
+                        <span class="text-xs text-slate-500">{{ $membership->plan->name }}</span>
                     @endif
-                    @if ($membership?->enrollment_submitted_at)
-                        <span class="text-slate-300" aria-hidden="true">·</span>
-                        <span>{{ $membership->enrollment_submitted_at->format('M j, Y g:i A') }}</span>
-                    @endif
-                </div>
+                @endif
+                @if ($membership?->enrollment_submitted_at)
+                    <span class="text-xs text-slate-500">{{ $membership->enrollment_submitted_at->format('M j, Y g:i A') }}</span>
+                @elseif ($hasAny && ! $membership?->enrollment_submitted_at)
+                    <span class="text-xs font-medium text-amber-800">Awaiting member to finish &amp; submit</span>
+                @endif
             </div>
             @if ($compact && $membership)
                 <a
                     href="{{ route('portal.membership.show', $membership) }}#enrollment-form"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-[color:var(--hero-primary)]/30 hover:text-[color:var(--hero-primary)]"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:text-[color:var(--hero-primary)]"
                 >
                     Open membership
-                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px] opacity-70" aria-hidden="true"></i>
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-70" aria-hidden="true"></i>
                 </a>
             @endif
         </div>
     </div>
 
     @if (! $hasAny)
-        <div class="px-6 py-10 text-center">
-            <div class="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-                <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
-            </div>
-            <p class="mt-3 text-sm font-medium text-slate-700">No coverage form yet</p>
-            <p class="mt-1 text-xs text-slate-500">The member has not submitted coverage information.</p>
+        <div class="px-4 py-6 text-center">
+            <p class="text-sm font-medium text-slate-700">No coverage form yet</p>
+            <p class="mt-0.5 text-xs text-slate-500">The member has not submitted coverage information.</p>
         </div>
     @else
-        <div class="space-y-4 p-4 sm:p-5">
+        <div class="divide-y divide-slate-100">
             @foreach ($sections as $sectionLabel => $section)
                 @continue($section['fields']->isEmpty())
-                <section class="rounded-xl border border-slate-200/80 bg-slate-50/60">
-                    <div class="flex items-center gap-2 border-b border-slate-200/70 px-4 py-2.5">
-                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[color:var(--hero-primary)] shadow-sm ring-1 ring-slate-200/80">
-                            <i class="fa-solid {{ $section['icon'] }} text-[11px]" aria-hidden="true"></i>
+                <section>
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between gap-2 bg-white px-4 py-2 text-left hover:bg-slate-50/80 sm:px-5"
+                        @click="toggle(@js($sectionLabel))"
+                        :aria-expanded="isOpen(@js($sectionLabel)).toString()"
+                    >
+                        <span class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            <i class="fa-solid {{ $section['icon'] }} w-3.5 text-[10px] text-[color:var(--hero-primary)]" aria-hidden="true"></i>
+                            {{ $sectionLabel }}
+                            <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-slate-500">{{ $section['fields']->count() }}</span>
                         </span>
-                        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-600">{{ $sectionLabel }}</h4>
-                    </div>
-                    <div class="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-                        @foreach ($section['fields'] as $label => $value)
-                            <div @class([
-                                'rounded-lg bg-white px-3 py-2.5 ring-1 ring-slate-200/70',
-                                'sm:col-span-2 lg:col-span-3' => in_array($label, ['Mailing address', 'Notes', 'Other medical info', 'Chronic conditions', 'Allergies'], true),
-                            ])>
-                                <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ $label }}</div>
-                                <div class="mt-1 text-sm font-medium leading-snug text-slate-900 whitespace-pre-wrap">
-                                    @if (in_array($label, ['Photo ID on file', 'Passport on file'], true) && $value === 'Yes')
-                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                                            <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
-                                            Yes
-                                        </span>
-                                    @else
-                                        {{ $value }}
-                                    @endif
+                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-500 transition-transform" :class="isOpen(@js($sectionLabel)) ? 'rotate-180' : ''" aria-hidden="true"></i>
+                    </button>
+                    <div x-show="isOpen(@js($sectionLabel))" x-cloak class="border-t border-slate-100 bg-white px-4 pb-2.5 pt-1 sm:px-5">
+                        <dl class="grid gap-x-6 sm:grid-cols-2">
+                            @foreach ($section['fields'] as $label => $value)
+                                <div @class([
+                                    'flex items-baseline justify-between gap-3 border-b border-slate-50 py-1.5 last:border-b-0',
+                                    'sm:col-span-2' => in_array($label, ['Mailing address', 'Notes', 'Other medical info', 'Chronic conditions', 'Allergies'], true),
+                                ])>
+                                    <dt class="shrink-0 text-[11px] font-medium text-slate-500">{{ $label }}</dt>
+                                    <dd class="text-right text-xs font-semibold leading-snug text-slate-900 whitespace-pre-wrap">
+                                        @if (in_array($label, ['Photo ID on file', 'Passport on file'], true) && $value === 'Yes')
+                                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                                                <i class="fa-solid fa-check text-[9px]" aria-hidden="true"></i>
+                                                Yes
+                                            </span>
+                                        @else
+                                            {{ $value }}
+                                        @endif
+                                    </dd>
                                 </div>
-                            </div>
-                        @endforeach
+                            @endforeach
+                        </dl>
                     </div>
                 </section>
             @endforeach
 
             @if ($flags->isNotEmpty())
-                <section class="rounded-xl border border-slate-200/80 bg-slate-50/60">
-                    <div class="flex items-center gap-2 border-b border-slate-200/70 px-4 py-2.5">
-                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[color:var(--hero-primary)] shadow-sm ring-1 ring-slate-200/80">
-                            <i class="fa-solid fa-flag text-[11px]" aria-hidden="true"></i>
+                <section>
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between gap-2 bg-white px-4 py-2 text-left hover:bg-slate-50/80 sm:px-5"
+                        @click="toggle('Medical condition flags')"
+                        :aria-expanded="isOpen('Medical condition flags').toString()"
+                    >
+                        <span class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            <i class="fa-solid fa-flag w-3.5 text-[10px] text-[color:var(--hero-primary)]" aria-hidden="true"></i>
+                            Medical condition flags
+                            <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-slate-500">{{ $flags->count() }}</span>
                         </span>
-                        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-600">Medical condition flags</h4>
-                    </div>
-                    <div class="flex flex-wrap gap-2 p-4">
+                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-500 transition-transform" :class="isOpen('Medical condition flags') ? 'rotate-180' : ''" aria-hidden="true"></i>
+                    </button>
+                    <div x-show="isOpen('Medical condition flags')" x-cloak class="flex flex-wrap gap-1.5 border-t border-slate-100 px-4 py-2 sm:px-5">
                         @foreach ($flags as $flag)
-                            <span class="inline-flex items-center rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 ring-1 ring-slate-200">
+                            <span class="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
                                 {{ $flag }}
                             </span>
                         @endforeach
@@ -230,34 +272,38 @@
                 </section>
             @endif
 
-            @foreach ([
-                'Health questionnaire' => ['icon' => 'fa-clipboard-list', 'data' => $questionnaire],
-                'Trip details' => ['icon' => 'fa-plane', 'data' => $tripDetails],
-                'Travel preferences' => ['icon' => 'fa-suitcase', 'data' => $travelPrefs],
-            ] as $sectionLabel => $meta)
-                @continue($meta['data']->isEmpty())
-                <section class="rounded-xl border border-slate-200/80 bg-slate-50/60">
-                    <div class="flex items-center gap-2 border-b border-slate-200/70 px-4 py-2.5">
-                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[color:var(--hero-primary)] shadow-sm ring-1 ring-slate-200/80">
-                            <i class="fa-solid {{ $meta['icon'] }} text-[11px]" aria-hidden="true"></i>
+            @foreach ($extraSections as $sectionLabel => $meta)
+                <section>
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between gap-2 bg-white px-4 py-2 text-left hover:bg-slate-50/80 sm:px-5"
+                        @click="toggle(@js($sectionLabel))"
+                        :aria-expanded="isOpen(@js($sectionLabel)).toString()"
+                    >
+                        <span class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            <i class="fa-solid {{ $meta['icon'] }} w-3.5 text-[10px] text-[color:var(--hero-primary)]" aria-hidden="true"></i>
+                            {{ $sectionLabel }}
+                            <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-slate-500">{{ $meta['data']->count() }}</span>
                         </span>
-                        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-600">{{ $sectionLabel }}</h4>
-                    </div>
-                    <div class="grid gap-3 p-4 sm:grid-cols-2">
-                        @foreach ($meta['data'] as $key => $value)
-                            <div class="rounded-lg bg-white px-3 py-2.5 ring-1 ring-slate-200/70">
-                                <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                                    {{ \Illuminate\Support\Str::of((string) $key)->replace('_', ' ')->title() }}
+                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-500 transition-transform" :class="isOpen(@js($sectionLabel)) ? 'rotate-180' : ''" aria-hidden="true"></i>
+                    </button>
+                    <div x-show="isOpen(@js($sectionLabel))" x-cloak class="border-t border-slate-100 px-4 pb-2.5 pt-1 sm:px-5">
+                        <dl class="grid gap-x-6 sm:grid-cols-2">
+                            @foreach ($meta['data'] as $key => $value)
+                                <div class="flex items-baseline justify-between gap-3 border-b border-slate-50 py-1.5 last:border-b-0">
+                                    <dt class="shrink-0 text-[11px] font-medium text-slate-500">
+                                        {{ \Illuminate\Support\Str::of((string) $key)->replace('_', ' ')->title() }}
+                                    </dt>
+                                    <dd class="text-right text-xs font-semibold text-slate-900">
+                                        @if (is_array($value))
+                                            {{ collect($value)->filter()->implode(', ') }}
+                                        @else
+                                            {{ $value }}
+                                        @endif
+                                    </dd>
                                 </div>
-                                <div class="mt-1 text-sm font-medium text-slate-900">
-                                    @if (is_array($value))
-                                        {{ collect($value)->filter()->implode(', ') }}
-                                    @else
-                                        {{ $value }}
-                                    @endif
-                                </div>
-                            </div>
-                        @endforeach
+                            @endforeach
+                        </dl>
                     </div>
                 </section>
             @endforeach
