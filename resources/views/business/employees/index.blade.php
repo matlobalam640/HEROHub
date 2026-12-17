@@ -111,18 +111,34 @@
                                     {{ $m->plan?->portalSelectLabel() ?? $m->plan?->name ?? '—' }}
                                 </td>
                                 <td class="px-4 py-3">
-                                    <form method="POST" action="{{ route('business.employees.status', $m) }}">
+                                    <div class="mb-1.5">@include('portal.partials.membership-status-badge', ['status' => $m->status])</div>
+                                    @if ($m->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT)
+                                        <div class="text-[11px] text-amber-800">Awaiting employee form</div>
+                                    @endif
+                                    <form method="POST" action="{{ route('business.employees.status', $m) }}" class="mt-1.5">
                                         @csrf
                                         @method('PATCH')
                                         <select name="status" class="rounded-lg border-slate-300 text-xs" onchange="this.form.submit()">
-                                            @foreach(['active','inactive','expired','cancelled'] as $st)
-                                                <option value="{{ $st }}" @selected($m->status === $st)>{{ ucfirst($st) }}</option>
+                                            @foreach(['pending_enrollment','pending_activation','scheduled','active','inactive','expired','cancelled'] as $st)
+                                                <option value="{{ $st }}" @selected($m->status === $st)>{{ str_replace('_', ' ', ucfirst($st)) }}</option>
                                             @endforeach
                                         </select>
                                     </form>
                                 </td>
                                 <td class="px-4 py-3 text-right">
                                     <div class="flex flex-col items-end gap-2">
+                                        @if ($m->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT && ! $m->enrollment_submitted_at)
+                                            <form method="POST" action="{{ route('business.employees.send-enrollment', $m) }}">
+                                                @csrf
+                                                <button
+                                                    type="submit"
+                                                    class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-950 shadow-sm hover:border-amber-300"
+                                                >
+                                                    <i class="fa-solid fa-paper-plane text-amber-700" aria-hidden="true"></i>
+                                                    Send enrollment form
+                                                </button>
+                                            </form>
+                                        @endif
                                         <a
                                             href="{{ route('business.employees.edit', $m) }}"
                                             class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:border-hero-primary hover:text-hero-primary"

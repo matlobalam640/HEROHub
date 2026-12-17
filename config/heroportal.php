@@ -85,6 +85,16 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | HR employee enrollment links
+    |--------------------------------------------------------------------------
+    |
+    | Private guest form links issued by HR. A new link revokes the previous one.
+    |
+    */
+    'employee_enrollment_link_ttl_days' => (int) env('HERO_EMPLOYEE_ENROLLMENT_LINK_TTL_DAYS', 14),
+
+    /*
+    |--------------------------------------------------------------------------
     | Website/payment-gateway → portal webhook
     |--------------------------------------------------------------------------
     |

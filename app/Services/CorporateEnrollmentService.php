@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Member;
 use App\Models\Membership;
 use App\Models\Plan;
+use App\Services\MembershipLifecycleService;
 use App\Support\CompanyEnrollmentKind;
 use App\Support\CorporateEnrollmentRequirement;
 use Illuminate\Support\Str;
@@ -49,11 +50,13 @@ class CorporateEnrollmentService
                     'account_user_id' => null,
                     'company_id' => $company->id,
                     'partner_id' => null,
-                    'coverage_starts_on' => now(),
-                    'coverage_ends_on' => now()->addYear(),
+                    'coverage_starts_on' => null,
+                    'coverage_ends_on' => null,
                     'auto_renew' => true,
-                    'status' => 'active',
+                    'status' => Membership::STATUS_PENDING_ENROLLMENT,
+                    'billing_provider' => 'company',
                 ]);
+                app(MembershipLifecycleService::class)->markPaid($membership);
 
                 Member::create([
                     'membership_id' => $membership->id,

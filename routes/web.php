@@ -14,6 +14,7 @@ use App\Http\Controllers\GuestCompanyInvoicePaymentController;
 use App\Http\Controllers\PublicOrganizationEnrollmentController;
 use App\Http\Controllers\Admin\HouseholdEnrollmentController;
 use App\Http\Controllers\Admin\WalkInEnrollmentController;
+use App\Http\Controllers\GuestEmployeeEnrollmentController;
 use App\Http\Controllers\GuestHouseholdPaymentController;
 use App\Http\Controllers\Admin\PlanManageController;
 use App\Http\Controllers\Admin\UserManagementController;
@@ -97,6 +98,13 @@ Route::prefix('pay/company')->name('company.pay.')->group(function () {
 Route::get('/newsletters/unsubscribe', NewsletterUnsubscribeController::class)
     ->middleware('throttle:30,1')
     ->name('newsletters.unsubscribe');
+
+// Guest employee enrollment links (HR-issued private forms)
+Route::prefix('enroll/employee')->name('employee.enrollment.')->middleware('throttle:60,1')->group(function () {
+    Route::get('/{token}/success', [GuestEmployeeEnrollmentController::class, 'success'])->name('success');
+    Route::get('/{token}', [GuestEmployeeEnrollmentController::class, 'show'])->name('show');
+    Route::put('/{token}', [GuestEmployeeEnrollmentController::class, 'update'])->name('update');
+});
 
 // Public Small Business / Corporate enrollment (website CTA)
 Route::prefix('enroll/organization')->name('public.organization-enrollment.')->group(function () {
@@ -229,6 +237,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/employees/{membership}/card.pdf', [EmployeeController::class, 'downloadCard'])->name('employees.card-pdf');
         Route::delete('/employees/{membership}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
         Route::patch('/employees/{membership}/status', [EmployeeController::class, 'updateStatus'])->name('employees.status');
+        Route::post('/employees/{membership}/send-enrollment', [EmployeeController::class, 'sendEnrollmentForm'])
+            ->name('employees.send-enrollment');
 
         Route::get('/billing', [BillingController::class, 'edit'])->name('billing.edit');
         Route::patch('/billing', [BillingController::class, 'update'])->name('billing.update');

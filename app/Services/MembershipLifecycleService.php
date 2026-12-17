@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mail\Membership\MemberNoticeMail;
 use App\Mail\Membership\UserMembershipEventMail;
 use App\Models\Membership;
 use App\Models\User;
@@ -78,7 +79,7 @@ class MembershipLifecycleService
      */
     public function markEnrollmentSubmitted(Membership $membership, ?CarbonInterface $preferredStart = null): Membership
     {
-        $membership->loadMissing(['plan', 'accountUser', 'members', 'dependents', 'coverageProfile']);
+        $membership->loadMissing(['plan', 'accountUser', 'members', 'dependents', 'coverageProfile', 'company']);
 
         if (! CoverageProfileRequirement::isComplete($membership)) {
             return $membership;
@@ -136,7 +137,7 @@ class MembershipLifecycleService
                 : null,
         ])->save();
 
-        $fresh = $membership->fresh(['plan', 'accountUser', 'members', 'dependents']);
+        $fresh = $membership->fresh(['plan', 'accountUser', 'members', 'dependents', 'company']);
 
         if ($wasFirstSubmission) {
             $this->sendEnrollmentConfirmationEmail($fresh);
@@ -400,13 +401,50 @@ class MembershipLifecycleService
 
     private function sendEnrollmentConfirmationEmail(Membership $membership): void
     {
+        $enrolled = $membership->enrollment_submitted_at;
+        $start = $membership->activation_scheduled_at ?? $membership->coverage_starts_on;
+        $detailLines = [
+            'Enrollment Date: '.($enrolled?->format('M j, Y g:i A') ?? '—'),
+            'Coverage Start Date: '.($start?->format('M j, Y g:i A') ?? '—'),
+            'Membership Status: '.$this->statusLabel((string) $membership->status),
+            'Waiting Period: '.self::WAITING_HOURS.' Hours',
+            'Payment alone did not activate coverage. Coverage begins after the waiting period'
+                .(
+                    $membership->status === Membership::STATUS_SCHEDULED
+                        ? ' and your selected future start date.'
+                        : '.'
+                ),
+            'HERO 24/7 EMERGENCY DISPATCH',
+            'Short code: '.self::dispatchShortCode(),
+            'Natcom: '.self::dispatchNatcom(),
+            'Digicel: '.self::dispatchDigicel(),
+            ...(self::memberWhatsappGroupUrl()
+                ? ['WhatsApp security alerts: '.self::memberWhatsappGroupUrl()]
+                : []),
+        ];
+
+        if ($membership->company_id && ! $membership->accountUser) {
+            $this->queueMemberNotice(
+                membership: $membership,
+                subjectLine: 'Welcome to HERO — enrollment successful',
+                headline: 'Enrollment successfully completed — welcome to HERO Client Rescue S.A.!',
+                detailLines: array_values(array_filter([
+                    $membership->company?->name ? 'Organization: '.$membership->company->name : null,
+                    ...$detailLines,
+                ])),
+                actionUrl: null,
+                actionLabel: null,
+                footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately. Save our numbers. For plan changes, contact your HR administrator.',
+                includeMemberWelcome: true,
+            );
+
+            return;
+        }
+
         $user = $membership->accountUser;
         if (! $user?->email) {
             return;
         }
-
-        $enrolled = $membership->enrollment_submitted_at;
-        $start = $membership->activation_scheduled_at ?? $membership->coverage_starts_on;
 
         Mail::to($user->email)->queue(new UserMembershipEventMail(
             user: $user,
@@ -414,25 +452,7 @@ class MembershipLifecycleService
             headline: 'Enrollment successfully completed — welcome to HERO Client Rescue S.A.!',
             membershipNumber: $membership->membership_number,
             planName: $membership->plan?->name,
-            detailLines: [
-                'Enrollment Date: '.($enrolled?->format('M j, Y g:i A') ?? '—'),
-                'Coverage Start Date: '.($start?->format('M j, Y g:i A') ?? '—'),
-                'Membership Status: '.$this->statusLabel((string) $membership->status),
-                'Waiting Period: '.self::WAITING_HOURS.' Hours',
-                'Payment alone did not activate coverage. Coverage begins after the waiting period'
-                    .(
-                        $membership->status === Membership::STATUS_SCHEDULED
-                            ? ' and your selected future start date.'
-                            : '.'
-                    ),
-                'HERO 24/7 EMERGENCY DISPATCH',
-                'Short code: '.self::dispatchShortCode(),
-                'Natcom: '.self::dispatchNatcom(),
-                'Digicel: '.self::dispatchDigicel(),
-                ...(self::memberWhatsappGroupUrl()
-                    ? ['WhatsApp security alerts: '.self::memberWhatsappGroupUrl()]
-                    : []),
-            ],
+            detailLines: $detailLines,
             actionUrl: route('customer.membership', [], true),
             actionLabel: 'Open membership portal',
             footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately. Save our numbers and join the WhatsApp group for security updates.',
@@ -442,12 +462,7 @@ class MembershipLifecycleService
 
     public function sendActivationEmail(Membership $membership): void
     {
-        $user = $membership->accountUser;
-        if (! $user?->email) {
-            return;
-        }
-
-        $membership->loadMissing(['plan', 'members', 'dependents']);
+        $membership->loadMissing(['plan', 'members', 'dependents', 'company', 'accountUser']);
         $covered = $membership->members
             ->map(fn ($m) => trim($m->first_name.' '.$m->last_name))
             ->filter()
@@ -460,25 +475,54 @@ class MembershipLifecycleService
             $covered[] = trim($dep->first_name.' '.$dep->last_name);
         }
 
+        $detailLines = [
+            'Coverage Start Date: '.($membership->coverage_starts_on?->format('M j, Y') ?? '—'),
+            'Coverage Expiration Date: '.($membership->coverage_ends_on?->format('M j, Y') ?? '—'),
+            'Covered Members: '.(count($covered) ? implode(', ', $covered) : '—'),
+            'HERO 24/7 EMERGENCY DISPATCH',
+            'Short code: '.self::dispatchShortCode(),
+            'Natcom: '.self::dispatchNatcom(),
+            'Digicel: '.self::dispatchDigicel(),
+            'Please save these numbers and share them with all covered family members.',
+            ...(self::memberWhatsappGroupUrl()
+                ? ['WhatsApp security alerts: '.self::memberWhatsappGroupUrl()]
+                : []),
+        ];
+
+        if ($membership->company_id && ! $membership->accountUser) {
+            $this->queueMemberNotice(
+                membership: $membership,
+                subjectLine: 'Your HERO Client Rescue Membership Is Now ACTIVE!',
+                headline: 'Your membership coverage is now officially ACTIVE!',
+                detailLines: array_values(array_filter([
+                    $membership->company?->name ? 'Organization: '.$membership->company->name : null,
+                    ...$detailLines,
+                ])),
+                actionUrl: null,
+                actionLabel: null,
+                footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately. For plan changes, contact your HR administrator.',
+                includeMemberWelcome: true,
+            );
+
+            $membership->forceFill([
+                'activation_email_sent_at' => now(),
+            ])->save();
+
+            return;
+        }
+
+        $user = $membership->accountUser;
+        if (! $user?->email) {
+            return;
+        }
+
         Mail::to($user->email)->queue(new UserMembershipEventMail(
             user: $user,
             subjectLine: 'Your HERO Client Rescue Membership Is Now ACTIVE!',
             headline: 'Your membership coverage is now officially ACTIVE!',
             membershipNumber: $membership->membership_number,
             planName: $membership->plan?->name,
-            detailLines: [
-                'Coverage Start Date: '.($membership->coverage_starts_on?->format('M j, Y') ?? '—'),
-                'Coverage Expiration Date: '.($membership->coverage_ends_on?->format('M j, Y') ?? '—'),
-                'Covered Members: '.(count($covered) ? implode(', ', $covered) : '—'),
-                'HERO 24/7 EMERGENCY DISPATCH',
-                'Short code: '.self::dispatchShortCode(),
-                'Natcom: '.self::dispatchNatcom(),
-                'Digicel: '.self::dispatchDigicel(),
-                'Please save these numbers and share them with all covered family members.',
-                ...(self::memberWhatsappGroupUrl()
-                    ? ['WhatsApp security alerts: '.self::memberWhatsappGroupUrl()]
-                    : []),
-            ],
+            detailLines: $detailLines,
             actionUrl: route('customer.membership', [], true),
             actionLabel: 'Open membership portal',
             footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately.',
@@ -488,6 +532,42 @@ class MembershipLifecycleService
         $membership->forceFill([
             'activation_email_sent_at' => now(),
         ])->save();
+    }
+
+    /**
+     * @param  array<int, string>  $detailLines
+     */
+    private function queueMemberNotice(
+        Membership $membership,
+        string $subjectLine,
+        string $headline,
+        array $detailLines,
+        ?string $actionUrl,
+        ?string $actionLabel,
+        ?string $footerNote,
+        bool $includeMemberWelcome = false,
+    ): void {
+        $membership->loadMissing('members');
+        $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+        $email = strtolower(trim((string) ($primary?->email ?? '')));
+        if ($email === '') {
+            return;
+        }
+
+        $name = trim(($primary->first_name ?? '').' '.($primary->last_name ?? '')) ?: 'Member';
+
+        Mail::to($email)->queue(new MemberNoticeMail(
+            recipientName: $name,
+            subjectLine: $subjectLine,
+            headline: $headline,
+            membershipNumber: $membership->membership_number,
+            planName: $membership->plan?->name,
+            detailLines: $detailLines,
+            actionUrl: $actionUrl,
+            actionLabel: $actionLabel,
+            footerNote: $footerNote,
+            includeMemberWelcome: $includeMemberWelcome,
+        ));
     }
 
     private function sendIncompleteEnrollmentReminder(Membership $membership, User $user): void
