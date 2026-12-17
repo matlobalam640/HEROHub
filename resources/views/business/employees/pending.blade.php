@@ -62,7 +62,7 @@
                         <p class="mt-1 text-xs text-slate-500">Click the field to open the calendar, or type a date like 1990-05-15.</p>
                     </div>
                     <input name="email" type="email" value="{{ old('email') }}" placeholder="Email (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary sm:col-span-2">
-                    <input name="phone" value="{{ old('phone') }}" placeholder="Phone (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary sm:col-span-2">
+                    <input name="phone" value="{{ old('phone') }}" required placeholder="Phone (required)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary sm:col-span-2">
                     <input name="position" value="{{ old('position') }}" placeholder="Position (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary">
                     <input name="duty_station" value="{{ old('duty_station') }}" placeholder="Duty station (optional)" class="rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary">
                     <div class="sm:col-span-2">
