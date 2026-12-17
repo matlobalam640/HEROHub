@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mail\Membership\EnrollmentWelcomeMail;
 use App\Mail\Membership\MemberNoticeMail;
 use App\Mail\Membership\UserMembershipEventMail;
 use App\Models\Membership;
@@ -401,62 +402,21 @@ class MembershipLifecycleService
 
     private function sendEnrollmentConfirmationEmail(Membership $membership): void
     {
-        $enrolled = $membership->enrollment_submitted_at;
-        $start = $membership->activation_scheduled_at ?? $membership->coverage_starts_on;
-        $detailLines = [
-            'Enrollment Date: '.($enrolled?->format('M j, Y g:i A') ?? '—'),
-            'Coverage Start Date: '.($start?->format('M j, Y g:i A') ?? '—'),
-            'Membership Status: '.$this->statusLabel((string) $membership->status),
-            'Waiting Period: '.self::WAITING_HOURS.' Hours',
-            'Payment alone did not activate coverage. Coverage begins after the waiting period'
-                .(
-                    $membership->status === Membership::STATUS_SCHEDULED
-                        ? ' and your selected future start date.'
-                        : '.'
-                ),
-            'HERO 24/7 EMERGENCY DISPATCH',
-            'Short code: '.self::dispatchShortCode(),
-            'Natcom: '.self::dispatchNatcom(),
-            'Digicel: '.self::dispatchDigicel(),
-            ...(self::memberWhatsappGroupUrl()
-                ? ['WhatsApp security alerts: '.self::memberWhatsappGroupUrl()]
-                : []),
-        ];
+        $membership->loadMissing(['plan', 'members', 'dependents', 'company', 'accountUser']);
 
-        if ($membership->company_id && ! $membership->accountUser) {
-            $this->queueMemberNotice(
-                membership: $membership,
-                subjectLine: 'Welcome to HERO — enrollment successful',
-                headline: 'Enrollment successfully completed — welcome to HERO Client Rescue S.A.!',
-                detailLines: array_values(array_filter([
-                    $membership->company?->name ? 'Organization: '.$membership->company->name : null,
-                    ...$detailLines,
-                ])),
-                actionUrl: null,
-                actionLabel: null,
-                footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately. Save our numbers. For plan changes, contact your HR administrator.',
-                includeMemberWelcome: true,
-            );
-
+        $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+        $email = strtolower(trim((string) ($membership->accountUser?->email ?: $primary?->email ?: '')));
+        if ($email === '') {
             return;
         }
 
-        $user = $membership->accountUser;
-        if (! $user?->email) {
-            return;
-        }
+        $recipientName = trim((string) ($membership->accountUser?->name ?: ''))
+            ?: trim(($primary?->first_name ?? '').' '.($primary?->last_name ?? ''))
+            ?: 'Member';
 
-        Mail::to($user->email)->queue(new UserMembershipEventMail(
-            user: $user,
-            subjectLine: 'Welcome to HERO — enrollment successful',
-            headline: 'Enrollment successfully completed — welcome to HERO Client Rescue S.A.!',
-            membershipNumber: $membership->membership_number,
-            planName: $membership->plan?->name,
-            detailLines: $detailLines,
-            actionUrl: route('customer.membership', [], true),
-            actionLabel: 'Open membership portal',
-            footerNote: 'In a medical emergency in Haiti, contact DISPATCH immediately. Save our numbers and join the WhatsApp group for security updates.',
-            includeMemberWelcome: true,
+        Mail::to($email)->queue(new EnrollmentWelcomeMail(
+            membership: $membership,
+            recipientName: $recipientName,
         ));
     }
 
