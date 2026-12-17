@@ -151,6 +151,51 @@ class EnrollmentDataOnDetailTest extends TestCase
             ->assertSee('Engineer', false);
     }
 
+    public function test_customer_enrollment_explains_active_without_coverage_form(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'Legacy Active',
+            'email' => 'legacy.active@example.test',
+        ]);
+        $customer->assignRole('customer');
+
+        $plan = Plan::create([
+            'code' => 'HR-01AC',
+            'name' => 'VIP – Individual',
+            'category' => 'retail',
+            'billing_interval' => 'onetime',
+            'price' => 99,
+            'currency' => 'USD',
+            'active' => true,
+            'sort_order' => 1,
+            'coverage_days' => 10,
+        ]);
+
+        Membership::query()->create([
+            'plan_id' => $plan->id,
+            'account_user_id' => $customer->id,
+            'membership_number' => 'HERO-LEGACY-1',
+            'status' => Membership::STATUS_ACTIVE,
+            'enrollment_submitted_at' => null,
+            'paid_at' => null,
+            'billing_provider' => 'usa_payments',
+            'coverage_starts_on' => now()->subDays(20)->toDateString(),
+            'coverage_ends_on' => now()->subDays(10)->toDateString(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', ['user' => $customer, 'panel' => 'enrollment']))
+            ->assertOk()
+            ->assertSee('Active without a coverage form', false)
+            ->assertSee('usa payments', false)
+            ->assertSee('HERO-LEGACY-1', false)
+            ->assertSee('Not started', false)
+            ->assertDontSee('Pending enrollment', false);
+    }
+
     public function test_customer_enrollment_explains_pending_activation_waiting_period(): void
     {
         $admin = User::factory()->create();
