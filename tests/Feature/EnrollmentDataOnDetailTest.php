@@ -83,8 +83,12 @@ class EnrollmentDataOnDetailTest extends TestCase
             ->assertSee('Enrollment data', false)
             ->assertSee('HERO-COV-1', false)
             ->assertSee('Coverage form', false)
+            ->assertSee('Emergency contact', false)
+            ->assertSee('Medical', false)
+            ->assertSee('Documents &amp; agreement', false)
             ->assertSee('Sam Contact', false)
             ->assertSee('Peanuts', false)
+            ->assertSee('O+', false)
             ->assertSee('id="enrollment-form-'.$membership->id.'"', false)
             ->assertSee('Walk-in / retail', false)
             ->assertSee('openPanel(\'enrollment\')', false);

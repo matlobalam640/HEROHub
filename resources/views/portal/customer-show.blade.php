@@ -526,7 +526,7 @@
             <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-slate-200 text-sm">
-                        <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <thead class="bg-slate-50/90 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                             <tr>
                                 <th class="px-4 py-3">Membership</th>
                                 <th class="px-4 py-3">Plan</th>
@@ -541,34 +541,52 @@
                                     $formStatus = $membership->enrollment_submitted_at
                                         ? 'Submitted'
                                         : ($membership->coverageProfile ? 'Draft' : 'Not started');
-                                    $paymentStatus = $membership->paid_at
+                                    $formTone = $membership->enrollment_submitted_at
+                                        ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+                                        : ($membership->coverageProfile
+                                            ? 'bg-amber-50 text-amber-900 ring-amber-200'
+                                            : 'bg-slate-100 text-slate-600 ring-slate-200');
+                                    $paymentPaid = (bool) $membership->paid_at;
+                                    $paymentAwaiting = ! $paymentPaid && $membership->isAwaitingEmailPayment();
+                                    $paymentLabel = $paymentPaid
                                         ? 'Paid'
-                                        : ($membership->isAwaitingEmailPayment() ? 'Awaiting payment' : str_replace('_', ' ', (string) $membership->status));
+                                        : ($paymentAwaiting ? 'Awaiting payment' : str_replace('_', ' ', (string) $membership->status));
+                                    $paymentTone = $paymentPaid
+                                        ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+                                        : ($paymentAwaiting
+                                            ? 'bg-amber-50 text-amber-900 ring-amber-200'
+                                            : 'bg-slate-100 text-slate-700 ring-slate-200');
                                     $source = $membership->household_order_id
                                         ? 'Household'
                                         : ($membership->company_id ? 'Company' : 'Walk-in / retail');
                                 @endphp
-                                <tr>
-                                    <td class="px-4 py-3">
+                                <tr class="align-top hover:bg-slate-50/70">
+                                    <td class="px-4 py-3.5">
                                         <a href="{{ route('portal.membership.show', $membership) }}#enrollment-form" class="font-mono text-xs font-semibold text-hero-primary hover:underline">
                                             {{ $membership->membership_number }}
                                         </a>
-                                        <div class="mt-0.5">@include('portal.partials.membership-status-badge', ['status' => $membership->status])</div>
+                                        <div class="mt-1">@include('portal.partials.membership-status-badge', ['status' => $membership->status])</div>
                                     </td>
-                                    <td class="px-4 py-3 text-slate-800">{{ $membership->plan?->name ?? '—' }}</td>
-                                    <td class="px-4 py-3 capitalize text-slate-700">
-                                        {{ $paymentStatus }}
+                                    <td class="px-4 py-3.5 font-medium text-slate-800">{{ $membership->plan?->name ?? '—' }}</td>
+                                    <td class="px-4 py-3.5">
+                                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ring-1 {{ $paymentTone }}">
+                                            {{ $paymentLabel }}
+                                        </span>
                                         @if ($membership->payment_total_amount)
-                                            <div class="text-xs text-slate-500">${{ number_format((float) $membership->payment_total_amount, 2) }}</div>
+                                            <div class="mt-1 text-xs tabular-nums text-slate-500">${{ number_format((float) $membership->payment_total_amount, 2) }}</div>
                                         @endif
                                     </td>
-                                    <td class="px-4 py-3">
-                                        <a href="#enrollment-form-{{ $membership->id }}" class="font-semibold text-hero-primary hover:underline">{{ $formStatus }}</a>
+                                    <td class="px-4 py-3.5">
+                                        <a href="#enrollment-form-{{ $membership->id }}" class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 {{ $formTone }} hover:opacity-90">
+                                            {{ $formStatus }}
+                                        </a>
                                         @if ($membership->enrollment_submitted_at)
-                                            <div class="text-xs text-slate-500">{{ $membership->enrollment_submitted_at->format('M j, Y') }}</div>
+                                            <div class="mt-1 text-xs text-slate-500">{{ $membership->enrollment_submitted_at->format('M j, Y') }}</div>
                                         @endif
                                     </td>
-                                    <td class="px-4 py-3 text-slate-700">{{ $source }}</td>
+                                    <td class="px-4 py-3.5">
+                                        <span class="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{{ $source }}</span>
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
