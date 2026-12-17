@@ -38,6 +38,8 @@ class PortalListingPerPageTest extends TestCase
             ->assertOk()
             ->assertSee('Show', false)
             ->assertSee('per page', false)
+            ->assertSee('Rows per page', false)
+            ->assertSee('role="listbox"', false)
             ->getContent();
 
         $this->assertStringContainsString('PerPage Co 01', $defaultHtml);
@@ -99,6 +101,7 @@ class PortalListingPerPageTest extends TestCase
             ->get(route('admin.companies.index', ['per_page' => 'drop_table']))
             ->assertOk()
             ->assertSee('Only Co', false)
-            ->assertSee('value="25"', false);
+            ->assertSee("value: '25'", false)
+            ->assertSee("pick('25', '25')", false);
     }
 }
