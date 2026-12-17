@@ -310,6 +310,91 @@ class MembershipLifecycleService
         };
     }
 
+    public function waitingPeriodEndsAt(Membership $membership): ?Carbon
+    {
+        if (! $membership->enrollment_submitted_at) {
+            return null;
+        }
+
+        return Carbon::parse($membership->enrollment_submitted_at)->copy()->addHours(self::WAITING_HOURS);
+    }
+
+    /**
+     * Portal-admin explanation for why a membership is not Active yet after form submit.
+     *
+     * @return array{
+     *     title: string,
+     *     summary: string,
+     *     enrollment_submitted_at: ?string,
+     *     wait_ends_at: ?string,
+     *     preferred_start: ?string,
+     *     coverage_starts_at: ?string,
+     *     activates_label: string,
+     *     waiting_hours: int
+     * }|null
+     */
+    public function adminActivationStatusNotice(Membership $membership): ?array
+    {
+        if (! in_array($membership->status, [
+            Membership::STATUS_PENDING_ACTIVATION,
+            Membership::STATUS_SCHEDULED,
+        ], true)) {
+            return null;
+        }
+
+        $membership->loadMissing('coverageProfile');
+
+        $waitEndsAt = $this->waitingPeriodEndsAt($membership);
+        $preferred = $this->preferredStartFromProfile($membership);
+        $coverageStart = $membership->activation_scheduled_at
+            ?? $membership->coverage_starts_on
+            ?? $waitEndsAt;
+
+        $format = static function (?CarbonInterface $date): ?string {
+            if (! $date) {
+                return null;
+            }
+
+            return Carbon::parse($date)->timezone(config('app.timezone'))->format('M j, Y g:i A T');
+        };
+
+        $preferredLabel = $preferred
+            ? Carbon::parse($preferred)->timezone(config('app.timezone'))->format('M j, Y')
+            : null;
+
+        $coverageLabel = $coverageStart
+            ? (
+                $membership->coverage_starts_on && ! $membership->activation_scheduled_at
+                    ? Carbon::parse($membership->coverage_starts_on)->timezone(config('app.timezone'))->format('M j, Y')
+                    : $format(Carbon::parse($coverageStart))
+            )
+            : null;
+
+        if ($membership->status === Membership::STATUS_SCHEDULED) {
+            $summary = 'The '.self::WAITING_HOURS.'-hour waiting period is complete. Coverage stays Scheduled until the preferred start date.';
+            $title = 'Scheduled — waiting for preferred start';
+            $activatesLabel = $coverageLabel ? 'Activates '.$coverageLabel : 'Activation date pending';
+        } else {
+            $summary = 'Paid and the coverage form are submitted. Coverage stays Pending Activation until the '
+                .self::WAITING_HOURS.'-hour (5-day) waiting period ends'
+                .($preferred && $preferredLabel ? ', or the preferred start date if that is later' : '')
+                .'.';
+            $title = 'Pending activation — waiting period in progress';
+            $activatesLabel = $coverageLabel ? 'Activates '.$coverageLabel : 'Activation date pending';
+        }
+
+        return [
+            'title' => $title,
+            'summary' => $summary,
+            'enrollment_submitted_at' => $format($membership->enrollment_submitted_at),
+            'wait_ends_at' => $format($waitEndsAt),
+            'preferred_start' => $preferredLabel,
+            'coverage_starts_at' => $coverageLabel,
+            'activates_label' => $activatesLabel,
+            'waiting_hours' => self::WAITING_HOURS,
+        ];
+    }
+
     public function hasStartedEnrollmentLifecycle(Membership $membership): bool
     {
         if ($membership->enrollment_submitted_at) {

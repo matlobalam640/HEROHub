@@ -50,6 +50,8 @@
             </div>
         @endif
 
+        @include('portal.partials.membership-activation-status-notice', ['membership' => $membership])
+
         @if($membership->accountUser)
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm text-slate-700">

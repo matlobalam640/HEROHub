@@ -517,6 +517,7 @@
         {{-- Enrollment data --}}
         <div x-show="panel === 'enrollment'" x-cloak id="enrollment-data" class="space-y-3">
             @php
+                $lifecycle = app(\App\Services\MembershipLifecycleService::class);
                 $pendingEnrollmentMemberships = $memberships->filter(
                     fn ($m) => ! $m->enrollment_submitted_at && (
                         $m->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT
@@ -524,6 +525,15 @@
                         || $m->coverageProfile
                     )
                 );
+                $pendingActivationMemberships = $memberships->filter(
+                    fn ($m) => in_array($m->status, [
+                        \App\Models\Membership::STATUS_PENDING_ACTIVATION,
+                        \App\Models\Membership::STATUS_SCHEDULED,
+                    ], true)
+                )->values();
+                $activationNotices = $pendingActivationMemberships->mapWithKeys(
+                    fn ($m) => [$m->id => $lifecycle->adminActivationStatusNotice($m)]
+                )->filter();
             @endphp
 
             <div class="flex flex-wrap items-end justify-between gap-2">
@@ -533,11 +543,18 @@
                         Payment and coverage-form status for each membership
                     </p>
                 </div>
-                @if ($pendingEnrollmentMemberships->isNotEmpty())
-                    <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-200">
-                        {{ $pendingEnrollmentMemberships->count() }} awaiting coverage submit
-                    </span>
-                @endif
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($pendingEnrollmentMemberships->isNotEmpty())
+                        <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-200">
+                            {{ $pendingEnrollmentMemberships->count() }} awaiting coverage submit
+                        </span>
+                    @endif
+                    @if ($pendingActivationMemberships->isNotEmpty())
+                        <span class="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-900 ring-1 ring-sky-200">
+                            {{ $pendingActivationMemberships->count() }} awaiting activation
+                        </span>
+                    @endif
+                </div>
             </div>
 
             @if ($pendingEnrollmentMemberships->isNotEmpty())
@@ -559,6 +576,23 @@
                     </ul>
                 </div>
             @endif
+
+            @foreach ($pendingActivationMemberships as $activationMembership)
+                @php $activationNotice = $activationNotices->get($activationMembership->id); @endphp
+                @if ($activationNotice)
+                    <div class="space-y-1.5">
+                        <p class="font-mono text-sm font-semibold text-slate-700">
+                            <a href="#enrollment-form-{{ $activationMembership->id }}" class="text-hero-primary hover:underline">
+                                {{ $activationMembership->membership_number }}
+                            </a>
+                        </p>
+                        @include('portal.partials.membership-activation-status-notice', [
+                            'membership' => $activationMembership,
+                            'notice' => $activationNotice,
+                        ])
+                    </div>
+                @endif
+            @endforeach
 
             <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div class="overflow-x-auto">
@@ -597,12 +631,18 @@
                                         ? 'Household'
                                         : ($membership->company_id ? 'Company' : 'Walk-in / retail');
                                 @endphp
+                                @php
+                                    $activationNotice = $activationNotices->get($membership->id);
+                                @endphp
                                 <tr class="align-top hover:bg-slate-50/70">
                                     <td class="px-3 py-3">
                                         <a href="{{ route('portal.membership.show', $membership) }}#enrollment-form" class="font-mono text-sm font-semibold text-hero-primary hover:underline">
                                             {{ $membership->membership_number }}
                                         </a>
                                         <div class="mt-1">@include('portal.partials.membership-status-badge', ['status' => $membership->status])</div>
+                                        @if ($activationNotice)
+                                            <div class="mt-1 text-sm font-medium text-sky-800">{{ $activationNotice['activates_label'] }}</div>
+                                        @endif
                                     </td>
                                     <td class="px-3 py-3 text-sm font-medium text-slate-800">{{ $membership->plan?->name ?? '—' }}</td>
                                     <td class="px-3 py-3">

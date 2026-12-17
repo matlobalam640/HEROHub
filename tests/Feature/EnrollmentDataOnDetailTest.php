@@ -151,6 +151,72 @@ class EnrollmentDataOnDetailTest extends TestCase
             ->assertSee('Engineer', false);
     }
 
+    public function test_customer_enrollment_explains_pending_activation_waiting_period(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'Waiting Member',
+            'email' => 'waiting.member@example.test',
+        ]);
+        $customer->assignRole('customer');
+
+        $plan = Plan::create([
+            'code' => 'WAIT-01',
+            'name' => 'Waiting Plan',
+            'category' => 'retail',
+            'billing_interval' => 'yearly',
+            'price' => 199,
+            'currency' => 'USD',
+            'active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $submittedAt = now()->subHours(24);
+        $waitEndsAt = $submittedAt->copy()->addHours(120);
+        $membership = Membership::query()->create([
+            'plan_id' => $plan->id,
+            'account_user_id' => $customer->id,
+            'membership_number' => 'HERO-WAIT-1',
+            'status' => Membership::STATUS_PENDING_ACTIVATION,
+            'enrollment_submitted_at' => $submittedAt,
+            'activation_scheduled_at' => $waitEndsAt,
+            'coverage_starts_on' => $waitEndsAt->toDateString(),
+            'paid_at' => $submittedAt->copy()->subDay(),
+            'payment_total_amount' => 219.00,
+        ]);
+
+        MembershipCoverageProfile::query()->create([
+            'membership_id' => $membership->id,
+            'preferred_coverage_start_date' => $submittedAt->toDateString(),
+            'occupation' => 'Analyst',
+            'blood_type' => 'B+',
+            'terms_accepted_at' => $submittedAt,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', ['user' => $customer, 'panel' => 'enrollment']))
+            ->assertOk()
+            ->assertSee('Pending activation — waiting period in progress', false)
+            ->assertSee('120-hour (5-day) waiting period', false)
+            ->assertSee('awaiting activation', false)
+            ->assertSee('Activates', false)
+            ->assertSee('Form submitted', false)
+            ->assertSee('120-hour wait ends', false)
+            ->assertSee('Preferred start', false)
+            ->assertSee('Coverage starts', false)
+            ->assertSee('HERO-WAIT-1', false)
+            ->assertDontSee('Pending enrollment', false);
+
+        $this->actingAs($admin)
+            ->get(route('portal.membership.show', $membership))
+            ->assertOk()
+            ->assertSee('Pending activation — waiting period in progress', false)
+            ->assertSee('120-hour wait ends', false)
+            ->assertSee($waitEndsAt->timezone(config('app.timezone'))->format('M j, Y'), false);
+    }
+
     public function test_company_detail_shows_enrollment_data_tab_with_form_and_org_lead(): void
     {
         $admin = User::factory()->create();
