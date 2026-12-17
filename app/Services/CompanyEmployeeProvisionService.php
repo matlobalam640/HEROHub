@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\CompanyEmployeeDraft;
 use App\Models\Member;
 use App\Models\Membership;
+use App\Models\MembershipCoverageProfile;
 use App\Support\MembershipNumberGenerator;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
@@ -15,10 +16,13 @@ class CompanyEmployeeProvisionService
     public function __construct(
         private readonly MembershipNumberGenerator $membershipNumberGenerator = new MembershipNumberGenerator(),
         private readonly CompanyBillingService $billingService = new CompanyBillingService(),
+        private readonly MembershipLifecycleService $lifecycle = new MembershipLifecycleService(),
     ) {}
 
     /**
-     * Create loginless memberships for pending drafts (business employees never get portal access).
+     * Create loginless memberships for pending drafts.
+     * Seat payment/sponsorship is recorded, but coverage stays Pending Enrollment
+     * until the employee submits their private enrollment form.
      *
      * @param  list<int>|null  $draftIds  When set, only these pending drafts are provisioned.
      * @return array{provisioned: int, invited: int}
@@ -36,14 +40,9 @@ class CompanyEmployeeProvisionService
         foreach ($drafts as $draft) {
             $membershipNumber = $this->membershipNumberGenerator->nextImportNumber();
             $plan = $draft->plan;
-            $starts = $draft->arrival_date
-                ? Carbon::parse($draft->arrival_date)->startOfDay()
-                : now()->startOfDay();
-            $ends = $plan
-                ? $plan->coverageEndDateFrom($starts, $draft->billing_interval)
-                : $starts->copy()->addYear();
+            $interval = strtolower((string) ($draft->billing_interval ?? $plan?->billing_interval ?? 'yearly'));
             $isShortTerm = (int) ($plan?->coverage_days ?? 0) > 0
-                || in_array(strtolower((string) $draft->billing_interval), ['onetime', 'one_time'], true);
+                || in_array($interval, ['onetime', 'one_time'], true);
 
             $membership = Membership::create([
                 'membership_number' => $membershipNumber,
@@ -51,12 +50,15 @@ class CompanyEmployeeProvisionService
                 'account_user_id' => null,
                 'company_id' => $company->id,
                 'partner_id' => null,
-                'coverage_starts_on' => $starts->toDateString(),
-                'coverage_ends_on' => $ends->toDateString(),
+                'coverage_starts_on' => null,
+                'coverage_ends_on' => null,
                 'auto_renew' => ! $isShortTerm,
-                'status' => 'active',
+                'status' => Membership::STATUS_PENDING_ENROLLMENT,
                 'billing_provider' => 'company',
+                'payment_billing_interval' => $interval,
             ]);
+
+            $this->lifecycle->markPaid($membership);
 
             $email = strtolower(trim((string) ($draft->email ?? '')));
 
@@ -72,6 +74,13 @@ class CompanyEmployeeProvisionService
                 'duty_station' => $draft->duty_station,
                 'qr_token' => (string) Str::uuid(),
             ]);
+
+            if ($draft->arrival_date) {
+                MembershipCoverageProfile::query()->updateOrCreate(
+                    ['membership_id' => $membership->id],
+                    ['preferred_coverage_start_date' => Carbon::parse($draft->arrival_date)->toDateString()]
+                );
+            }
 
             $draft->forceFill([
                 'status' => CompanyEmployeeDraft::STATUS_PROVISIONED,

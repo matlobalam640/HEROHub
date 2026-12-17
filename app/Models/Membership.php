@@ -148,6 +148,11 @@ class Membership extends Model
         return $this->hasOne(MembershipCoverageProfile::class);
     }
 
+    public function enrollmentInvitations(): HasMany
+    {
+        return $this->hasMany(MembershipEnrollmentInvitation::class);
+    }
+
     public function isAwaitingEmailPayment(): bool
     {
         return $this->enrollment_payment_method === 'email_link'

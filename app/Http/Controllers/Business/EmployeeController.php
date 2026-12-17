@@ -12,6 +12,8 @@ use App\Services\BusinessPlanCheckoutService;
 use App\Services\CompanyBillingService;
 use App\Services\CompanyEmployeeDraftService;
 use App\Services\CompanyPlanSeatService;
+use App\Services\EmployeeEnrollmentInvitationService;
+use App\Services\MembershipLifecycleService;
 use App\Support\ListingSort;
 use App\Support\MembershipCardPresenter;
 use App\Support\MembershipNumberGenerator;
@@ -33,6 +35,8 @@ class EmployeeController extends Controller
         private CompanyEmployeeDraftService $draftService,
         private MembershipNumberGenerator $membershipNumberGenerator,
         private CompanyPlanSeatService $seatService,
+        private EmployeeEnrollmentInvitationService $enrollmentInvitations,
+        private MembershipLifecycleService $lifecycle,
     ) {}
 
     /**
@@ -143,7 +147,7 @@ class EmployeeController extends Controller
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'arrival_date' => ['nullable', 'date'],
             'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['required', 'string', 'max:30'],
             'position' => ['nullable', 'string', 'max:120'],
             'duty_station' => ['nullable', 'string', 'max:160'],
             'plan_id' => ['required', 'exists:plans,id'],
@@ -153,12 +157,12 @@ class EmployeeController extends Controller
         $planId = (int) $validated['plan_id'];
         $interval = strtolower((string) $validated['billing_interval']);
 
-        // Use website/prepaid inventory first — activate immediately with no charge.
+        // Use website/prepaid inventory first — seat is consumed; employee still must submit enrollment form.
         if ($this->seatService->remaining($company, $planId, $interval) > 0) {
-            $this->activateEmployeeFromPrepaid($company, $validated);
+            $membership = $this->activateEmployeeFromPrepaid($company, $validated);
 
             return redirect()->route('business.employees.index')
-                ->with('status', 'Employee activated using a prepaid seat from your website purchase. No additional payment was charged.');
+                ->with('status', 'Employee seat reserved (Pending Enrollment). Send them their private enrollment form from the employee list. Membership #'.$membership->membership_number.'.');
         }
 
         $this->draftService->createDraft($company, $validated, $request->user());
@@ -197,7 +201,7 @@ class EmployeeController extends Controller
             'last_name' => ['required', 'string', 'max:80'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['required', 'string', 'max:30'],
             'position' => ['nullable', 'string', 'max:120'],
             'duty_station' => ['nullable', 'string', 'max:160'],
             'plan_id' => ['required', 'exists:plans,id'],
@@ -208,14 +212,14 @@ class EmployeeController extends Controller
         $interval = strtolower((string) ($validated['billing_interval'] ?? $this->seatService->preferredInterval($company)));
 
         if ($this->seatService->remaining($company, $planId, $interval) > 0) {
-            $this->activateEmployeeFromPrepaid($company, [
+            $membership = $this->activateEmployeeFromPrepaid($company, [
                 ...$validated,
                 'billing_interval' => $interval,
             ]);
 
             return redirect()->route('business.employees.index')->with(
                 'status',
-                'Employee activated using a prepaid seat. No additional payment was charged.'
+                'Employee seat reserved (Pending Enrollment). Send them their private enrollment form from the employee list. Membership #'.$membership->membership_number.'.'
             );
         }
 
@@ -231,19 +235,15 @@ class EmployeeController extends Controller
     /**
      * @param  array<string, mixed>  $validated
      */
-    private function activateEmployeeFromPrepaid($company, array $validated): void
+    private function activateEmployeeFromPrepaid($company, array $validated): Membership
     {
         $plan = Plan::query()->whereKey((int) $validated['plan_id'])->where('active', true)->firstOrFail();
         $interval = strtolower((string) ($validated['billing_interval'] ?? 'yearly'));
-        $starts = ! empty($validated['arrival_date'])
-            ? \Carbon\Carbon::parse($validated['arrival_date'])->startOfDay()
-            : now()->startOfDay();
-        $ends = $plan->coverageEndDateFrom($starts, $interval) ?? $starts->copy()->addYear();
         $email = strtolower(trim((string) ($validated['email'] ?? '')));
         $isShortTerm = (int) ($plan->coverage_days ?? 0) > 0
             || in_array($interval, ['onetime', 'one_time'], true);
 
-        DB::transaction(function () use ($company, $plan, $interval, $starts, $ends, $email, $validated, $isShortTerm) {
+        $membership = DB::transaction(function () use ($company, $plan, $interval, $email, $validated, $isShortTerm) {
             $this->seatService->consume($company, (int) $plan->id, $interval, 1);
 
             $membership = Membership::create([
@@ -252,12 +252,15 @@ class EmployeeController extends Controller
                 'account_user_id' => null,
                 'company_id' => $company->id,
                 'partner_id' => null,
-                'coverage_starts_on' => $starts->toDateString(),
-                'coverage_ends_on' => $ends->toDateString(),
+                'coverage_starts_on' => null,
+                'coverage_ends_on' => null,
                 'auto_renew' => ! $isShortTerm,
-                'status' => 'active',
+                'status' => Membership::STATUS_PENDING_ENROLLMENT,
                 'billing_provider' => 'company',
+                'payment_billing_interval' => $interval,
             ]);
+
+            $this->lifecycle->markPaid($membership);
 
             Member::create([
                 'membership_id' => $membership->id,
@@ -271,9 +274,46 @@ class EmployeeController extends Controller
                 'duty_station' => isset($validated['duty_station']) ? (trim((string) $validated['duty_station']) ?: null) : null,
                 'qr_token' => (string) Str::uuid(),
             ]);
+
+            if (! empty($validated['arrival_date'])) {
+                \App\Models\MembershipCoverageProfile::query()->updateOrCreate(
+                    ['membership_id' => $membership->id],
+                    ['preferred_coverage_start_date' => \Carbon\Carbon::parse($validated['arrival_date'])->toDateString()]
+                );
+            }
+
+            return $membership->fresh(['members', 'plan']);
         });
 
         $this->billingService->recalculate($company->fresh());
+
+        return $membership;
+    }
+
+    public function sendEnrollmentForm(Request $request, Membership $membership): RedirectResponse
+    {
+        $company = $this->currentCompany($request);
+        if (! $company) {
+            return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
+        }
+        $this->authorizeMembershipForCompany($request, $membership, $company);
+
+        if ($membership->enrollment_submitted_at) {
+            return back()->withErrors(['enrollment' => 'This employee already submitted their enrollment form.']);
+        }
+
+        if ($membership->status !== Membership::STATUS_PENDING_ENROLLMENT) {
+            return back()->withErrors(['enrollment' => 'Enrollment forms can only be sent for Pending Enrollment memberships.']);
+        }
+
+        $result = $this->enrollmentInvitations->issueAndNotify($membership, $request->user());
+        $url = $result['invitation']->enrollmentUrl();
+
+        if ($result['emailed']) {
+            return back()->with('status', 'Enrollment form emailed to the employee. Link: '.$url);
+        }
+
+        return back()->with('status', 'Enrollment link created (no employee email on file — share this private link): '.$url);
     }
 
     public function edit(Request $request, Membership $membership): View|RedirectResponse
@@ -388,7 +428,7 @@ class EmployeeController extends Controller
         $this->authorizeMembershipForCompany($request, $membership, $company);
 
         $validated = $request->validate([
-            'status' => ['required', 'in:active,inactive,expired,cancelled'],
+            'status' => ['required', 'in:pending_enrollment,pending_activation,scheduled,active,inactive,expired,cancelled'],
         ]);
 
         $membership->update(['status' => $validated['status']]);
