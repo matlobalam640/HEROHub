@@ -528,26 +528,26 @@
 
             <div class="flex flex-wrap items-end justify-between gap-2">
                 <div>
-                    <h2 class="text-sm font-semibold text-slate-900">Enrollment data</h2>
-                    <p class="mt-0.5 text-xs text-slate-500">
+                    <h2 class="text-base font-semibold text-slate-900">Enrollment data</h2>
+                    <p class="mt-0.5 text-sm text-slate-500">
                         Payment and coverage-form status for each membership
                     </p>
                 </div>
                 @if ($pendingEnrollmentMemberships->isNotEmpty())
-                    <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200">
+                    <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-200">
                         {{ $pendingEnrollmentMemberships->count() }} awaiting coverage submit
                     </span>
                 @endif
             </div>
 
             @if ($pendingEnrollmentMemberships->isNotEmpty())
-                <div class="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950">
+                <div class="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-3 text-sm text-amber-950">
                     <p class="font-semibold">Pending enrollment</p>
                     <p class="mt-0.5 leading-relaxed text-amber-900/90">
                         Payment is complete (or a draft form is saved), but the member has not submitted the coverage form.
                         The mandatory waiting period and activation only start after they finish &amp; submit in the customer portal.
                     </p>
-                    <ul class="mt-1.5 space-y-0.5 font-mono text-[11px] font-semibold text-amber-950">
+                    <ul class="mt-2 space-y-0.5 font-mono text-sm font-semibold text-amber-950">
                         @foreach ($pendingEnrollmentMemberships as $pendingMembership)
                             <li>
                                 <a href="#enrollment-form-{{ $pendingMembership->id }}" class="hover:underline">
@@ -563,13 +563,13 @@
             <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-slate-200 text-sm">
-                        <thead class="bg-slate-50/90 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        <thead class="bg-slate-50/90 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                             <tr>
-                                <th class="px-3 py-2">Membership</th>
-                                <th class="px-3 py-2">Plan</th>
-                                <th class="px-3 py-2">Payment</th>
-                                <th class="px-3 py-2">Coverage form</th>
-                                <th class="px-3 py-2">Source</th>
+                                <th class="px-3 py-2.5">Membership</th>
+                                <th class="px-3 py-2.5">Plan</th>
+                                <th class="px-3 py-2.5">Payment</th>
+                                <th class="px-3 py-2.5">Coverage form</th>
+                                <th class="px-3 py-2.5">Source</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 bg-white">
@@ -598,36 +598,36 @@
                                         : ($membership->company_id ? 'Company' : 'Walk-in / retail');
                                 @endphp
                                 <tr class="align-top hover:bg-slate-50/70">
-                                    <td class="px-3 py-2.5">
-                                        <a href="{{ route('portal.membership.show', $membership) }}#enrollment-form" class="font-mono text-xs font-semibold text-hero-primary hover:underline">
+                                    <td class="px-3 py-3">
+                                        <a href="{{ route('portal.membership.show', $membership) }}#enrollment-form" class="font-mono text-sm font-semibold text-hero-primary hover:underline">
                                             {{ $membership->membership_number }}
                                         </a>
-                                        <div class="mt-0.5">@include('portal.partials.membership-status-badge', ['status' => $membership->status])</div>
+                                        <div class="mt-1">@include('portal.partials.membership-status-badge', ['status' => $membership->status])</div>
                                     </td>
-                                    <td class="px-3 py-2.5 text-xs font-medium text-slate-800">{{ $membership->plan?->name ?? '—' }}</td>
-                                    <td class="px-3 py-2.5">
-                                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ring-1 {{ $paymentTone }}">
+                                    <td class="px-3 py-3 text-sm font-medium text-slate-800">{{ $membership->plan?->name ?? '—' }}</td>
+                                    <td class="px-3 py-3">
+                                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 {{ $paymentTone }}">
                                             {{ $paymentLabel }}
                                         </span>
                                         @if ($membership->payment_total_amount)
-                                            <div class="mt-0.5 text-[11px] tabular-nums text-slate-500">${{ number_format((float) $membership->payment_total_amount, 2) }}</div>
+                                            <div class="mt-1 text-sm tabular-nums text-slate-500">${{ number_format((float) $membership->payment_total_amount, 2) }}</div>
                                         @endif
                                     </td>
-                                    <td class="px-3 py-2.5">
-                                        <a href="#enrollment-form-{{ $membership->id }}" class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 {{ $formTone }} hover:opacity-90">
+                                    <td class="px-3 py-3">
+                                        <a href="#enrollment-form-{{ $membership->id }}" class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 {{ $formTone }} hover:opacity-90">
                                             {{ $formStatus }}
                                         </a>
                                         @if ($membership->enrollment_submitted_at)
-                                            <div class="mt-0.5 text-[11px] text-slate-500">{{ $membership->enrollment_submitted_at->format('M j, Y') }}</div>
+                                            <div class="mt-1 text-sm text-slate-500">{{ $membership->enrollment_submitted_at->format('M j, Y') }}</div>
                                         @endif
                                     </td>
-                                    <td class="px-3 py-2.5">
-                                        <span class="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">{{ $source }}</span>
+                                    <td class="px-3 py-3">
+                                        <span class="inline-flex rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">{{ $source }}</span>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="px-3 py-6 text-center text-slate-500">No memberships on this customer yet.</td>
+                                    <td colspan="5" class="px-3 py-6 text-center text-sm text-slate-500">No memberships on this customer yet.</td>
                                 </tr>
                             @endforelse
                         </tbody>
