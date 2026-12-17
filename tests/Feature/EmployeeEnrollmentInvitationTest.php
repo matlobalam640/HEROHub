@@ -2,10 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Mail\Membership\MemberNoticeMail;
+use App\Mail\Membership\EnrollmentInvitationMail;
 use App\Models\Company;
 use App\Models\Member;
 use App\Models\Membership;
+use App\Models\MembershipCoverageProfile;
 use App\Models\MembershipEnrollmentInvitation;
 use App\Models\Plan;
 use App\Models\User;
@@ -29,11 +30,26 @@ class EmployeeEnrollmentInvitationTest extends TestCase
         Mail::fake();
     }
 
-    private function businessPlan(): Plan
+    private function managerPlan(): Plan
     {
         return Plan::create([
-            'code' => 'HB-ENR-01',
-            'name' => 'Workplace Coverage',
+            'code' => 'HB-03A',
+            'name' => 'Manager Plan - Individual',
+            'category' => 'business',
+            'tier' => 'manager',
+            'billing_interval' => 'yearly',
+            'price' => 250,
+            'currency' => 'USD',
+            'active' => true,
+            'sort_order' => 1,
+        ]);
+    }
+
+    private function workplacePlan(): Plan
+    {
+        return Plan::create([
+            'code' => 'HB-01',
+            'name' => 'Workplace Coverage - On-Site',
             'category' => 'business',
             'tier' => 'workplace',
             'billing_interval' => 'yearly',
@@ -52,7 +68,7 @@ class EmployeeEnrollmentInvitationTest extends TestCase
         $owner = User::factory()->create(['email' => 'hr.enroll@acme.test']);
         $owner->assignRole('business');
 
-        $plan = $this->businessPlan();
+        $plan = $this->managerPlan();
         $company = Company::create([
             'name' => 'Enroll Co',
             'owner_user_id' => $owner->id,
@@ -114,7 +130,7 @@ class EmployeeEnrollmentInvitationTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('status');
 
-        Mail::assertQueued(MemberNoticeMail::class);
+        Mail::assertQueued(EnrollmentInvitationMail::class);
 
         $invitation = MembershipEnrollmentInvitation::query()
             ->where('membership_id', $membership->id)
@@ -171,6 +187,90 @@ class EmployeeEnrollmentInvitationTest extends TestCase
             ->assertOk()
             ->assertSee($membership->membership_number, false)
             ->assertSee('Enrollment confirmed', false);
+    }
+
+    public function test_guest_cannot_set_preferred_start_and_workplace_plans_are_excluded(): void
+    {
+        [$owner, $company, $managerPlan] = $this->hrCompanyWithSeat();
+
+        $this->actingAs($owner)->post(route('business.employees.drafts.store'), [
+            'first_name' => 'Fran',
+            'last_name' => 'Worker',
+            'date_of_birth' => '1992-07-03',
+            'email' => 'fran.worker@acme.test',
+            'phone' => '555-0105',
+            'plan_id' => $managerPlan->id,
+            'billing_interval' => 'yearly',
+            'arrival_date' => now()->addDays(20)->toDateString(),
+        ])->assertRedirect();
+
+        $membership = Membership::query()->where('company_id', $company->id)->firstOrFail();
+        $membership->load('coverageProfile');
+        if (! $membership->coverageProfile?->preferred_coverage_start_date) {
+            MembershipCoverageProfile::query()->updateOrCreate(
+                ['membership_id' => $membership->id],
+                ['preferred_coverage_start_date' => now()->addDays(20)->toDateString()]
+            );
+            $membership->load('coverageProfile');
+        }
+        $this->assertNotNull($membership->coverageProfile?->preferred_coverage_start_date);
+
+        $invitation = app(EmployeeEnrollmentInvitationService::class)->issue($membership, $owner);
+
+        $this->get(route('employee.enrollment.show', ['token' => $invitation->token]))
+            ->assertOk()
+            ->assertSee('Requested start set by HR', false)
+            ->assertDontSee('name="preferred_coverage_start_date"', false)
+            ->assertSee('newsletter_opt_in', false);
+
+        $this->put(route('employee.enrollment.update', ['token' => $invitation->token]), [
+            'first_name' => 'Fran',
+            'last_name' => 'Worker',
+            'date_of_birth' => '1992-07-03',
+            'gender' => 'female',
+            'phone' => '555-0105',
+            'email' => 'fran.worker@acme.test',
+            'id_number' => 'ID-FRAN-1',
+            'country' => 'Haiti',
+            'city' => 'Port-au-Prince',
+            'preferred_coverage_start_date' => now()->addDays(2)->toDateString(),
+            'newsletter_opt_in' => '1',
+        ])->assertRedirect(route('employee.enrollment.success', ['token' => $invitation->token]));
+
+        $membership->refresh();
+        $this->assertSame(
+            now()->addDays(20)->toDateString(),
+            optional($membership->coverageProfile?->preferred_coverage_start_date)?->toDateString()
+        );
+        $this->assertStringContainsString('newsletter_opt_in=yes', (string) $membership->coverageProfile?->notes);
+
+        $workplace = $this->workplacePlan();
+        app(CompanyPlanSeatService::class)->grant($company, [
+            ['plan_id' => (int) $workplace->id, 'qty' => 1, 'billing_interval' => 'yearly'],
+        ]);
+
+        $this->actingAs($owner)->post(route('business.employees.drafts.store'), [
+            'first_name' => 'Gus',
+            'last_name' => 'Onsite',
+            'phone' => '555-0106',
+            'email' => 'gus@acme.test',
+            'plan_id' => $workplace->id,
+            'billing_interval' => 'yearly',
+        ])->assertRedirect();
+
+        $onsite = Membership::query()
+            ->where('company_id', $company->id)
+            ->where('plan_id', $workplace->id)
+            ->firstOrFail();
+
+        $this->actingAs($owner)
+            ->post(route('business.employees.send-enrollment', $onsite))
+            ->assertRedirect()
+            ->assertSessionHasErrors('enrollment');
+
+        $this->assertFalse($workplace->requiresPrivateEnrollmentInvitation());
+        $this->assertTrue($workplace->isExcludedFromPrivateEnrollmentInvitation());
+        $this->assertTrue($managerPlan->requiresPrivateEnrollmentInvitation());
     }
 
     public function test_expired_and_revoked_links_are_rejected(): void

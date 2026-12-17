@@ -58,6 +58,56 @@ class Plan extends Model
     }
 
     /**
+     * Spec v2: Manager / Executive Individual & Family use private per-person enrollment invitations.
+     * On-site and Mobile keep the existing workplace process (no new invite requirement).
+     */
+    public function requiresPrivateEnrollmentInvitation(): bool
+    {
+        if (! $this->isBusinessCategory()) {
+            return false;
+        }
+
+        if ($this->isExcludedFromPrivateEnrollmentInvitation()) {
+            return false;
+        }
+
+        $tier = strtolower((string) ($this->tier ?? ''));
+        if (in_array($tier, ['manager', 'executive'], true)) {
+            return true;
+        }
+
+        $code = strtoupper((string) ($this->code ?? ''));
+
+        return (bool) preg_match('/^H[BC]-0[34]/', $code);
+    }
+
+    /**
+     * Spec v2: Workplace On-site / Mobile are outside the private invitation flow.
+     */
+    public function isExcludedFromPrivateEnrollmentInvitation(): bool
+    {
+        if (! $this->isBusinessCategory()) {
+            return false;
+        }
+
+        $tier = strtolower((string) ($this->tier ?? ''));
+        if ($tier === 'workplace') {
+            return true;
+        }
+
+        $code = strtoupper((string) ($this->code ?? ''));
+        if ((bool) preg_match('/^H[BC]-0[12]/', $code)) {
+            return true;
+        }
+
+        $name = strtolower((string) ($this->name ?? ''));
+
+        return str_contains($name, 'on-site')
+            || str_contains($name, 'onsite')
+            || (str_contains($name, 'workplace') && str_contains($name, 'mobile'));
+    }
+
+    /**
      * USD amount for Stripe Checkout (plan change), or null if Stripe cannot charge this interval.
      * Only USD plans are supported for this path.
      */

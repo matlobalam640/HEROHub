@@ -66,14 +66,18 @@
                 </div>
 
                 <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 sm:col-span-2">
-                    Email (optional)
+                    Enrollment email {{ $membership->plan?->requiresPrivateEnrollmentInvitation() ? '*' : '(optional)' }}
                     <input
                         type="email"
                         name="email"
                         maxlength="255"
+                        @required($membership->plan?->requiresPrivateEnrollmentInvitation())
                         value="{{ old('email', $member->email) }}"
                         class="mt-1 w-full rounded-lg border-slate-300 text-sm normal-case tracking-normal focus:border-hero-primary focus:ring-hero-primary"
                     >
+                    <span class="mt-1 block text-xs font-normal normal-case tracking-normal text-slate-500">
+                        Used for the private enrollment form. Changing it and saving can reissue the invite.
+                    </span>
                 </label>
 
                 <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -124,6 +128,52 @@
                         class="mt-1 w-full rounded-lg border-slate-300 text-sm normal-case tracking-normal focus:border-hero-primary focus:ring-hero-primary"
                     >
                 </label>
+
+                @php
+                    $canSetStart = in_array($membership->status, [
+                        \App\Models\Membership::STATUS_PENDING_ENROLLMENT,
+                        \App\Models\Membership::STATUS_PENDING_ACTIVATION,
+                        \App\Models\Membership::STATUS_SCHEDULED,
+                    ], true);
+                @endphp
+                @if ($canSetStart)
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Requested coverage start (HR)
+                        </label>
+                        <x-hero-date-input
+                            name="preferred_coverage_start_date"
+                            :value="old('preferred_coverage_start_date', optional($profile?->preferred_coverage_start_date)?->format('Y-m-d'))"
+                            placeholder="Optional later start date"
+                            class="mt-1 w-full rounded-lg border-slate-300 text-sm focus:border-hero-primary focus:ring-hero-primary"
+                        />
+                        <p class="mt-1 text-xs font-normal normal-case tracking-normal text-slate-500">
+                            Optional. Coverage still waits the full {{ \App\Services\MembershipLifecycleService::WAITING_HOURS }}-hour minimum after the employee submits. Time zone: {{ config('app.timezone') }}.
+                        </p>
+                    </div>
+                @endif
+
+                @if (
+                    $membership->plan?->requiresPrivateEnrollmentInvitation()
+                    && $membership->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT
+                    && ! $membership->enrollment_submitted_at
+                )
+                    <label class="sm:col-span-2 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-950">
+                        <input
+                            type="checkbox"
+                            name="resend_enrollment_form"
+                            value="1"
+                            class="mt-1 rounded border-amber-300 text-hero-primary focus:ring-hero-primary"
+                            @checked((bool) old('resend_enrollment_form'))
+                        >
+                        <span>
+                            <span class="font-semibold">Correct email &amp; resend enrollment form</span>
+                            <span class="mt-0.5 block text-xs text-amber-900/90">
+                                Revokes the previous private link and emails a new one to the address above.
+                            </span>
+                        </span>
+                    </label>
+                @endif
 
                 <div class="sm:col-span-2 flex flex-wrap items-center justify-end gap-3 pt-2">
                     <a href="{{ route('business.employees.index') }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</a>

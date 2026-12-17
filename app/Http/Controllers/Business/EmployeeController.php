@@ -57,7 +57,13 @@ class EmployeeController extends Controller
         $search = trim((string) $request->query('q', ''));
 
         $employeesQuery = Membership::query()
-            ->with(['plan', 'members', 'accountUser'])
+            ->with([
+                'plan',
+                'members',
+                'accountUser',
+                'coverageProfile',
+                'enrollmentInvitations' => fn ($q) => $q->orderByDesc('id'),
+            ])
             ->where('company_id', $company->id);
 
         if ($filter === 'active') {
@@ -297,6 +303,7 @@ class EmployeeController extends Controller
             return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
         }
         $this->authorizeMembershipForCompany($request, $membership, $company);
+        $membership->loadMissing(['plan', 'members']);
 
         if ($membership->enrollment_submitted_at) {
             return back()->withErrors(['enrollment' => 'This employee already submitted their enrollment form.']);
@@ -306,6 +313,20 @@ class EmployeeController extends Controller
             return back()->withErrors(['enrollment' => 'Enrollment forms can only be sent for Pending Enrollment memberships.']);
         }
 
+        if (! $membership->plan?->requiresPrivateEnrollmentInvitation()) {
+            return back()->withErrors([
+                'enrollment' => 'On-site and Mobile plans keep the existing workplace process and do not use private enrollment email links.',
+            ]);
+        }
+
+        $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+        $email = strtolower(trim((string) ($primary?->email ?? '')));
+        if ($email === '') {
+            return back()->withErrors([
+                'enrollment' => 'Add the employee email first (Edit details → Correct email), then send or resend the enrollment form.',
+            ]);
+        }
+
         $result = $this->enrollmentInvitations->issueAndNotify($membership, $request->user());
         $url = $result['invitation']->enrollmentUrl();
 
@@ -313,7 +334,7 @@ class EmployeeController extends Controller
             return back()->with('status', 'Enrollment form emailed to the employee. Link: '.$url);
         }
 
-        return back()->with('status', 'Enrollment link created (no employee email on file — share this private link): '.$url);
+        return back()->with('status', 'Enrollment link created (email delivery skipped): '.$url);
     }
 
     public function edit(Request $request, Membership $membership): View|RedirectResponse
@@ -324,7 +345,7 @@ class EmployeeController extends Controller
         }
         $this->authorizeMembershipForCompany($request, $membership, $company);
 
-        $membership->loadMissing(['plan', 'members']);
+        $membership->loadMissing(['plan', 'members', 'coverageProfile']);
         $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
         if (! $primary) {
             return redirect()->route('business.employees.index')
@@ -335,6 +356,7 @@ class EmployeeController extends Controller
             'company' => $company,
             'membership' => $membership,
             'member' => $primary,
+            'profile' => $membership->coverageProfile,
         ]);
     }
 
@@ -346,7 +368,7 @@ class EmployeeController extends Controller
         }
         $this->authorizeMembershipForCompany($request, $membership, $company);
 
-        $membership->loadMissing('members');
+        $membership->loadMissing(['plan', 'members', 'coverageProfile']);
         $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
         if (! $primary) {
             return back()->withErrors(['employee' => 'This membership has no primary member record to edit.']);
@@ -361,9 +383,12 @@ class EmployeeController extends Controller
             'gender' => ['nullable', 'string', 'max:30'],
             'position' => ['nullable', 'string', 'max:120'],
             'duty_station' => ['nullable', 'string', 'max:160'],
+            'preferred_coverage_start_date' => ['nullable', 'date'],
+            'resend_enrollment_form' => ['nullable', 'boolean'],
         ]);
 
         $email = strtolower(trim((string) ($validated['email'] ?? '')));
+        $previousEmail = strtolower(trim((string) ($primary->email ?? '')));
 
         $primary->forceFill([
             'first_name' => trim($validated['first_name']),
@@ -376,9 +401,46 @@ class EmployeeController extends Controller
             'duty_station' => isset($validated['duty_station']) ? (trim((string) $validated['duty_station']) ?: null) : null,
         ])->save();
 
+        $canSchedule = in_array($membership->status, [
+            Membership::STATUS_PENDING_ENROLLMENT,
+            Membership::STATUS_PENDING_ACTIVATION,
+            Membership::STATUS_SCHEDULED,
+        ], true);
+        if ($canSchedule && array_key_exists('preferred_coverage_start_date', $validated)) {
+            $requested = $validated['preferred_coverage_start_date'] ?? null;
+            $this->lifecycle->updateRequestedCoverageStart(
+                $membership->fresh(['plan', 'members', 'coverageProfile', 'company']),
+                $requested ? \Carbon\Carbon::parse($requested) : null
+            );
+            $membership->refresh();
+        }
+
+        $statusParts = ['Employee details updated for '.$primary->first_name.' '.$primary->last_name.'.'];
+
+        $shouldResend = (bool) ($validated['resend_enrollment_form'] ?? false)
+            || ($email !== '' && $email !== $previousEmail && $membership->plan?->requiresPrivateEnrollmentInvitation());
+
+        if (
+            $shouldResend
+            && $membership->plan?->requiresPrivateEnrollmentInvitation()
+            && $membership->status === Membership::STATUS_PENDING_ENROLLMENT
+            && ! $membership->enrollment_submitted_at
+        ) {
+            if ($email === '') {
+                return back()
+                    ->withInput()
+                    ->withErrors(['email' => 'Email is required to send or correct the private enrollment form.']);
+            }
+
+            $result = $this->enrollmentInvitations->issueAndNotify($membership->fresh(['plan', 'members', 'company']), $request->user());
+            $statusParts[] = $result['emailed']
+                ? 'Private enrollment form resent to '.$email.'.'
+                : 'Enrollment link recreated: '.$result['invitation']->enrollmentUrl();
+        }
+
         return redirect()
-            ->route('business.employees.index', ['coverage' => 'active'])
-            ->with('status', 'Employee details updated for '.$primary->first_name.' '.$primary->last_name.'.');
+            ->route('business.employees.index')
+            ->with('status', implode(' ', $statusParts));
     }
 
     public function downloadCard(Request $request, Membership $membership): Response|StreamedResponse|RedirectResponse
