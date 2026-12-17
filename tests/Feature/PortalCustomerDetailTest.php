@@ -87,7 +87,12 @@ class PortalCustomerDetailTest extends TestCase
             ->assertSee('detail@example.test', false)
             ->assertSee('HERO-CUST-1', false)
             ->assertSee('Customer Detail Plan', false)
-            ->assertSee(route('portal.membership.show', $membership), false);
+            ->assertSee(route('portal.membership.show', $membership), false)
+            ->assertSee('Memberships', false)
+            ->assertSee('Household packages', false)
+            ->assertSee('Enrollment data', false)
+            ->assertSee('Account', false)
+            ->assertSee('aria-label="Customer sections"', false);
     }
 
     public function test_non_customer_user_detail_returns_not_found(): void
@@ -367,7 +372,7 @@ class PortalCustomerDetailTest extends TestCase
                 'email' => 'westindies.edit@example.com',
                 'phone' => '50937039999',
             ])
-            ->assertRedirect(route('portal.customers.show', $customer))
+            ->assertRedirect(route('portal.customers.show', ['user' => $customer, 'panel' => 'account']))
             ->assertSessionHas('status');
 
         $customer->refresh();

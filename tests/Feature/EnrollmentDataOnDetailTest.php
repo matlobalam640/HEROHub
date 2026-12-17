@@ -78,7 +78,7 @@ class EnrollmentDataOnDetailTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('portal.customers.show', $customer))
+            ->get(route('portal.customers.show', ['user' => $customer, 'panel' => 'enrollment']))
             ->assertOk()
             ->assertSee('Enrollment data', false)
             ->assertSee('HERO-COV-1', false)
@@ -86,7 +86,8 @@ class EnrollmentDataOnDetailTest extends TestCase
             ->assertSee('Sam Contact', false)
             ->assertSee('Peanuts', false)
             ->assertSee('id="enrollment-form-'.$membership->id.'"', false)
-            ->assertSee('Walk-in / retail', false);
+            ->assertSee('Walk-in / retail', false)
+            ->assertSee('openPanel(\'enrollment\')', false);
 
         $this->actingAs($admin)
             ->get(route('portal.membership.show', $membership))

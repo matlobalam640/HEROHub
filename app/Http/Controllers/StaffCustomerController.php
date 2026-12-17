@@ -94,7 +94,7 @@ class StaffCustomerController extends Controller
         }
 
         return redirect()
-            ->route('portal.customers.show', $user)
+            ->route('portal.customers.show', ['user' => $user, 'panel' => 'account'])
             ->with('status', 'Customer account updated.');
     }
 }
