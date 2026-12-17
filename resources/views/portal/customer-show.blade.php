@@ -534,6 +534,15 @@
                 $activationNotices = $pendingActivationMemberships->mapWithKeys(
                     fn ($m) => [$m->id => $lifecycle->adminActivationStatusNotice($m)]
                 )->filter();
+                $activeWithoutEnrollment = $memberships->filter(
+                    fn ($m) => ! $m->enrollment_submitted_at
+                        && ! $m->coverageProfile
+                        && in_array($m->status, [
+                            \App\Models\Membership::STATUS_ACTIVE,
+                            \App\Models\Membership::STATUS_EXPIRED,
+                            \App\Models\Membership::STATUS_CANCELLED,
+                        ], true)
+                )->values();
             @endphp
 
             <div class="flex flex-wrap items-end justify-between gap-2">
@@ -554,6 +563,11 @@
                             {{ $pendingActivationMemberships->count() }} awaiting activation
                         </span>
                     @endif
+                    @if ($activeWithoutEnrollment->isNotEmpty())
+                        <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+                            {{ $activeWithoutEnrollment->count() }} active without form
+                        </span>
+                    @endif
                 </div>
             </div>
 
@@ -571,6 +585,37 @@
                                     {{ $pendingMembership->membership_number }}
                                 </a>
                                 — form {{ $pendingMembership->coverageProfile ? 'draft' : 'not started' }}
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            @if ($activeWithoutEnrollment->isNotEmpty())
+                <div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-800">
+                    <p class="font-semibold">Active without a coverage form</p>
+                    <p class="mt-0.5 leading-relaxed text-slate-600">
+                        These memberships are marked Active (or ended) but never completed the portal coverage form.
+                        That usually means they were activated through USA Payments checkout, import, or a manual status change — not the enrollment waiting-period flow.
+                        There is no submitted enrollment data to show.
+                    </p>
+                    <ul class="mt-2 space-y-1 text-sm text-slate-800">
+                        @foreach ($activeWithoutEnrollment as $legacyMembership)
+                            <li>
+                                <a href="{{ route('portal.membership.show', $legacyMembership) }}" class="font-mono font-semibold text-hero-primary hover:underline">
+                                    {{ $legacyMembership->membership_number }}
+                                </a>
+                                — {{ $legacyMembership->plan?->name ?? 'Plan' }}
+                                · {{ str_replace('_', ' ', (string) $legacyMembership->status) }}
+                                @if ($legacyMembership->billing_provider)
+                                    · {{ str_replace('_', ' ', (string) $legacyMembership->billing_provider) }}
+                                @endif
+                                @if ($legacyMembership->coverage_starts_on || $legacyMembership->coverage_ends_on)
+                                    · coverage
+                                    {{ optional($legacyMembership->coverage_starts_on)->format('M j, Y') ?? '—' }}
+                                    –
+                                    {{ optional($legacyMembership->coverage_ends_on)->format('M j, Y') ?? '—' }}
+                                @endif
                             </li>
                         @endforeach
                     </ul>
