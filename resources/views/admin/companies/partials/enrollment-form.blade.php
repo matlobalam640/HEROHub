@@ -10,9 +10,65 @@
     ];
 @endphp
 
-<div id="enrollment-form" class="hero-portal-panel overflow-hidden">
+@php
+    /** @var \Illuminate\Support\Collection<int, \App\Models\OrganizationEnrollmentRequest>|null $orgLeads */
+    $orgLeads = $orgLeads ?? collect();
+@endphp
+
+<div id="enrollment-form" class="space-y-4">
+    @if ($orgLeads->isNotEmpty())
+        <div class="hero-portal-panel overflow-hidden">
+            <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
+                <div class="text-sm font-semibold text-slate-900">Org enrollment lead</div>
+                <p class="mt-1 text-xs text-slate-500">Website lead that converted into this company</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <tr>
+                            <th class="px-6 py-2">Reference</th>
+                            <th class="px-6 py-2">Contact</th>
+                            <th class="px-6 py-2">Status</th>
+                            <th class="px-6 py-2">Payment</th>
+                            <th class="px-6 py-2">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($orgLeads as $lead)
+                            <tr>
+                                <td class="px-6 py-3">
+                                    <a href="{{ route('admin.organization-enrollment-requests.show', $lead) }}" class="font-mono text-xs font-semibold text-hero-primary hover:underline">
+                                        {{ $lead->reference }}
+                                    </a>
+                                    <div class="text-xs text-slate-500 capitalize">{{ str_replace('_', ' ', (string) $lead->segment) }}</div>
+                                </td>
+                                <td class="px-6 py-3">
+                                    <div class="font-medium text-slate-900">{{ $lead->contact_name ?: '—' }}</div>
+                                    <div class="text-xs text-slate-500">{{ $lead->contact_email }}</div>
+                                </td>
+                                <td class="px-6 py-3 capitalize text-slate-700">{{ str_replace('_', ' ', (string) $lead->status) }}</td>
+                                <td class="px-6 py-3 capitalize text-slate-700">
+                                    {{ str_replace('_', ' ', (string) ($lead->payment_preference ?: '—')) }}
+                                    · {{ str_replace('_', ' ', (string) ($lead->payment_status ?: '—')) }}
+                                </td>
+                                <td class="px-6 py-3 tabular-nums text-slate-800">
+                                    @if ($lead->total_amount !== null)
+                                        ${{ number_format((float) $lead->total_amount, 2) }}
+                                    @else
+                                        —
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
+    <div class="hero-portal-panel overflow-hidden">
     <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
-        <div class="text-sm font-semibold text-slate-900">Submitted enrollment form</div>
+        <div class="text-sm font-semibold text-slate-900">HR enrollment form</div>
         <p class="mt-1 text-xs text-slate-500">
             @if ($submittedAt)
                 {{ str_replace('_', ' ', (string) $kind) }} · submitted {{ $submittedAt->format('M j, Y g:i A') }}
@@ -89,4 +145,5 @@
             @endif
         @endforeach
     @endif
+    </div>
 </div>

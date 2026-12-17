@@ -125,9 +125,9 @@
                                 ? 'border-[color:var(--hero-secondary)] text-[color:var(--hero-primary)]'
                                 : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[color:var(--hero-primary)]'">
                         <i class="fa-solid fa-file-signature text-xs opacity-70" aria-hidden="true"></i>
-                        Enrollment form
-                        @if (! empty($enrollmentProfile?->submitted_at) || ! empty($enrollmentProfile?->small_business_submitted_at))
-                            <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">Submitted</span>
+                        Enrollment data
+                        @if (! empty($enrollmentProfile?->submitted_at) || ! empty($enrollmentProfile?->small_business_submitted_at) || ($orgLeads ?? collect())->isNotEmpty())
+                            <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">On file</span>
                         @elseif (! empty($enrollmentProfile))
                             <span class="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">Draft</span>
                         @endif
@@ -384,10 +384,11 @@
             </div>
         </div>
 
-        {{-- Submitted company enrollment form --}}
+        {{-- Enrollment data (org lead + HR form) --}}
         <div x-show="panel === 'enrollment'" x-cloak>
             @include('admin.companies.partials.enrollment-form', [
                 'enrollmentProfile' => $enrollmentProfile ?? $company->enrollmentProfile,
+                'orgLeads' => $orgLeads ?? collect(),
             ])
         </div>
 

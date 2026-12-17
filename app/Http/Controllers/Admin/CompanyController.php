@@ -90,6 +90,10 @@ class CompanyController extends Controller
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
 
         $company->load(['ownerUser', 'taxExemptSetBy', 'enrollmentProfile']);
+        $orgLeads = OrganizationEnrollmentRequest::query()
+            ->where('converted_company_id', $company->id)
+            ->orderByDesc('updated_at')
+            ->get();
         $cart = $this->draftService->cartSummary($company);
 
         $plans = Plan::query()
@@ -168,6 +172,7 @@ class CompanyController extends Controller
             'paymentListingSort' => $paymentListingSort,
             'upcomingInvoice' => $upcomingInvoice,
             'enrollmentProfile' => $company->enrollmentProfile,
+            'orgLeads' => $orgLeads,
         ]);
     }
 
