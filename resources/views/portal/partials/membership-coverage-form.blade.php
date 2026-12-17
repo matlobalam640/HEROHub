@@ -223,14 +223,14 @@
                         <i class="fa-solid fa-chevron-down text-[10px] text-slate-500 transition-transform" :class="isOpen(@js($sectionLabel)) ? 'rotate-180' : ''" aria-hidden="true"></i>
                     </button>
                     <div x-show="isOpen(@js($sectionLabel))" x-cloak class="border-t border-slate-100 bg-white px-4 pb-2.5 pt-1 sm:px-5">
-                        <dl class="grid gap-x-6 sm:grid-cols-2">
+                        <dl class="grid gap-x-8 sm:grid-cols-2">
                             @foreach ($section['fields'] as $label => $value)
                                 <div @class([
-                                    'flex items-baseline justify-between gap-3 border-b border-slate-50 py-1.5 last:border-b-0',
+                                    'flex flex-row flex-nowrap items-baseline gap-2 border-b border-slate-50 py-1.5 last:border-b-0',
                                     'sm:col-span-2' => in_array($label, ['Mailing address', 'Notes', 'Other medical info', 'Chronic conditions', 'Allergies'], true),
                                 ])>
-                                    <dt class="shrink-0 text-[11px] font-medium text-slate-500">{{ $label }}</dt>
-                                    <dd class="text-right text-xs font-semibold leading-snug text-slate-900 whitespace-pre-wrap">
+                                    <dt class="m-0 shrink-0 text-[11px] font-medium text-slate-500">{{ $label }}</dt>
+                                    <dd class="m-0 min-w-0 text-xs font-semibold leading-snug text-slate-900 whitespace-pre-wrap">
                                         @if (in_array($label, ['Photo ID on file', 'Passport on file'], true) && $value === 'Yes')
                                             <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
                                                 <i class="fa-solid fa-check text-[9px]" aria-hidden="true"></i>
@@ -288,13 +288,13 @@
                         <i class="fa-solid fa-chevron-down text-[10px] text-slate-500 transition-transform" :class="isOpen(@js($sectionLabel)) ? 'rotate-180' : ''" aria-hidden="true"></i>
                     </button>
                     <div x-show="isOpen(@js($sectionLabel))" x-cloak class="border-t border-slate-100 px-4 pb-2.5 pt-1 sm:px-5">
-                        <dl class="grid gap-x-6 sm:grid-cols-2">
+                        <dl class="grid gap-x-8 sm:grid-cols-2">
                             @foreach ($meta['data'] as $key => $value)
-                                <div class="flex items-baseline justify-between gap-3 border-b border-slate-50 py-1.5 last:border-b-0">
-                                    <dt class="shrink-0 text-[11px] font-medium text-slate-500">
+                                <div class="flex flex-row flex-nowrap items-baseline gap-2 border-b border-slate-50 py-1.5 last:border-b-0">
+                                    <dt class="m-0 shrink-0 text-[11px] font-medium text-slate-500">
                                         {{ \Illuminate\Support\Str::of((string) $key)->replace('_', ' ')->title() }}
                                     </dt>
-                                    <dd class="text-right text-xs font-semibold text-slate-900">
+                                    <dd class="m-0 min-w-0 text-xs font-semibold text-slate-900">
                                         @if (is_array($value))
                                             {{ collect($value)->filter()->implode(', ') }}
                                         @else
