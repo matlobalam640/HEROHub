@@ -91,6 +91,10 @@
                         @forelse($employees as $m)
                             @php
                                 $mem = $m->members->firstWhere('is_primary', true) ?? $m->members->first();
+                                $inviteEligible = (bool) $m->plan?->requiresPrivateEnrollmentInvitation();
+                                $latestInvite = $m->enrollmentInvitations->first();
+                                $openInvite = $m->enrollmentInvitations->first(fn ($inv) => $inv->isOpen());
+                                $inviteSent = (bool) ($openInvite?->sent_at ?? $latestInvite?->sent_at);
                             @endphp
                             <tr class="align-top">
                                 <td class="px-4 py-3">
@@ -109,11 +113,29 @@
                                 </td>
                                 <td class="px-4 py-3 text-slate-700">
                                     {{ $m->plan?->portalSelectLabel() ?? $m->plan?->name ?? '—' }}
+                                    @if ($m->plan?->isExcludedFromPrivateEnrollmentInvitation())
+                                        <div class="mt-1 text-xs text-slate-500">Workplace process (no private invite)</div>
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3">
                                     <div class="mb-1.5">@include('portal.partials.membership-status-badge', ['status' => $m->status])</div>
-                                    @if ($m->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT)
-                                        <div class="text-[11px] text-amber-800">Awaiting employee form</div>
+                                    @if ($m->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT && $inviteEligible)
+                                        <div class="text-[11px] text-amber-800">
+                                            @if ($inviteSent)
+                                                Invite sent{{ $openInvite?->sent_at ? ' · '.$openInvite->sent_at->format('M j') : '' }}
+                                            @elseif ($openInvite)
+                                                Invite ready (not emailed)
+                                            @else
+                                                Awaiting enrollment invite
+                                            @endif
+                                        </div>
+                                    @elseif ($m->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT)
+                                        <div class="text-[11px] text-amber-800">Awaiting enrollment</div>
+                                    @endif
+                                    @if ($m->coverageProfile?->preferred_coverage_start_date)
+                                        <div class="mt-1 text-[11px] text-sky-800">
+                                            Requested start {{ $m->coverageProfile->preferred_coverage_start_date->format('M j, Y') }}
+                                        </div>
                                     @endif
                                     <form method="POST" action="{{ route('business.employees.status', $m) }}" class="mt-1.5">
                                         @csrf
@@ -127,7 +149,7 @@
                                 </td>
                                 <td class="px-4 py-3 text-right">
                                     <div class="flex flex-col items-end gap-2">
-                                        @if ($m->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT && ! $m->enrollment_submitted_at)
+                                        @if ($inviteEligible && $m->status === \App\Models\Membership::STATUS_PENDING_ENROLLMENT && ! $m->enrollment_submitted_at)
                                             <form method="POST" action="{{ route('business.employees.send-enrollment', $m) }}">
                                                 @csrf
                                                 <button
@@ -135,7 +157,7 @@
                                                     class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-950 shadow-sm hover:border-amber-300"
                                                 >
                                                     <i class="fa-solid fa-paper-plane text-amber-700" aria-hidden="true"></i>
-                                                    Send enrollment form
+                                                    {{ $inviteSent || $openInvite ? 'Resend enrollment form' : 'Send enrollment form' }}
                                                 </button>
                                             </form>
                                         @endif

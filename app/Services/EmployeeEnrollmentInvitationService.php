@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Mail\Membership\MemberNoticeMail;
+use App\Mail\Membership\EnrollmentInvitationMail;
 use App\Models\Membership;
 use App\Models\MembershipEnrollmentInvitation;
 use App\Models\User;
@@ -15,12 +15,19 @@ class EmployeeEnrollmentInvitationService
     public const DEFAULT_TTL_DAYS = 14;
 
     /**
-     * Issue a new private enrollment link for a company employee membership.
+     * Issue a new private enrollment link for a Manager/Executive company membership.
      * Previous open invitations for the same membership are revoked.
      */
     public function issue(Membership $membership, ?User $issuedBy = null, ?int $ttlDays = null): MembershipEnrollmentInvitation
     {
+        $membership->loadMissing('plan');
+
         abort_unless($membership->company_id, 422, 'Only company memberships can receive employee enrollment links.');
+        abort_unless(
+            $membership->plan?->requiresPrivateEnrollmentInvitation(),
+            422,
+            'Private enrollment invitations apply only to Manager and Executive plans. On-site and Mobile keep the existing workplace process.'
+        );
         abort_unless(
             $membership->status === Membership::STATUS_PENDING_ENROLLMENT
             && $membership->enrollment_submitted_at === null,
@@ -107,6 +114,15 @@ class EmployeeEnrollmentInvitationService
         $invitation->forceFill(['consumed_at' => now()])->save();
     }
 
+    public function latestOpenInvitation(Membership $membership): ?MembershipEnrollmentInvitation
+    {
+        return $membership->enrollmentInvitations()
+            ->whereNull('revoked_at')
+            ->whereNull('consumed_at')
+            ->orderByDesc('id')
+            ->first();
+    }
+
     public function sendInvitationEmail(MembershipEnrollmentInvitation $invitation): bool
     {
         $invitation->loadMissing(['membership.plan', 'membership.members', 'company']);
@@ -119,24 +135,9 @@ class EmployeeEnrollmentInvitationService
 
         $name = trim(($primary->first_name ?? '').' '.($primary->last_name ?? '')) ?: 'Member';
 
-        Mail::to($email)->queue(new MemberNoticeMail(
+        Mail::to($email)->queue(new EnrollmentInvitationMail(
+            invitation: $invitation,
             recipientName: $name,
-            subjectLine: 'Complete your HERO enrollment — '.$invitation->company?->name,
-            headline: 'Your employer assigned a HERO membership plan. Complete your enrollment form.',
-            membershipNumber: $membership->membership_number,
-            planName: $membership->plan?->name,
-            detailLines: [
-                'Employer: '.($invitation->company?->name ?? '—'),
-                'Plan: '.($membership->plan?->name ?? '—'),
-                'Membership #: '.$membership->membership_number,
-                'This private link is only for you. Do not share it.',
-                'Payment/sponsorship alone does not activate coverage.',
-                'The 120-hour waiting period starts only after you submit this form.',
-                'Link expires: '.$invitation->expires_at->format('M j, Y g:i A').' UTC',
-            ],
-            actionUrl: $invitation->enrollmentUrl(),
-            actionLabel: 'Open enrollment form',
-            footerNote: 'Questions about your plan or dependents? Contact your HR administrator — not the HERO portal billing desk.',
         ));
 
         $invitation->forceFill(['sent_at' => now()])->save();

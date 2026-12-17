@@ -86,9 +86,10 @@
                         </div>
                         <div>
                             <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                Email <span class="font-normal normal-case text-slate-400">(optional / facultatif)</span>
+                                Email / Courriel *
                             </label>
-                            <input type="email" name="email" value="{{ old('email', $primary?->email) }}" class="{{ $inputClass }}">
+                            <input type="email" name="email" required value="{{ old('email', $primary?->email) }}" class="{{ $inputClass }}">
+                            <p class="mt-1 text-xs text-slate-500">Confirm the address that will receive your welcome receipt.</p>
                         </div>
                     </div>
 
@@ -98,28 +99,51 @@
                             <input type="text" name="id_number" required value="{{ old('id_number', $primary?->id_number) }}" class="{{ $inputClass }}">
                         </div>
                         <div>
-                            <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                Preferred start / Début souhaité
-                            </label>
-                            <x-hero-date-input
-                                name="preferred_coverage_start_date"
-                                :value="old('preferred_coverage_start_date', optional($profile?->preferred_coverage_start_date)?->format('Y-m-d'))"
-                                minDate="{{ now()->format('Y-m-d') }}"
-                                :class="$inputClass"
-                            />
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
                             <x-coverage-bilingual-label key="country" />
                             <input type="text" name="country" required value="{{ old('country', $primary?->country) }}" class="{{ $inputClass }}">
                         </div>
-                        <div>
-                            <x-coverage-bilingual-label key="city" />
-                            <input type="text" name="city" required value="{{ old('city', $primary?->city) }}" class="{{ $inputClass }}">
-                        </div>
                     </div>
+
+                    <div>
+                        <x-coverage-bilingual-label key="city" />
+                        <input type="text" name="city" required value="{{ old('city', $primary?->city) }}" class="{{ $inputClass }}">
+                    </div>
+
+                    @if ($profile?->preferred_coverage_start_date)
+                        <div class="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+                            <p class="font-semibold">Requested start set by HR / Début demandé par les RH</p>
+                            <p class="mt-0.5">{{ $profile->preferred_coverage_start_date->format('M j, Y') }}</p>
+                            <p class="mt-1 text-xs text-sky-800/90">
+                                You cannot change this date here. Coverage still waits at least
+                                {{ \App\Services\MembershipLifecycleService::WAITING_HOURS }} hours after you submit.
+                            </p>
+                        </div>
+                    @else
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                            Coverage starts after the {{ \App\Services\MembershipLifecycleService::WAITING_HOURS }}-hour (5-day) waiting period
+                            from a successful submit. Your HR administrator can request a later start.
+                            <span class="mt-1 block text-slate-500">
+                                La couverture commence après le délai de {{ \App\Services\MembershipLifecycleService::WAITING_HOURS }} heures
+                                suivant l’envoi réussi. Les RH peuvent demander une date plus tardive.
+                            </span>
+                        </div>
+                    @endif
+
+                    <label class="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+                        <input
+                            type="checkbox"
+                            name="newsletter_opt_in"
+                            value="1"
+                            class="mt-1 rounded border-slate-300 text-hero-primary focus:ring-hero-primary"
+                            @checked((bool) old('newsletter_opt_in'))
+                        >
+                        <span>
+                            Optional: receive HERO news, updates, and member events.
+                            <span class="mt-0.5 block text-xs text-slate-500">
+                                Facultatif : recevoir les actualités et événements HERO. Declining never blocks enrollment.
+                            </span>
+                        </span>
+                    </label>
 
                     <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs text-slate-600">
                         Submitting starts the {{ \App\Services\MembershipLifecycleService::WAITING_HOURS }}-hour waiting period.

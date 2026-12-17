@@ -69,11 +69,11 @@ class GuestEmployeeEnrollmentController extends Controller
             'date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01'],
             'gender' => ['required', 'string', 'in:female,male,other,prefer_not_to_say'],
             'phone' => ['required', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:120'],
+            'email' => ['required', 'email', 'max:120'],
             'id_number' => ['required', 'string', 'max:80'],
             'country' => ['required', 'string', 'max:80'],
             'city' => ['required', 'string', 'max:80'],
-            'preferred_coverage_start_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'newsletter_opt_in' => ['nullable', 'boolean'],
         ]);
 
         DB::transaction(function () use ($membership, $validated, $invitation) {
@@ -82,7 +82,7 @@ class GuestEmployeeEnrollmentController extends Controller
                 'is_primary' => true,
             ]);
 
-            $email = strtolower(trim((string) ($validated['email'] ?? $primary->email ?? '')));
+            $email = strtolower(trim((string) $validated['email']));
 
             $primary->fill([
                 'first_name' => trim($validated['first_name']),
@@ -100,22 +100,20 @@ class GuestEmployeeEnrollmentController extends Controller
             }
             $primary->save();
 
-            $profileData = [];
-            if (! blank($validated['preferred_coverage_start_date'] ?? null)) {
-                $profileData['preferred_coverage_start_date'] = $validated['preferred_coverage_start_date'];
-            }
-            if ($profileData !== []) {
-                MembershipCoverageProfile::query()->updateOrCreate(
-                    ['membership_id' => $membership->id],
-                    $profileData
-                );
-            }
+            // Spec v2: form recipients cannot choose the requested start — HR/owner sets it.
+            // Newsletter preference is optional and never blocks enrollment.
+            MembershipCoverageProfile::query()->updateOrCreate(
+                ['membership_id' => $membership->id],
+                [
+                    'notes' => $this->appendNewsletterPreferenceNote(
+                        $membership->coverageProfile?->notes,
+                        (bool) ($validated['newsletter_opt_in'] ?? false),
+                    ),
+                ]
+            );
 
             $fresh = $membership->fresh(['plan', 'members', 'dependents', 'coverageProfile', 'company']);
-            $this->lifecycle->markEnrollmentSubmitted(
-                $fresh,
-                $validated['preferred_coverage_start_date'] ?? null
-            );
+            $this->lifecycle->markEnrollmentSubmitted($fresh);
             $this->invitations->consume($invitation);
         });
 
@@ -190,5 +188,22 @@ class GuestEmployeeEnrollmentController extends Controller
         }
 
         return 'This enrollment link cannot be used.';
+    }
+
+    private function appendNewsletterPreferenceNote(?string $existingNotes, bool $optIn): ?string
+    {
+        $stamp = now()->toIso8601String();
+        $line = $optIn
+            ? '[newsletter_opt_in=yes @ '.$stamp.']'
+            : '[newsletter_opt_in=no @ '.$stamp.']';
+        $existing = trim((string) $existingNotes);
+        if ($existing === '') {
+            return $line;
+        }
+
+        // Replace prior newsletter preference stamps; keep other notes.
+        $cleaned = trim((string) preg_replace('/\[newsletter_opt_in=(yes|no) @[^\]]+\]/', '', $existing));
+
+        return trim($cleaned."\n".$line);
     }
 }

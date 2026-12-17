@@ -99,13 +99,11 @@ class MembershipLifecycleService
         $waitEndsAt = Carbon::parse($enrolledAt)->copy()->addHours(self::WAITING_HOURS);
 
         $preferred = $preferredStart
-            ? Carbon::parse($preferredStart)->startOfDay()
+            ? Carbon::parse($preferredStart)
             : $this->preferredStartFromProfile($membership);
 
-        $coverageStart = $waitEndsAt->copy();
-        if ($preferred && $preferred->greaterThan($coverageStart)) {
-            $coverageStart = $preferred->copy()->startOfDay();
-        }
+        // Spec v2: scheduled start = latest of (submission+120h, contract start, requested start).
+        $coverageStart = $this->resolveScheduledCoverageStart($membership, $waitEndsAt, $preferred);
 
         $plan = $membership->plan;
         $interval = (string) ($membership->payment_billing_interval ?: $plan?->billing_interval ?: 'yearly');
@@ -114,10 +112,14 @@ class MembershipLifecycleService
             : $coverageStart->copy()->addYear();
 
         $now = now();
+        $requestedOrContractLater = $coverageStart->greaterThan($waitEndsAt)
+            && $waitEndsAt->lessThanOrEqualTo($now)
+            && $coverageStart->greaterThan($now);
+
         if ($coverageStart->lessThanOrEqualTo($now)) {
             $status = Membership::STATUS_ACTIVE;
             $activatedAt = $now;
-        } elseif ($waitEndsAt->lessThanOrEqualTo($now) && $preferred && $preferred->greaterThan($now)) {
+        } elseif ($requestedOrContractLater) {
             $status = Membership::STATUS_SCHEDULED;
             $activatedAt = null;
         } else {
@@ -483,6 +485,113 @@ class MembershipLifecycleService
         }
 
         return Carbon::parse($date)->startOfDay();
+    }
+
+    /**
+     * Spec v2: latest of submission+120h, contract start, and organizer-requested start.
+     */
+    public function resolveScheduledCoverageStart(
+        Membership $membership,
+        ?CarbonInterface $waitEndsAt = null,
+        ?CarbonInterface $preferredStart = null,
+    ): Carbon {
+        $waitEndsAt ??= $this->waitingPeriodEndsAt($membership) ?? now()->addHours(self::WAITING_HOURS);
+        $preferredStart ??= $this->preferredStartFromProfile($membership);
+        $contractStart = $this->contractStartFor($membership);
+
+        $coverageStart = Carbon::parse($waitEndsAt)->copy();
+        foreach ([$preferredStart, $contractStart] as $candidate) {
+            if ($candidate && Carbon::parse($candidate)->greaterThan($coverageStart)) {
+                $coverageStart = Carbon::parse($candidate)->copy();
+            }
+        }
+
+        return $coverageStart;
+    }
+
+    /**
+     * Contract / sponsorship start when known (company activation). Empty dates are ignored.
+     */
+    public function contractStartFor(Membership $membership): ?Carbon
+    {
+        $membership->loadMissing('company');
+        $activatedAt = $membership->company?->activated_at;
+        if (! $activatedAt) {
+            return null;
+        }
+
+        return Carbon::parse($activatedAt);
+    }
+
+    /**
+     * Organizer (owner/HR) may push a later start while coverage is still pending.
+     * Never shortens the 120-hour wait. Form recipients must not call this.
+     */
+    public function updateRequestedCoverageStart(Membership $membership, ?CarbonInterface $requestedStart): Membership
+    {
+        if (! in_array($membership->status, [
+            Membership::STATUS_PENDING_ENROLLMENT,
+            Membership::STATUS_PENDING_ACTIVATION,
+            Membership::STATUS_SCHEDULED,
+        ], true)) {
+            abort(422, 'Coverage start can only be changed while enrollment or activation is pending.');
+        }
+
+        $preferredDate = $requestedStart
+            ? Carbon::parse($requestedStart)->toDateString()
+            : null;
+
+        \App\Models\MembershipCoverageProfile::query()->updateOrCreate(
+            ['membership_id' => $membership->id],
+            ['preferred_coverage_start_date' => $preferredDate]
+        );
+
+        $fresh = $membership->fresh(['plan', 'accountUser', 'members', 'dependents', 'coverageProfile', 'company']);
+        if (! $fresh->enrollment_submitted_at) {
+            return $fresh;
+        }
+
+        $waitEndsAt = $this->waitingPeriodEndsAt($fresh);
+        abort_unless($waitEndsAt, 422, 'Waiting period cannot be calculated without a submission timestamp.');
+
+        $preferred = $preferredDate ? Carbon::parse($preferredDate)->startOfDay() : null;
+        $coverageStart = $this->resolveScheduledCoverageStart($fresh, $waitEndsAt, $preferred);
+        $plan = $fresh->plan;
+        $interval = (string) ($fresh->payment_billing_interval ?: $plan?->billing_interval ?: 'yearly');
+        $coverageEnd = $plan
+            ? $plan->coverageEndDateFrom($coverageStart, $interval)
+            : $coverageStart->copy()->addYear();
+
+        $now = now();
+        $requestedOrContractLater = $coverageStart->greaterThan($waitEndsAt)
+            && $waitEndsAt->lessThanOrEqualTo($now)
+            && $coverageStart->greaterThan($now);
+
+        if ($coverageStart->lessThanOrEqualTo($now)) {
+            $status = Membership::STATUS_ACTIVE;
+            $activatedAt = $fresh->activated_at ?? $now;
+        } elseif ($requestedOrContractLater) {
+            $status = Membership::STATUS_SCHEDULED;
+            $activatedAt = null;
+        } else {
+            $status = Membership::STATUS_PENDING_ACTIVATION;
+            $activatedAt = null;
+        }
+
+        $fresh->forceFill([
+            'status' => $status,
+            'activation_scheduled_at' => $coverageStart,
+            'coverage_starts_on' => $coverageStart->toDateString(),
+            'coverage_ends_on' => Carbon::parse($coverageEnd)->toDateString(),
+            'activated_at' => $status === Membership::STATUS_ACTIVE ? $activatedAt : null,
+        ])->save();
+
+        $updated = $fresh->fresh(['plan', 'accountUser', 'members', 'dependents', 'coverageProfile', 'company']);
+        if ($updated->status === Membership::STATUS_ACTIVE && ! $updated->activation_email_sent_at) {
+            $this->sendActivationEmail($updated);
+        }
+
+        return $updated;
     }
 
     private function sendEnrollmentConfirmationEmail(Membership $membership): void
