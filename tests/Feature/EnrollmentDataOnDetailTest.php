@@ -1,0 +1,150 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\CompanyEnrollmentProfile;
+use App\Models\Membership;
+use App\Models\MembershipCoverageProfile;
+use App\Models\OrganizationEnrollmentRequest;
+use App\Models\Plan;
+use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class EnrollmentDataOnDetailTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RolesAndPermissionsSeeder::class);
+    }
+
+    public function test_enrollment_data_is_not_a_sidebar_destination(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('admin/enrollment-data', false)
+            ->assertSee('Walk-in member', false);
+    }
+
+    public function test_customer_detail_shows_enrollment_data_and_coverage_form(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $customer = User::factory()->create([
+            'name' => 'Coverage Member',
+            'email' => 'coverage.member@example.test',
+        ]);
+        $customer->assignRole('customer');
+
+        $plan = Plan::create([
+            'code' => 'COV-01',
+            'name' => 'Coverage Plan',
+            'category' => 'retail',
+            'billing_interval' => 'yearly',
+            'price' => 199,
+            'currency' => 'USD',
+            'active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $membership = Membership::query()->create([
+            'plan_id' => $plan->id,
+            'account_user_id' => $customer->id,
+            'membership_number' => 'HERO-COV-1',
+            'status' => 'active',
+            'enrollment_submitted_at' => now(),
+            'paid_at' => now(),
+            'payment_total_amount' => 219.00,
+        ]);
+
+        MembershipCoverageProfile::query()->create([
+            'membership_id' => $membership->id,
+            'emergency_contact_first_name' => 'Sam',
+            'emergency_contact_last_name' => 'Contact',
+            'emergency_contact_phone' => '555-0100',
+            'blood_type' => 'O+',
+            'allergies' => 'Peanuts',
+            'terms_accepted_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('portal.customers.show', $customer))
+            ->assertOk()
+            ->assertSee('Enrollment data', false)
+            ->assertSee('HERO-COV-1', false)
+            ->assertSee('Coverage form', false)
+            ->assertSee('Sam Contact', false)
+            ->assertSee('Peanuts', false)
+            ->assertSee('id="enrollment-form-'.$membership->id.'"', false)
+            ->assertSee('Walk-in / retail', false);
+
+        $this->actingAs($admin)
+            ->get(route('portal.membership.show', $membership))
+            ->assertOk()
+            ->assertSee('Submitted coverage form', false)
+            ->assertSee('Sam Contact', false);
+    }
+
+    public function test_company_detail_shows_enrollment_data_tab_with_form_and_org_lead(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $company = Company::create([
+            'name' => 'Enrollment Form Co',
+            'billing_email' => 'hr@enrollform.example.test',
+        ]);
+
+        CompanyEnrollmentProfile::query()->create([
+            'company_id' => $company->id,
+            'business_name' => 'Enrollment Form Co',
+            'enrollment_kind' => 'corporate',
+            'contact_first_name' => 'Pat',
+            'contact_last_name' => 'HR',
+            'contact_phone' => '555-7000',
+            'workplace_enrollments' => [[
+                'first_name' => 'Alex',
+                'last_name' => 'Worker',
+                'plan_id' => 1,
+                'date_of_birth' => '1990-01-15',
+            ]],
+            'terms_accepted_at' => now(),
+            'submitted_at' => now(),
+        ]);
+
+        OrganizationEnrollmentRequest::query()->create([
+            'reference' => 'ORG-DET-1',
+            'company_name' => 'Enrollment Form Co',
+            'contact_name' => 'Lead Contact',
+            'contact_email' => 'lead@enrollform.example.test',
+            'segment' => OrganizationEnrollmentRequest::SEGMENT_CORPORATE,
+            'status' => OrganizationEnrollmentRequest::STATUS_CONVERTED,
+            'payment_preference' => OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE,
+            'payment_status' => 'paid',
+            'authorized' => true,
+            'converted_company_id' => $company->id,
+            'total_amount' => 1200,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.companies.show', $company))
+            ->assertOk()
+            ->assertSee('Enrollment data', false)
+            ->assertSee('HR enrollment form', false)
+            ->assertSee('Org enrollment lead', false)
+            ->assertSee('ORG-DET-1', false)
+            ->assertSee('Pat HR', false)
+            ->assertSee('Alex Worker', false)
+            ->assertSee('id="enrollment-form"', false);
+    }
+}

@@ -310,6 +310,82 @@
             </div>
         @endif
 
+        <div id="enrollment-data" class="space-y-4">
+            <div>
+                <h2 class="text-sm font-semibold text-slate-900">Enrollment data</h2>
+                <p class="mt-1 text-xs text-slate-500">
+                    Payment and coverage-form status for each membership on this customer account
+                </p>
+            </div>
+
+            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200 text-sm">
+                        <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            <tr>
+                                <th class="px-4 py-3">Membership</th>
+                                <th class="px-4 py-3">Plan</th>
+                                <th class="px-4 py-3">Payment</th>
+                                <th class="px-4 py-3">Coverage form</th>
+                                <th class="px-4 py-3">Source</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 bg-white">
+                            @forelse ($memberships as $membership)
+                                @php
+                                    $formStatus = $membership->enrollment_submitted_at
+                                        ? 'Submitted'
+                                        : ($membership->coverageProfile ? 'Draft' : 'Not started');
+                                    $paymentStatus = $membership->paid_at
+                                        ? 'Paid'
+                                        : ($membership->isAwaitingEmailPayment() ? 'Awaiting payment' : str_replace('_', ' ', (string) $membership->status));
+                                    $source = $membership->household_order_id
+                                        ? 'Household'
+                                        : ($membership->company_id ? 'Company' : 'Walk-in / retail');
+                                @endphp
+                                <tr>
+                                    <td class="px-4 py-3">
+                                        <a href="{{ route('portal.membership.show', $membership) }}#enrollment-form" class="font-mono text-xs font-semibold text-hero-primary hover:underline">
+                                            {{ $membership->membership_number }}
+                                        </a>
+                                        <div class="mt-0.5">@include('portal.partials.membership-status-badge', ['status' => $membership->status])</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-800">{{ $membership->plan?->name ?? '—' }}</td>
+                                    <td class="px-4 py-3 capitalize text-slate-700">
+                                        {{ $paymentStatus }}
+                                        @if ($membership->payment_total_amount)
+                                            <div class="text-xs text-slate-500">${{ number_format((float) $membership->payment_total_amount, 2) }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <a href="#enrollment-form-{{ $membership->id }}" class="font-semibold text-hero-primary hover:underline">{{ $formStatus }}</a>
+                                        @if ($membership->enrollment_submitted_at)
+                                            <div class="text-xs text-slate-500">{{ $membership->enrollment_submitted_at->format('M j, Y') }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-700">{{ $source }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="5" class="px-4 py-8 text-center text-slate-500">No memberships on this customer yet.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            @foreach ($memberships as $membership)
+                @include('portal.partials.membership-coverage-form', [
+                    'membership' => $membership,
+                    'coverageProfile' => $membership->coverageProfile,
+                    'anchorId' => 'enrollment-form-'.$membership->id,
+                    'panelTitle' => 'Coverage form',
+                    'compact' => true,
+                ])
+            @endforeach
+        </div>
+
         <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
                 <div class="text-sm font-semibold text-slate-900">Memberships</div>

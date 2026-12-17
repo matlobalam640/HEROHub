@@ -2,6 +2,9 @@
     /** @var \App\Models\MembershipCoverageProfile|null $coverageProfile */
     $coverageProfile = $coverageProfile ?? null;
     $membership = $membership ?? null;
+    $anchorId = $anchorId ?? 'enrollment-form';
+    $panelTitle = $panelTitle ?? 'Submitted coverage form';
+    $compact = (bool) ($compact ?? false);
 
     $scalarFields = [
         'Preferred coverage start' => optional($coverageProfile?->preferred_coverage_start_date)->toFormattedDateString(),
@@ -74,10 +77,20 @@
     );
 @endphp
 
-<div id="enrollment-form" class="membership-show-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+<div id="{{ $anchorId }}" @class([
+    'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm',
+    'membership-show-panel' => ! $compact,
+])>
     <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
-        <div class="text-sm font-semibold text-slate-900">Submitted coverage form</div>
-        <div class="membership-show-muted mt-1 text-xs">
+        <div class="text-sm font-semibold text-slate-900">{{ $panelTitle }}</div>
+        <div class="mt-1 text-xs text-slate-500">
+            @if ($membership)
+                <span class="font-mono text-slate-700">{{ $membership->membership_number }}</span>
+                @if ($membership->plan?->name)
+                    · {{ $membership->plan->name }}
+                @endif
+                ·
+            @endif
             @if ($membership?->enrollment_submitted_at)
                 Submitted {{ $membership->enrollment_submitted_at->format('M j, Y g:i A') }}
             @elseif ($hasAny)
@@ -89,21 +102,21 @@
     </div>
 
     @if (! $hasAny)
-        <p class="membership-show-muted px-6 py-6 text-sm">
+        <p class="px-6 py-6 text-sm text-slate-500">
             The member has not submitted coverage information yet.
         </p>
     @else
         <dl class="divide-y divide-slate-100">
             @foreach ($filledScalars as $label => $value)
                 <div class="flex flex-wrap items-start justify-between gap-2 px-6 py-3">
-                    <dt class="membership-show-label text-sm">{{ $label }}</dt>
-                    <dd class="membership-show-value max-w-xl text-right text-sm font-medium whitespace-pre-wrap">{{ $value }}</dd>
+                    <dt class="text-sm text-slate-500">{{ $label }}</dt>
+                    <dd class="max-w-xl text-right text-sm font-medium text-slate-900 whitespace-pre-wrap">{{ $value }}</dd>
                 </div>
             @endforeach
             @if ($flags->isNotEmpty())
                 <div class="flex flex-wrap items-start justify-between gap-2 px-6 py-3">
-                    <dt class="membership-show-label text-sm">Medical condition flags</dt>
-                    <dd class="membership-show-value max-w-xl text-right text-sm font-medium">{{ $flags->implode(', ') }}</dd>
+                    <dt class="text-sm text-slate-500">Medical condition flags</dt>
+                    <dd class="max-w-xl text-right text-sm font-medium text-slate-900">{{ $flags->implode(', ') }}</dd>
                 </div>
             @endif
             @foreach ([
@@ -113,12 +126,12 @@
             ] as $sectionLabel => $section)
                 @if ($section->isNotEmpty())
                     <div class="px-6 py-3">
-                        <div class="membership-show-label text-sm">{{ $sectionLabel }}</div>
+                        <div class="text-sm text-slate-500">{{ $sectionLabel }}</div>
                         <ul class="mt-2 space-y-1 text-sm">
                             @foreach ($section as $key => $value)
                                 <li class="flex flex-wrap justify-between gap-2">
-                                    <span class="membership-show-muted capitalize">{{ str_replace('_', ' ', (string) $key) }}</span>
-                                    <span class="membership-show-value font-medium text-right">
+                                    <span class="capitalize text-slate-500">{{ str_replace('_', ' ', (string) $key) }}</span>
+                                    <span class="font-medium text-right text-slate-900">
                                         @if (is_array($value))
                                             {{ collect($value)->filter()->implode(', ') }}
                                         @else

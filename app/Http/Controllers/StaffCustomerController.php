@@ -27,12 +27,13 @@ class StaffCustomerController extends Controller
                     'primaryMember',
                     'members',
                     'dependents',
+                    'coverageProfile',
                     'householdOrder.lines.plan',
                 ])
                 ->latest('created_at')
                 ->orderByDesc('id'),
             'householdOrders' => fn ($q) => $q
-                ->with(['lines.plan', 'lines.membership', 'createdBy', 'memberships'])
+                ->with(['lines.plan', 'lines.membership', 'createdBy', 'memberships', 'company'])
                 ->latest('created_at')
                 ->orderByDesc('id'),
         ]);
