@@ -1,0 +1,123 @@
+name: Inspect portal customer
+
+on:
+  workflow_dispatch:
+    inputs:
+      user_id:
+        description: Portal customer user id
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    name: Inspect Lightsail customer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump customer memberships and enrollment
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /var/www/herohub
+            export INSPECT_USER_ID='${{ inputs.user_id }}'
+            php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+            use App\Models\Membership;
+            use App\Models\User;
+
+            $id = (int) (getenv('INSPECT_USER_ID') ?: 0);
+            echo "=== USER {$id} ===\n";
+            $user = User::query()->with('roles')->find($id);
+            if (! $user) {
+                echo "USER_NOT_FOUND\n";
+                exit(0);
+            }
+
+            echo 'name='.$user->name."\n";
+            echo 'email='.$user->email."\n";
+            echo 'roles='.$user->getRoleNames()->implode(',')."\n";
+            echo 'created_at='.($user->created_at?->toDateTimeString() ?: 'null')."\n";
+
+            $asAccount = Membership::query()
+                ->with(['plan', 'coverageProfile', 'members', 'company', 'householdOrder'])
+                ->where('account_user_id', $id)
+                ->orderByDesc('id')
+                ->get();
+
+            $asMemberEmail = Membership::query()
+                ->with(['plan', 'coverageProfile', 'members', 'company', 'accountUser'])
+                ->whereHas('members', function ($q) use ($user) {
+                    $q->where('email', $user->email);
+                })
+                ->orderByDesc('id')
+                ->get();
+
+            echo "\n=== MEMBERSHIPS account_user_id={$id} count={$asAccount->count()} ===\n";
+            foreach ($asAccount as $m) {
+                $primary = $m->members->firstWhere('is_primary', true) ?? $m->members->first();
+                echo json_encode([
+                    'id' => $m->id,
+                    'number' => $m->membership_number,
+                    'status' => $m->status,
+                    'plan' => $m->plan?->name,
+                    'plan_code' => $m->plan?->code,
+                    'company' => $m->company?->name,
+                    'company_id' => $m->company_id,
+                    'household_order_id' => $m->household_order_id,
+                    'paid_at' => optional($m->paid_at)->toDateTimeString(),
+                    'enrollment_submitted_at' => optional($m->enrollment_submitted_at)->toDateTimeString(),
+                    'activation_scheduled_at' => optional($m->activation_scheduled_at)->toDateTimeString(),
+                    'activated_at' => optional($m->activated_at)->toDateTimeString(),
+                    'coverage_starts_on' => optional($m->coverage_starts_on)?->toDateString(),
+                    'coverage_ends_on' => optional($m->coverage_ends_on)?->toDateString(),
+                    'has_coverage_profile' => (bool) $m->coverageProfile,
+                    'preferred_start' => optional($m->coverageProfile?->preferred_coverage_start_date)?->toDateString(),
+                    'primary' => $primary ? trim($primary->first_name.' '.$primary->last_name) : null,
+                    'primary_email' => $primary?->email,
+                    'members_count' => $m->members->count(),
+                    'billing_provider' => $m->billing_provider,
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+
+            echo "\n=== MEMBERSHIPS matching member email={$user->email} count={$asMemberEmail->count()} ===\n";
+            foreach ($asMemberEmail as $m) {
+                echo json_encode([
+                    'id' => $m->id,
+                    'number' => $m->membership_number,
+                    'status' => $m->status,
+                    'account_user_id' => $m->account_user_id,
+                    'account_email' => $m->accountUser?->email,
+                    'company_id' => $m->company_id,
+                    'enrollment_submitted_at' => optional($m->enrollment_submitted_at)->toDateTimeString(),
+                    'has_coverage_profile' => (bool) $m->coverageProfile,
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+
+            $orders = $user->householdOrders()->with('memberships')->latest('id')->get();
+            echo "\n=== HOUSEHOLD ORDERS count={$orders->count()} ===\n";
+            foreach ($orders as $o) {
+                echo json_encode([
+                    'id' => $o->id,
+                    'reference' => $o->reference,
+                    'status' => $o->status,
+                    'payment_status' => $o->payment_status,
+                    'paid_at' => optional($o->paid_at)->toDateTimeString(),
+                    'memberships' => $o->memberships->map(fn ($m) => [
+                        'id' => $m->id,
+                        'number' => $m->membership_number,
+                        'status' => $m->status,
+                        'account_user_id' => $m->account_user_id,
+                    ])->all(),
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+            PHP
