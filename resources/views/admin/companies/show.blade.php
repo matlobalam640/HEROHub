@@ -34,6 +34,8 @@
             }
         } elseif (filled($employeeSearch ?? null)) {
             $initialPanel = 'pending';
+        } elseif (request()->query('panel') === 'enrollment') {
+            $initialPanel = 'enrollment';
         }
     @endphp
     <div class="space-y-6" x-data="adminEmployeeDraftTable(@js($initialPanel))" @keydown.escape.window="closePlanMenu()">
@@ -112,6 +114,22 @@
                         Payments
                         @if ($historyPayments->isNotEmpty())
                             <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{{ $historyPayments->count() }}</span>
+                        @endif
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            @click="openPanel('enrollment')"
+                            :aria-selected="panel === 'enrollment'"
+                            class="inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition"
+                            :class="panel === 'enrollment'
+                                ? 'border-[color:var(--hero-secondary)] text-[color:var(--hero-primary)]'
+                                : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[color:var(--hero-primary)]'">
+                        <i class="fa-solid fa-file-signature text-xs opacity-70" aria-hidden="true"></i>
+                        Enrollment form
+                        @if (! empty($enrollmentProfile?->submitted_at) || ! empty($enrollmentProfile?->small_business_submitted_at))
+                            <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">Submitted</span>
+                        @elseif (! empty($enrollmentProfile))
+                            <span class="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">Draft</span>
                         @endif
                     </button>
                     @if (auth()->user()?->hasRole('admin'))
@@ -364,6 +382,13 @@
                     </tbody>
                 </table>
             </div>
+        </div>
+
+        {{-- Submitted company enrollment form --}}
+        <div x-show="panel === 'enrollment'" x-cloak>
+            @include('admin.companies.partials.enrollment-form', [
+                'enrollmentProfile' => $enrollmentProfile ?? $company->enrollmentProfile,
+            ])
         </div>
 
         {{-- Tax exemption panel --}}
@@ -1144,6 +1169,9 @@
                 planMenuKey: null,
                 planQuery: '',
                 init() {
+                    if (window.location.hash === '#enrollment-form') {
+                        this.panel = 'enrollment';
+                    }
                     this._onDocPointer = (e) => {
                         if (!this.planMenuKey) return;
                         const picker = e.target?.closest?.('[data-plan-picker]');

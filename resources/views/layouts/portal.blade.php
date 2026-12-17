@@ -78,6 +78,7 @@
                     { label: 'My Membership', url: '{{ route('customer.membership') }}' },
                     { label: 'Coverage Verification', url: '{{ route('dispatch.verification') }}' },
                     @if(auth()->user()->hasAnyRole(['admin', 'dispatch']))
+                    { label: 'Enrollment data', url: '{{ route('admin.enrollment-data.index') }}' },
                     { label: 'Walk-in member', url: '{{ route('admin.enrollment.index') }}' },
                     { label: 'Business enroll', url: '{{ route('admin.business-enrollment.index') }}' },
                     { label: 'Org enrollment leads', url: '{{ route('admin.organization-enrollment-requests.index') }}' },

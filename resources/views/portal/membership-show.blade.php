@@ -280,5 +280,10 @@
                 </table>
             </div>
         </div>
+
+        @include('portal.partials.membership-coverage-form', [
+            'membership' => $membership,
+            'coverageProfile' => $coverageProfile ?? $membership->coverageProfile,
+        ])
     </div>
 </x-portal-layout>

@@ -12,6 +12,7 @@ use App\Http\Controllers\GuestOrganizationEnrollmentPaymentController;
 use App\Http\Controllers\GuestWalkInPaymentController;
 use App\Http\Controllers\GuestCompanyInvoicePaymentController;
 use App\Http\Controllers\PublicOrganizationEnrollmentController;
+use App\Http\Controllers\Admin\EnrollmentDataController;
 use App\Http\Controllers\Admin\HouseholdEnrollmentController;
 use App\Http\Controllers\Admin\WalkInEnrollmentController;
 use App\Http\Controllers\GuestHouseholdPaymentController;
@@ -325,6 +326,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/{organizationEnrollmentRequest}/status', [OrganizationEnrollmentRequestController::class, 'updateStatus'])->name('status');
         Route::post('/{organizationEnrollmentRequest}/plans', [OrganizationEnrollmentRequestController::class, 'updatePlans'])->name('plans');
         Route::post('/{organizationEnrollmentRequest}/convert-invoice', [OrganizationEnrollmentRequestController::class, 'convertInvoice'])->name('convert-invoice');
+    });
+
+    Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/enrollment-data')->name('admin.enrollment-data.')->group(function () {
+        Route::get('/', [EnrollmentDataController::class, 'index'])->name('index');
     });
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/enrollment')->name('admin.enrollment.')->group(function () {

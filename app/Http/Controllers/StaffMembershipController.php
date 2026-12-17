@@ -10,7 +10,7 @@ class StaffMembershipController extends Controller
 {
     public function show(Membership $membership): View
     {
-        $membership->load(['plan', 'company', 'accountUser', 'members', 'dependents']);
+        $membership->load(['plan', 'company', 'accountUser', 'members', 'dependents', 'coverageProfile']);
 
         $coveredPeople = collect();
 
@@ -37,6 +37,7 @@ class StaffMembershipController extends Controller
             'membership' => $membership,
             'coveredPeople' => $coveredPeople,
             'paymentHistory' => MembershipPaymentHistory::for($membership),
+            'coverageProfile' => $membership->coverageProfile,
         ]);
     }
 }
