@@ -58,10 +58,15 @@ class ExecutiveFamilyPlanVariantsTest extends TestCase
         $this->assertSame(5, $of5->householdMemberCapacity());
         $this->assertSame(6, $of6->householdMemberCapacity());
 
-        // Base HB-04B remains an org family package (sizes 4–6 via addon).
+        // Base HB-04B is an org family package, but only for families of up to 4.
+        // Family of 5 and Family of 6 are separate catalog cards.
         $this->assertTrue($upTo4->isOrganizationFamilyPlan());
         $this->assertFalse($of5->isOrganizationFamilyPlan());
         $this->assertFalse($of6->isOrganizationFamilyPlan());
+        $this->assertSame([4], $upTo4->organizationFamilySizes());
+        $this->assertSame([], $of5->organizationFamilySizes());
+        $this->assertTrue($upTo4->usesSeparateExecutiveFamilySizeCards());
+        $this->assertFalse($of5->usesSeparateExecutiveFamilySizeCards());
 
         $this->assertFalse($upTo4->isOrganizationFamilySizeVariant());
         $this->assertTrue($of5->isOrganizationFamilySizeVariant());

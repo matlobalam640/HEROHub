@@ -267,7 +267,6 @@ class Plan extends Model
 
     /**
      * Separate Family of 5 / Family of 6 catalog rows (HB-04B-5, HC-04B-6, …).
-     * Org enrollment already offers those sizes on the base Family up to 4 plan.
      */
     public function isOrganizationFamilySizeVariant(): bool
     {
@@ -281,7 +280,20 @@ class Plan extends Model
     }
 
     /**
-     * Supported family seat sizes for organization enrollment (typically 4, 5, 6).
+     * Executive Family up to 4 has its own Family of 5 and Family of 6 cards.
+     * Those larger households are selected on those cards, not on the up-to-4 card.
+     */
+    public function usesSeparateExecutiveFamilySizeCards(): bool
+    {
+        $code = strtoupper((string) ($this->code ?? ''));
+
+        return in_array($code, ['HB-04B', 'HC-04B'], true);
+    }
+
+    /**
+     * Supported family seat sizes for organization enrollment.
+     * Manager Family still offers 4, 5, and 6 on one card.
+     * Executive Family up to 4 offers only its included size.
      *
      * @return list<int>
      */
@@ -292,6 +304,11 @@ class Plan extends Model
         }
 
         $included = max(4, (int) $this->included_members);
+
+        if ($this->usesSeparateExecutiveFamilySizeCards()) {
+            return [$included];
+        }
+
         $max = max($included, min(6, (int) ($this->max_members ?: 6)));
 
         return range($included, $max);
