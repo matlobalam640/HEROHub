@@ -1,0 +1,120 @@
+name: Fix company 9 one-time billing
+
+on:
+  push:
+    branches: [cursor/company-onetime-executive-385-bab8]
+    paths:
+      - '.github/fix-company-9-onetime-billing.txt'
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    name: Set company 9 to one-time Executive billing
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update Lightsail company billing and issue cart invoice
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /var/www/herohub
+            php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+            use App\Models\Company;
+            use App\Models\CompanyEmployeeDraft;
+            use App\Models\CompanyPayment;
+            use App\Models\Membership;
+            use App\Services\CompanyBillingService;
+            use App\Services\CompanyInvoicePaymentService;
+
+            $company = Company::query()->find(9);
+            if (! $company || ! str_contains((string) $company->name, 'Suisse')) {
+                fwrite(STDERR, "Company 9 mismatch\n");
+                exit(1);
+            }
+
+            echo "BEFORE subscribed_interval=".($company->subscribed_interval ?: 'null')."\n";
+
+            $company->forceFill(['subscribed_interval' => 'onetime'])->save();
+
+            $memberships = Membership::query()
+                ->where('company_id', 9)
+                ->whereIn('id', [239, 240, 241, 242])
+                ->get();
+            if ($memberships->count() !== 4) {
+                fwrite(STDERR, "Expected 4 memberships\n");
+                exit(1);
+            }
+            foreach ($memberships as $membership) {
+                if ((int) $membership->plan_id !== 19) {
+                    fwrite(STDERR, "Membership {$membership->id} is not HB-04A\n");
+                    exit(1);
+                }
+                $membership->forceFill([
+                    'payment_billing_interval' => 'onetime',
+                    'payment_base_amount' => 385,
+                    'payment_tax_amount' => 0,
+                    'payment_total_amount' => 385,
+                    'auto_renew' => false,
+                ])->save();
+                echo "membership {$membership->id} -> onetime 385\n";
+            }
+
+            $draft = CompanyEmployeeDraft::query()
+                ->where('company_id', 9)
+                ->where('id', 39)
+                ->where('status', 'pending')
+                ->first();
+            if (! $draft) {
+                fwrite(STDERR, "Pending draft 39 missing\n");
+                exit(1);
+            }
+            $draft->forceFill(['billing_interval' => 'onetime'])->save();
+            echo "draft 39 -> onetime\n";
+
+            $existing = CompanyPayment::query()
+                ->where('company_id', 9)
+                ->where('status', 'due')
+                ->where('invoice_number', 'like', 'BIZ-CART-9-%')
+                ->first();
+
+            if (! $existing) {
+                $existing = CompanyPayment::create([
+                    'company_id' => 9,
+                    'invoice_number' => 'BIZ-CART-9-'.now()->format('YmdHis'),
+                    'description' => 'Employee cart invoice — 1 employee · Mario Hausammann · Executive Plan - Individual (onetime)',
+                    'employee_count' => 1,
+                    'billing_interval' => 'onetime',
+                    'subtotal' => 385,
+                    'discount' => 0,
+                    'tax' => 0,
+                    'amount' => 385,
+                    'currency' => 'USD',
+                    'status' => 'due',
+                    'provider' => 'cart',
+                    'due_at' => now()->startOfDay(),
+                    'payment_notes' => 'cart_draft_ids:39',
+                ]);
+                echo "created invoice {$existing->invoice_number}\n";
+            } else {
+                echo "existing invoice {$existing->invoice_number}\n";
+            }
+
+            $link = app(CompanyInvoicePaymentService::class)->ensurePaymentLink($existing->fresh());
+            app(CompanyBillingService::class)->recalculate($company->fresh());
+
+            $company->refresh();
+            echo "AFTER subscribed_interval={$company->subscribed_interval}\n";
+            echo "invoice={$existing->invoice_number} amount={$existing->amount} status={$existing->fresh()->status} interval={$existing->billing_interval}\n";
+            echo "pay_link=".($link ?: 'none')."\n";
+            echo "DONE\n";
+            PHP
