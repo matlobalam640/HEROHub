@@ -12,6 +12,7 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Services\UsaPayments\UsaPaymentsSubscriptionService;
 use App\Support\DependentAgePolicy;
+use App\Support\HouseholdDependentFormOptions;
 use App\Support\MembershipNumberGenerator;
 use App\Support\EnrollmentTotalDiscount;
 use App\Support\TcaTax;
@@ -742,6 +743,7 @@ class HouseholdEnrollmentService
 
             $isFamily = $plan->allowsFamilyDependents() || $plan->coverageFormVariant() === 'family';
             if ($isFamily) {
+                HouseholdDependentFormOptions::assertFamilyCoveredPeople($people, "lines.$index.covered_people");
                 DependentAgePolicy::assertCoveredPeopleEligible($people);
                 $capacity = $plan->householdMemberCapacity();
                 if (count($people) > $capacity) {

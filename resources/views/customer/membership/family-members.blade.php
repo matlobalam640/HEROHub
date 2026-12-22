@@ -5,6 +5,7 @@
             <h1 class="font-display mt-1 text-2xl font-semibold tracking-tight text-slate-900">Family members</h1>
             <p class="mt-1 text-sm text-slate-600">
                 Manage household members on your {{ $membership->plan?->name ?? 'family' }} plan.
+                One primary member, one spouse, and children under 21.
             </p>
         </div>
 
@@ -83,6 +84,7 @@
                                 @include('customer.membership.partials.household-dependent-fields', [
                                     'inputClass' => 'w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-hero-primary focus:outline-none',
                                     'values' => old(),
+                                    'spouseAlreadyAdded' => $spouseAlreadyAdded ?? false,
                                 ])
                                 <div>
                                     <button type="submit" class="rounded-lg bg-hero-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-hero-primary-hover">

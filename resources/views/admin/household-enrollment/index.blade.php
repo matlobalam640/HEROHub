@@ -11,7 +11,7 @@
                     <h1 class="hero-dispatch-hero__title">Household multi-membership</h1>
                     <p class="hero-dispatch-hero__lead">
                         Build a mixed retail package for one payer (e.g. Family up to 4 + Individual VIP for adult children).
-                        One portal login, one combined invoice. Children on family plans must be under {{ $maxChildAge }}.
+                        One portal login, one combined invoice. Each family plan has one primary member, one spouse, and children under {{ $maxChildAge }}.
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -384,13 +384,13 @@
                                                 <label class="block text-xs text-slate-500">Role</label>
                                                 <select :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][relationship]'"
                                                         x-model="person.relationship"
-                                                        @change="person.role = person.relationship; validatePersonAge(line, person)"
+                                                        @change="onRoleChange(line, person, personIndex)"
                                                         class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm">
-                                                    <option value="primary">Primary</option>
-                                                    <option value="spouse">Spouse / partner</option>
-                                                    <option value="child">Child</option>
-                                                    <option value="step_child">Step child</option>
-                                                    <option value="foster_child">Foster child</option>
+                                                    <option value="primary" :disabled="personIndex !== 0">Primary</option>
+                                                    <option value="spouse" :disabled="personIndex === 0 || spouseTaken(line, personIndex)">Spouse / partner</option>
+                                                    <option value="child" :disabled="personIndex === 0">Child</option>
+                                                    <option value="step_child" :disabled="personIndex === 0">Step child</option>
+                                                    <option value="foster_child" :disabled="personIndex === 0">Foster child</option>
                                                 </select>
                                                 <input type="hidden" :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][role]'" :value="person.relationship">
                                                 <input type="hidden" :name="'lines['+lineIndex+'][covered_people]['+personIndex+'][is_primary]'" :value="person.relationship === 'primary' ? 1 : 0">
@@ -602,9 +602,24 @@
                         if (! meta || ! meta.is_family) return false;
                         return line.people.length < (meta.capacity || 4);
                     },
+                    spouseTaken(line, personIndex) {
+                        return line.people.some((person, index) => index !== personIndex && person.relationship === 'spouse');
+                    },
+                    onRoleChange(line, person, personIndex) {
+                        if (personIndex === 0) {
+                            person.relationship = 'primary';
+                        } else if (person.relationship === 'primary') {
+                            person.relationship = this.spouseTaken(line, personIndex) ? 'child' : 'spouse';
+                        } else if (person.relationship === 'spouse' && this.spouseTaken(line, personIndex)) {
+                            person.relationship = 'child';
+                        }
+                        person.role = person.relationship;
+                        this.validatePersonAge(line, person);
+                    },
                     addPerson(line) {
                         if (! this.canAddPerson(line)) return;
-                        line.people.push(blankPerson(line.people.length === 0 ? 'primary' : 'spouse'));
+                        const hasSpouse = line.people.some((person) => person.relationship === 'spouse');
+                        line.people.push(blankPerson(line.people.length === 0 ? 'primary' : (hasSpouse ? 'child' : 'spouse')));
                     },
                     removePerson(line, index) {
                         if (line.people.length <= 1) return;
