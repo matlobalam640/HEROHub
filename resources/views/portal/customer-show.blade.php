@@ -190,6 +190,7 @@
                                 </div>
                                 <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                                     @include('portal.partials.membership-status-badge', ['status' => $membership->status])
+                                    @include('portal.partials.enrollment-form-status-badge', ['membership' => $membership])
                                     <span>
                                         Coverage
                                         {{ $membership->coverage_starts_on?->format('M j, Y') ?? '—' }}

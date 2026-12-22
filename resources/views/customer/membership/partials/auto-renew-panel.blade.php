@@ -42,13 +42,31 @@
                     Renew / pay now
                 </a>
             @endif
-            <form method="POST" action="{{ route('customer.membership.auto-renew.update') }}" class="flex shrink-0 items-center sm:justify-end">
-                @csrf
-                <input type="hidden" name="auto_renew" value="{{ $membership->auto_renew ? 0 : 1 }}">
-                <button type="submit" class="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 sm:w-auto">
-                    {{ $membership->auto_renew ? 'Disable auto-renew' : 'Enable auto-renew' }}
-                </button>
-            </form>
+            @if ($membership->canCancelSubscription())
+                <form
+                    method="POST"
+                    action="{{ route('customer.membership.cancel-subscription') }}"
+                    class="flex shrink-0 items-center sm:justify-end"
+                    data-swal-title="Cancel subscription?"
+                    data-swal-confirm="This stops auto-renew and cancels the recurring payment. Coverage stays active until the current end date."
+                    data-swal-confirm-text="Yes, cancel subscription"
+                    data-swal-cancel-text="Keep subscription"
+                >
+                    @csrf
+                    <input type="hidden" name="membership" value="{{ $membership->id }}">
+                    <button type="submit" class="w-full rounded-full border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 sm:w-auto">
+                        Cancel subscription
+                    </button>
+                </form>
+            @elseif (! $membership->auto_renew)
+                <form method="POST" action="{{ route('customer.membership.auto-renew.update') }}" class="flex shrink-0 items-center sm:justify-end">
+                    @csrf
+                    <input type="hidden" name="auto_renew" value="1">
+                    <button type="submit" class="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 sm:w-auto">
+                        Enable auto-renew
+                    </button>
+                </form>
+            @endif
         </div>
     </div>
 </div>
