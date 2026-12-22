@@ -8,10 +8,12 @@ use App\Models\Plan;
 use App\Services\HouseholdEnrollmentService;
 use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Support\DependentAgePolicy;
+use App\Support\HouseholdInvoicePdf;
 use App\Support\ListingSort;
 use App\Support\TcaTax;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -425,6 +427,13 @@ class HouseholdEnrollmentController extends Controller
                 'tax_exempt' => (bool) $order->tax_exempt,
             ])
             ->with('status', 'Household card payment collected. Portal invite emailed.');
+    }
+
+    public function downloadInvoice(Request $request, HouseholdOrder $householdOrder): Response
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        return HouseholdInvoicePdf::download($householdOrder);
     }
 
     public function resendPaymentLink(Request $request, HouseholdOrder $householdOrder): RedirectResponse

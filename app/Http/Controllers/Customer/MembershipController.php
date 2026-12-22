@@ -11,6 +11,7 @@ use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Support\CoverageProfileRequirement;
 use App\Support\DependentAgePolicy;
 use App\Support\HouseholdDependentFormOptions;
+use App\Support\HouseholdInvoicePdf;
 use App\Support\InvoicePdfPresenter;
 use App\Support\MembershipCardPresenter;
 use App\Support\MembershipPaymentHistory;
@@ -350,18 +351,8 @@ class MembershipController extends Controller
 
         $order = $membership->householdOrder()->with(['lines.plan', 'lines.membership', 'memberships.members', 'accountUser'])->first();
         abort_unless($order && (int) $order->account_user_id === (int) $request->user()->id, 404);
-        abort_unless($order->isPaid(), 404);
 
-        $pdf = Pdf::loadView('customer.membership.household-invoice-pdf', [
-            'order' => $order,
-            'brand' => InvoicePdfPresenter::brand(),
-            'payerName' => $order->payerFullName(),
-        ]);
-        $pdf->setPaper('a4', 'portrait');
-
-        $safeRef = preg_replace('/[^A-Za-z0-9_-]+/', '-', $order->reference) ?: 'household';
-
-        return $pdf->download('HERO-household-invoice-'.$safeRef.'.pdf');
+        return HouseholdInvoicePdf::download($order);
     }
 
     public function payments(Request $request)

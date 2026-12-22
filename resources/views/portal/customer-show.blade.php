@@ -334,6 +334,16 @@
                                     Edit package
                                 </a>
                             @endif
+                            @if ($order->status !== \App\Models\HouseholdOrder::STATUS_CANCELLED)
+                                <a
+                                    href="{{ route('admin.household-enrollment.invoice', $order) }}"
+                                    data-no-page-loader
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-hero-primary hover:text-hero-primary"
+                                >
+                                    <i class="fa-solid fa-file-pdf text-red-600" aria-hidden="true"></i>
+                                    Invoice PDF
+                                </a>
+                            @endif
                             <div class="text-right text-sm">
                                 <div class="font-semibold capitalize text-slate-900">{{ str_replace('_', ' ', (string) $order->status) }}</div>
                                 <div class="text-xs text-slate-500">
