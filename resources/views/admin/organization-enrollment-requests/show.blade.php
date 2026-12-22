@@ -315,11 +315,11 @@
             <form method="POST" action="{{ route('admin.organization-enrollment-requests.assign-partner', $request) }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
                 @csrf
                 <div class="flex-1">
-                    <label class="block text-sm font-medium text-slate-700" for="partner_id">Partner / salesperson</label>
-                    <select id="partner_id" name="partner_id" class="mt-1 w-full rounded-xl border-slate-200 shadow-sm">
+                    <label class="block text-sm font-medium text-slate-700" for="salesperson_user_id">Salesperson</label>
+                    <select id="salesperson_user_id" name="salesperson_user_id" class="mt-1 w-full rounded-xl border-slate-200 shadow-sm">
                         <option value="">— Unassigned —</option>
-                        @foreach($partners as $partner)
-                            <option value="{{ $partner->id }}" @selected((int) $request->partner_id === (int) $partner->id)>{{ $partner->name }}</option>
+                        @foreach($salespeople as $salesperson)
+                            <option value="{{ $salesperson->id }}" @selected((int) $selectedSalespersonUserId === (int) $salesperson->id)>{{ $salesperson->name }} ({{ $salesperson->email }})</option>
                         @endforeach
                     </select>
                 </div>

@@ -299,6 +299,13 @@
         <p class="mt-2 text-sm text-slate-600">Confirm monthly or annual billing, edit seat counts, change plans if needed, then continue to checkout.</p>
     </div>
 
+    @if(! empty($portalMode))
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+            <p>Creating this lead from the portal assigns you for commission.</p>
+            <a href="{{ route('admin.organization-enrollment-requests.index') }}" class="font-semibold text-[color:var(--enroll-navy)] hover:underline">Back to org enrollment leads</a>
+        </div>
+    @endif
+
     {{-- Stepper --}}
     <div class="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
         <span
@@ -329,7 +336,7 @@
     @endif
 
     {{-- novalidate: HTML5 required on hidden steps blocks submit with no visible message --}}
-    <form method="POST" action="{{ route('public.organization-enrollment.store') }}" @submit.prevent="prepareSubmit" novalidate data-no-page-loader x-ref="enrollForm">
+    <form method="POST" action="{{ $formAction ?? route('public.organization-enrollment.store') }}" @submit.prevent="prepareSubmit" novalidate data-no-page-loader x-ref="enrollForm">
         @csrf
         <input type="hidden" name="segment" :value="segment">
         <input type="hidden" name="billing_cycle" :value="billingCycle">
