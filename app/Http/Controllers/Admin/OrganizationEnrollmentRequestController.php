@@ -83,7 +83,9 @@ class OrganizationEnrollmentRequestController extends Controller
             ->where('code', 'like', $catalogPrefix.'%')
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get($planColumns);
+            ->get($planColumns)
+            ->reject(fn (Plan $plan) => $plan->isOrganizationFamilySizeVariant())
+            ->values();
 
         // Keep any plans already on the lead even if they later become inactive / renamed.
         $selectedPlanIds = collect($organizationEnrollmentRequest->plan_quantities ?? [])

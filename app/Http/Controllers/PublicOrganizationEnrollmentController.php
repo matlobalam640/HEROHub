@@ -122,7 +122,9 @@ class PublicOrganizationEnrollmentController extends Controller
                 'max_members',
                 'included_members',
                 'addon_price_yearly',
-            ]);
+            ])
+            ->reject(fn (Plan $plan) => $plan->isOrganizationFamilySizeVariant())
+            ->values();
     }
 
     /**
