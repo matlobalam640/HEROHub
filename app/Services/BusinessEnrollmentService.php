@@ -102,6 +102,16 @@ class BusinessEnrollmentService
                 $actor,
             );
 
+            $intervals = collect($drafts)
+                ->pluck('billing_interval')
+                ->map(fn ($interval) => strtolower(trim((string) $interval)))
+                ->filter(fn ($interval) => in_array($interval, ['yearly', 'monthly', 'onetime'], true))
+                ->unique()
+                ->values();
+            if ($intervals->count() === 1) {
+                $company->forceFill(['subscribed_interval' => $intervals->first()])->save();
+            }
+
             $provisioned = 0;
             if ($drafts !== []) {
                 $provisioned = (new CompanyEmployeeProvisionService())

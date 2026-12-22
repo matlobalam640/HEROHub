@@ -221,8 +221,11 @@ class CompanyEmployeeDraftService
                     'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
                     'activated_at' => $freshCompany->activated_at ?? now(),
                     'seat_limit' => max((int) ($freshCompany->seat_limit ?? 0), $activeSeats),
+                    'subscribed_interval' => $interval ?: $freshCompany->subscribed_interval,
                     'cart_discount_amount' => null,
                 ])->save();
+
+                $this->closeOpenCartInvoices($freshCompany, $payment->invoice_number);
 
                 return [
                     'provisioned' => $result['provisioned'],
@@ -460,6 +463,155 @@ class CompanyEmployeeDraftService
             'exempt' => (bool) $company->tax_exempt,
             'tax_label' => \App\Support\TcaTax::taxLineLabel($company),
         ];
+    }
+
+    /**
+     * Create or refresh a due invoice for the pending employee cart so admin/HR can download and pay it.
+     */
+    public function issueCartInvoice(Company $company): CompanyPayment
+    {
+        $cart = $this->assertCartReady($company);
+        $names = $cart['drafts']
+            ->map(function (CompanyEmployeeDraft $draft) {
+                $plan = $draft->plan?->name ?: 'plan';
+
+                return trim($draft->fullName().' · '.$plan);
+            })
+            ->filter()
+            ->take(4)
+            ->implode(', ');
+        if ($cart['count'] > 4) {
+            $names .= ' +'.($cart['count'] - 4).' more';
+        }
+
+        $description = 'Employee cart invoice — '.$cart['count'].' employee'
+            .($cart['count'] === 1 ? '' : 's')
+            .($names !== '' ? ' · '.$names : '')
+            .' ('.($cart['interval'] ?: 'yearly').')';
+
+        $companyId = (int) $company->id;
+        $existing = CompanyPayment::query()
+            ->where('company_id', $companyId)
+            ->where('status', CompanyPayment::STATUS_DUE)
+            ->where(function ($query) use ($companyId) {
+                $query->where('provider', CompanyPayment::PROVIDER_CART)
+                    ->orWhere('invoice_number', 'like', 'BIZ-CART-'.$companyId.'-%');
+            })
+            ->orderByDesc('id')
+            ->first();
+
+        $payload = [
+            'description' => $description,
+            'employee_count' => (int) $cart['count'],
+            'billing_interval' => $cart['interval'],
+            'subtotal' => $cart['base'],
+            'discount' => $cart['discount'],
+            'tax' => $cart['tax'],
+            'amount' => $cart['total'],
+            'currency' => 'USD',
+            'status' => CompanyPayment::STATUS_DUE,
+            'provider' => CompanyPayment::PROVIDER_CART,
+            'due_at' => now()->startOfDay(),
+            'payment_notes' => 'cart_draft_ids:'.$cart['drafts']->pluck('id')->implode(','),
+        ];
+
+        if ($existing) {
+            $existing->forceFill($payload)->save();
+
+            return $existing->fresh();
+        }
+
+        return CompanyPayment::create($payload + [
+            'company_id' => $company->id,
+            'invoice_number' => sprintf('BIZ-CART-%d-%s', $company->id, now()->format('YmdHis')),
+        ]);
+    }
+
+    /**
+     * After a cart invoice is paid, activate the pending employees it covers.
+     *
+     * @return array{provisioned: int, invited: int}
+     */
+    public function settlePaidCartInvoice(CompanyPayment $payment): array
+    {
+        if (! $payment->isCartInvoice() || ! $payment->isPaid()) {
+            return ['provisioned' => 0, 'invited' => 0];
+        }
+
+        $company = $payment->company ?: Company::query()->find($payment->company_id);
+        if (! $company) {
+            return ['provisioned' => 0, 'invited' => 0];
+        }
+
+        $draftIds = $this->cartDraftIdsFromPayment($payment);
+        $pending = $this->pendingDrafts($company);
+        if ($draftIds !== []) {
+            $pending = $pending->whereIn('id', $draftIds)->values();
+        }
+
+        if ($pending->isEmpty()) {
+            return ['provisioned' => 0, 'invited' => 0];
+        }
+
+        $result = (new CompanyEmployeeProvisionService())->provisionPendingDrafts(
+            $company->fresh(),
+            $pending->pluck('id')->all(),
+        );
+
+        $freshCompany = $company->fresh();
+        $interval = strtolower((string) ($payment->billing_interval ?: $freshCompany->subscribed_interval ?: ''));
+        $freshCompany->forceFill([
+            'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
+            'activated_at' => $freshCompany->activated_at ?? now(),
+            'seat_limit' => max((int) ($freshCompany->seat_limit ?? 0), $freshCompany->memberships()->count()),
+            'subscribed_interval' => in_array($interval, ['yearly', 'monthly', 'onetime'], true)
+                ? $interval
+                : $freshCompany->subscribed_interval,
+            'cart_discount_amount' => null,
+        ])->save();
+
+        (new CompanyBillingService())->recalculate($freshCompany->fresh());
+
+        return $result;
+    }
+
+    public function closeOpenCartInvoices(Company $company, ?string $exceptInvoiceNumber = null): void
+    {
+        $companyId = (int) $company->id;
+        CompanyPayment::query()
+            ->where('company_id', $companyId)
+            ->where('status', CompanyPayment::STATUS_DUE)
+            ->where(function ($query) use ($companyId) {
+                $query->where('provider', CompanyPayment::PROVIDER_CART)
+                    ->orWhere('invoice_number', 'like', 'BIZ-CART-'.$companyId.'-%');
+            })
+            ->when($exceptInvoiceNumber, fn ($query) => $query->where('invoice_number', '!=', $exceptInvoiceNumber))
+            ->get()
+            ->each(function (CompanyPayment $payment) {
+                $payment->forceFill([
+                    'status' => 'cancelled',
+                    'payment_link_token' => null,
+                    'payment_link_expires_at' => null,
+                    'payment_notes' => trim(($payment->payment_notes ? $payment->payment_notes.' · ' : '').'Closed because the employee cart was paid another way.'),
+                ])->save();
+            });
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function cartDraftIdsFromPayment(CompanyPayment $payment): array
+    {
+        $notes = (string) ($payment->payment_notes ?? '');
+        if (! preg_match('/cart_draft_ids:([0-9,]+)/', $notes, $matches)) {
+            return [];
+        }
+
+        return collect(explode(',', $matches[1]))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->values()
+            ->all();
     }
 
     public function assertCartReady(Company $company, ?float $discountAmount = null): array

@@ -248,6 +248,7 @@ class BusinessPlanCheckoutService
             $this->seatService->grantAndConsume($company->fresh(), $seatLines, (string) $interval, $payment);
 
             $result = $this->provisionService->provisionPendingDrafts($company->fresh());
+            $this->draftService->closeOpenCartInvoices($company->fresh(), $invoiceNumber);
 
             PortalInvite::notifyAdmins(
                 subject: 'Admin alert: online payment received — '.$company->name,

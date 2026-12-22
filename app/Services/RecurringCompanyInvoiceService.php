@@ -53,6 +53,10 @@ class RecurringCompanyInvoiceService
         $emailed = 0;
         $skipped = 0;
 
+        if ($this->resolveInterval($company) === 'onetime') {
+            return ['created' => 0, 'emailed' => 0, 'skipped' => 1];
+        }
+
         $dueDate = $this->nextDueDate($company, $asOf);
         if ($dueDate === null || $dueDate->greaterThan($asOf)) {
             return ['created' => 0, 'emailed' => 0, 'skipped' => 1];
@@ -184,6 +188,9 @@ class RecurringCompanyInvoiceService
     {
         $asOf = ($asOf ?? now())->copy()->startOfDay();
         $interval = $this->resolveInterval($company);
+        if ($interval === 'onetime') {
+            return null;
+        }
 
         $dueDate = $this->nextDueDate($company, $asOf);
         $isDue = $dueDate !== null;
@@ -345,6 +352,29 @@ class RecurringCompanyInvoiceService
             return $interval;
         }
 
+        $fromMembership = $this->majorityInterval(
+            $company->memberships()
+                ->where('status', 'active')
+                ->whereNotNull('payment_billing_interval')
+                ->pluck('payment_billing_interval')
+                ->all()
+        );
+        if ($fromMembership !== null) {
+            return $fromMembership;
+        }
+
+        $fromDraft = $this->majorityInterval(
+            $company->employeeDrafts()
+                ->whereIn('status', ['pending', 'provisioned'])
+                ->whereNotNull('billing_interval')
+                ->orderByDesc('id')
+                ->pluck('billing_interval')
+                ->all()
+        );
+        if ($fromDraft !== null) {
+            return $fromDraft;
+        }
+
         $fromPayment = CompanyPayment::query()
             ->where('company_id', $company->id)
             ->whereNotNull('billing_interval')
@@ -356,7 +386,48 @@ class RecurringCompanyInvoiceService
             return $fromPayment;
         }
 
+        $planIntervals = $company->memberships()
+            ->where('status', 'active')
+            ->with('plan')
+            ->get()
+            ->map(function ($membership) {
+                $planInterval = strtolower((string) ($membership->plan?->billing_interval ?: ''));
+
+                return $planInterval === 'one_time' ? 'onetime' : $planInterval;
+            })
+            ->all();
+        $fromPlan = $this->majorityInterval($planIntervals);
+        if ($fromPlan !== null) {
+            return $fromPlan;
+        }
+
         return 'monthly';
+    }
+
+    /**
+     * @param  list<mixed>  $intervals
+     */
+    private function majorityInterval(array $intervals): ?string
+    {
+        $counts = [];
+        foreach ($intervals as $interval) {
+            $normalized = strtolower(trim((string) $interval));
+            if ($normalized === 'one_time') {
+                $normalized = 'onetime';
+            }
+            if (! in_array($normalized, ['monthly', 'yearly', 'onetime'], true)) {
+                continue;
+            }
+            $counts[$normalized] = ($counts[$normalized] ?? 0) + 1;
+        }
+
+        if ($counts === []) {
+            return null;
+        }
+
+        arsort($counts);
+
+        return (string) array_key_first($counts);
     }
 
     private function advance(Carbon $from, string $interval): Carbon

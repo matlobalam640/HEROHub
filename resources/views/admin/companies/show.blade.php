@@ -36,6 +36,8 @@
             $initialPanel = 'pending';
         } elseif (request()->query('panel') === 'enrollment') {
             $initialPanel = 'enrollment';
+        } elseif (request()->query('panel') === 'invoices') {
+            $initialPanel = 'invoices';
         }
     @endphp
     <div class="space-y-6" x-data="adminEmployeeDraftTable(@js($initialPanel))" @keydown.escape.window="closePlanMenu()">
@@ -312,7 +314,17 @@
                 </div>
             @else
                 <div class="hero-portal-panel overflow-hidden">
-                    <div class="px-6 py-10 text-center text-sm text-slate-500">No unpaid or upcoming invoices for this company.</div>
+                    <div class="px-6 py-10 text-center text-sm text-slate-500">
+                        No unpaid or upcoming invoices for this company.
+                        @if ($cart['count'] > 0)
+                            <form method="POST" action="{{ route('admin.companies.cart-invoice', $company) }}" class="mt-4">
+                                @csrf
+                                <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-hero-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-hero-primary-hover">
+                                    Issue invoice for {{ $cart['count'] }} pending employee(s) · ${{ number_format($cart['total'], 2) }}
+                                </button>
+                            </form>
+                        @endif
+                    </div>
                 </div>
             @endif
         </div>
@@ -452,6 +464,23 @@
                     <div class="text-sm font-semibold text-slate-900">Pending employee drafts (awaiting HR payment)</div>
                     <p class="mt-1 text-xs text-slate-500">Only drafts marked “needs to collect” appear here. Already-paid batches are activated immediately with an invoice reference.</p>
                 </div>
+                @if ($cart['count'] > 0)
+                    <form
+                        method="POST"
+                        action="{{ route('admin.companies.cart-invoice', $company) }}"
+                        data-swal-title="Issue cart invoice?"
+                        data-swal-confirm="Create a payable invoice for {{ $cart['count'] }} pending employee(s) totaling ${{ number_format($cart['total'], 2) }}?"
+                        data-swal-confirm-text="Yes, issue invoice"
+                        data-swal-cancel-text="Cancel"
+                    >
+                        @csrf
+                        <button type="submit"
+                                class="inline-flex items-center gap-2 rounded-xl bg-hero-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-hero-primary-hover">
+                            <i class="fa-solid fa-file-invoice" aria-hidden="true"></i>
+                            Issue invoice
+                        </button>
+                    </form>
+                @endif
                 @if ($cart['count'] > 0 && $company->ownerUser)
                     <form
                         method="POST"

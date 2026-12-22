@@ -19,6 +19,8 @@ class CompanyPayment extends Model
 
     public const PROVIDER_EXTERNAL = 'external';
 
+    public const PROVIDER_CART = 'cart';
+
     protected $fillable = [
         'company_id',
         'invoice_number',
@@ -60,6 +62,12 @@ class CompanyPayment extends Model
     public function isDue(): bool
     {
         return $this->status === self::STATUS_DUE;
+    }
+
+    public function isCartInvoice(): bool
+    {
+        return $this->provider === self::PROVIDER_CART
+            || str_starts_with((string) $this->invoice_number, 'BIZ-CART-');
     }
 
     public function isPaid(): bool

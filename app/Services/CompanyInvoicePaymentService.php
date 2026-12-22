@@ -190,8 +190,9 @@ class CompanyInvoicePaymentService
 
             $paid = $locked->fresh();
             app(OrganizationEnrollmentRequestService::class)->syncLeadPaidFromInvoice($paid);
+            app(CompanyEmployeeDraftService::class)->settlePaidCartInvoice($paid);
 
-            return $paid;
+            return $paid->fresh();
         });
     }
 
@@ -239,8 +240,9 @@ class CompanyInvoicePaymentService
 
                 $paid = $locked->fresh();
                 app(OrganizationEnrollmentRequestService::class)->syncLeadPaidFromInvoice($paid);
+                app(CompanyEmployeeDraftService::class)->settlePaidCartInvoice($paid);
 
-                return $paid;
+                return $paid->fresh();
             });
         } catch (\Throwable $e) {
             Storage::disk('local')->delete($path);
