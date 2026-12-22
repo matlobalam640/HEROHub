@@ -96,6 +96,28 @@ class Membership extends Model
         return app(\App\Services\MembershipLifecycleService::class)->statusLabel((string) $this->status);
     }
 
+    public function enrollmentFormStatus(): string
+    {
+        if ($this->enrollment_submitted_at) {
+            return 'Submitted';
+        }
+
+        $hasDraft = $this->relationLoaded('coverageProfile')
+            ? $this->coverageProfile !== null
+            : $this->coverageProfile()->exists();
+
+        return $hasDraft ? 'Draft' : 'Not started';
+    }
+
+    public function canCancelSubscription(): bool
+    {
+        if (in_array($this->status, [self::STATUS_CANCELLED, self::STATUS_EXPIRED], true)) {
+            return false;
+        }
+
+        return (bool) $this->auto_renew || filled($this->billing_subscription_id);
+    }
+
     protected function membershipNumber(): Attribute
     {
         return Attribute::make(

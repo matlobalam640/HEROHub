@@ -184,6 +184,8 @@ Route::middleware('auth')->group(function () {
             ->name('customer.membership.payment-method.usa-payments');
         Route::post('/my/membership/auto-renew', [MembershipController::class, 'updateAutoRenew'])
             ->name('customer.membership.auto-renew.update');
+        Route::post('/my/membership/cancel-subscription', [MembershipController::class, 'cancelSubscription'])
+            ->name('customer.membership.cancel-subscription');
         Route::get('/my/membership/card.pdf', [MembershipController::class, 'downloadCard'])
             ->name('customer.membership.card-pdf');
         Route::get('/my/membership/payments', [MembershipController::class, 'payments'])
@@ -372,6 +374,14 @@ Route::middleware('auth')->group(function () {
     Route::post('/portal/memberships/{membership}/resend-invite', [PortalInviteController::class, 'resendMembership'])
         ->middleware(['verified', 'role:admin|dispatch'])
         ->name('portal.membership.resend-invite');
+
+    Route::post('/portal/memberships/{membership}/resend-activation', [StaffMembershipController::class, 'resendActivationEmail'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('portal.membership.resend-activation');
+
+    Route::post('/portal/memberships/{membership}/cancel-subscription', [StaffMembershipController::class, 'cancelSubscription'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('portal.membership.cancel-subscription');
 
     Route::post('/portal/memberships/{membership}/activate-manual', [WalkInEnrollmentController::class, 'activateManual'])
         ->middleware(['verified', 'role:admin|dispatch'])

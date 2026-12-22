@@ -47,7 +47,7 @@
                                 }"
                             />
                         </div>
-                        <div class="hero-datatable px-2 pb-2">
+                        <div class="hero-datatable overflow-x-auto px-2 pb-2">
                             <table class="js-datatable min-w-full divide-y divide-slate-200 text-left text-sm" data-dt-per-page="10">
                                 <thead class="bg-slate-50/90 text-xs font-semibold uppercase tracking-wide text-slate-500">
                                     @if($page === 'companies')
@@ -73,6 +73,7 @@
                                             <th class="px-6 py-3 whitespace-nowrap">Invite</th>
                                             <th class="px-6 py-3 min-w-[8rem]">Plan</th>
                                             <th class="px-6 py-3">Status</th>
+                                            <th class="px-6 py-3">Enrollment form</th>
                                             <th class="px-6 py-3">Company</th>
                                             <th class="px-6 py-3">Partner</th>
                                             <th class="px-6 py-3 whitespace-nowrap">Coverage</th>
@@ -119,6 +120,9 @@
                                                 <td class="px-6 py-3 text-slate-500">{{ $loop->iteration }}</td>
                                                 <td class="px-6 py-3 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
                                                     <a href="{{ route('portal.membership.show', $row) }}" class="text-hero-primary hover:underline">{{ $row->membership_number }}</a>
+                                                    <div class="mt-1">
+                                                        @include('portal.partials.enrollment-form-status-badge', ['membership' => $row])
+                                                    </div>
                                                 </td>
                                                 <td class="px-6 py-3 text-slate-800 dark:text-slate-200">
                                                     @if($primaryLabel)
@@ -153,6 +157,9 @@
                                                 <td class="px-6 py-3 text-slate-700 dark:text-slate-300">{{ $row->plan?->name ?? '—' }}</td>
                                                 <td class="px-6 py-3">
                                                     @include('portal.partials.membership-status-badge', ['status' => $row->status])
+                                                </td>
+                                                <td class="px-6 py-3">
+                                                    @include('portal.partials.enrollment-form-status-badge', ['membership' => $row])
                                                 </td>
                                                 <td class="px-6 py-3 text-slate-600 dark:text-slate-400">{{ $row->company?->name ?? '—' }}</td>
                                                 <td class="px-6 py-3 text-slate-600 dark:text-slate-400">{{ $row->partner?->name ?? '—' }}</td>

@@ -52,14 +52,18 @@
 
         @include('portal.partials.membership-activation-status-notice', ['membership' => $membership])
 
-        @if($membership->accountUser)
+        @if($membership->accountUser || $membership->status === 'active' || $membership->canCancelSubscription())
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <p class="text-sm text-slate-700">
-                    Account holder:
-                    <span class="font-semibold text-[color:var(--hero-primary)]">{{ $membership->accountUser->name }}</span>
-                    <span class="text-slate-500"> · </span>
-                    <span class="font-medium text-slate-800">{{ $membership->accountUser->email }}</span>
-                </p>
+                @if($membership->accountUser)
+                    <p class="text-sm text-slate-700">
+                        Account holder:
+                        <span class="font-semibold text-[color:var(--hero-primary)]">{{ $membership->accountUser->name }}</span>
+                        <span class="text-slate-500"> · </span>
+                        <span class="font-medium text-slate-800">{{ $membership->accountUser->email }}</span>
+                    </p>
+                @else
+                    <p class="text-sm text-slate-700">Membership actions</p>
+                @endif
                 <div class="flex flex-wrap items-center gap-2">
                     @if ($membership->status === 'inactive' && ! $membership->company_id)
                         <form
@@ -77,13 +81,39 @@
                             </button>
                         </form>
                     @endif
-                    <form method="POST" action="{{ route('portal.membership.resend-invite', $membership) }}">
-                        @csrf
-                        <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50">
-                            <i class="fa-solid fa-paper-plane text-hero-primary" aria-hidden="true"></i>
-                            Resend portal invite
-                        </button>
-                    </form>
+                    @if ($membership->accountUser)
+                        <form method="POST" action="{{ route('portal.membership.resend-invite', $membership) }}">
+                            @csrf
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50">
+                                <i class="fa-solid fa-paper-plane text-hero-primary" aria-hidden="true"></i>
+                                Resend portal invite
+                            </button>
+                        </form>
+                    @endif
+                    @if ($membership->status === 'active')
+                        <form method="POST" action="{{ route('portal.membership.resend-activation', $membership) }}">
+                            @csrf
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50">
+                                <i class="fa-solid fa-envelope text-hero-primary" aria-hidden="true"></i>
+                                Send activation email
+                            </button>
+                        </form>
+                    @endif
+                    @if ($membership->canCancelSubscription())
+                        <form
+                            method="POST"
+                            action="{{ route('portal.membership.cancel-subscription', $membership) }}"
+                            data-swal-title="Cancel subscription?"
+                            data-swal-confirm="This stops auto-renew and cancels the recurring payment. Coverage stays active until the current end date."
+                            data-swal-confirm-text="Yes, cancel subscription"
+                            data-swal-cancel-text="Keep subscription"
+                        >
+                            @csrf
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-50">
+                                Cancel subscription
+                            </button>
+                        </form>
+                    @endif
                 </div>
             </div>
         @endif
@@ -97,6 +127,15 @@
                     <dt class="membership-show-label text-sm">Status</dt>
                     <dd class="membership-show-value text-sm font-medium">
                         @include('portal.partials.membership-status-badge', ['status' => $membership->status])
+                    </dd>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
+                    <dt class="membership-show-label text-sm">Enrollment form</dt>
+                    <dd class="membership-show-value text-sm font-medium">
+                        @include('portal.partials.enrollment-form-status-badge', ['membership' => $membership])
+                        @if ($membership->enrollment_submitted_at)
+                            <span class="membership-show-muted ml-2 text-xs">{{ $membership->enrollment_submitted_at->format('M j, Y') }}</span>
+                        @endif
                     </dd>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">

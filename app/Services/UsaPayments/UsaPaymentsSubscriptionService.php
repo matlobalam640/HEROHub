@@ -7,6 +7,17 @@ use Illuminate\Support\Facades\Http;
 
 class UsaPaymentsSubscriptionService
 {
+    public function deleteSubscription(string $subscriptionId): UsaPaymentResponse
+    {
+        $response = Http::asForm()->post(config('usa_payments.transact_url'), [
+            'security_key' => config('usa_payments.security_key'),
+            'recurring' => 'delete_subscription',
+            'subscription_id' => $subscriptionId,
+        ]);
+
+        return UsaPaymentResponse::fromHttpResponse($response);
+    }
+
     public function updateSubscriptionPaymentMethod(string $subscriptionId, string $paymentToken): UsaPaymentResponse
     {
         $response = Http::asForm()->post(config('usa_payments.transact_url'), [

@@ -3,7 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Membership;
+use App\Services\MembershipLifecycleService;
+use App\Services\MembershipSubscriptionCancellation;
 use App\Support\MembershipPaymentHistory;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class StaffMembershipController extends Controller
@@ -39,5 +44,46 @@ class StaffMembershipController extends Controller
             'paymentHistory' => MembershipPaymentHistory::for($membership),
             'coverageProfile' => $membership->coverageProfile,
         ]);
+    }
+
+    public function resendActivationEmail(Request $request, Membership $membership, MembershipLifecycleService $lifecycle): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+        abort_unless($membership->status === Membership::STATUS_ACTIVE, 422);
+
+        $membership->loadMissing(['plan', 'members', 'dependents', 'company', 'accountUser']);
+        if ($this->activationRecipientEmail($membership) === '') {
+            return back()->withErrors([
+                'activation' => 'This membership has no email address for the activation email.',
+            ]);
+        }
+
+        $lifecycle->sendActivationEmail($membership);
+
+        return back()->with('status', 'Activation email sent to '.$this->activationRecipientEmail($membership).'.');
+    }
+
+    public function cancelSubscription(Request $request, Membership $membership, MembershipSubscriptionCancellation $cancellation): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        try {
+            $cancellation->cancel($membership);
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        return back()->with('status', 'Subscription cancelled. Auto-renew is off. Coverage stays active until the current end date.');
+    }
+
+    private function activationRecipientEmail(Membership $membership): string
+    {
+        $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+
+        if ($membership->company_id && ! $membership->accountUser) {
+            return strtolower(trim((string) ($primary?->email ?? '')));
+        }
+
+        return strtolower(trim((string) ($membership->accountUser?->email ?: $primary?->email ?: '')));
     }
 }

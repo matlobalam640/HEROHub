@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Customer\MembershipUsaPaymentsCheckoutController;
 use App\Models\Membership;
 use App\Models\Plan;
+use App\Services\MembershipSubscriptionCancellation;
 use App\Services\StripeMembershipPlanChangeCheckoutService;
 use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Support\CoverageProfileRequirement;
@@ -229,9 +230,27 @@ class MembershipController extends Controller
             'auto_renew' => ['required', 'boolean'],
         ]);
 
-        $membership->update(['auto_renew' => (bool) $validated['auto_renew']]);
+        if (! $validated['auto_renew']) {
+            return $this->cancelSubscription($request, app(MembershipSubscriptionCancellation::class));
+        }
+
+        $membership->update(['auto_renew' => true]);
 
         return back()->with('status', 'Auto-renew settings saved.');
+    }
+
+    public function cancelSubscription(Request $request, MembershipSubscriptionCancellation $cancellation): RedirectResponse
+    {
+        $membership = $this->membershipFor($request);
+        abort_unless($membership, 404);
+
+        try {
+            $cancellation->cancel($membership);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        return back()->with('status', 'Subscription cancelled. Auto-renew is off. Coverage stays active until the current end date.');
     }
 
     public function storeDependent(Request $request): RedirectResponse

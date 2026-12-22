@@ -125,7 +125,7 @@ class ComingSoonController extends Controller
     private function membershipRows(string $search)
     {
         return Membership::query()
-            ->with(['plan', 'company', 'accountUser', 'partner', 'primaryMember'])
+            ->with(['plan', 'company', 'accountUser', 'partner', 'primaryMember', 'coverageProfile'])
             ->when($search !== '', function ($q) use ($search) {
                 $like = '%'.$search.'%';
                 $q->where(function ($inner) use ($like) {
