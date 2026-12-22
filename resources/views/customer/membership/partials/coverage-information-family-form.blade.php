@@ -151,7 +151,7 @@
                             <select class="{{ $inputClass }}" x-model="row.relationship" :name="`dependents[${index}][relationship]`" required>
                                 <option value="">{{ \App\Support\CoverageFormTranslations::en('select') }}</option>
                                 @foreach ($relationshipOptionKeys as $value => $labelKey)
-                                    <option value="{{ $value }}">{{ \App\Support\CoverageFormTranslations::en($labelKey) }}</option>
+                                    <option value="{{ $value }}" @if ($value === 'spouse') :disabled="spouseTaken(index)" @endif>{{ \App\Support\CoverageFormTranslations::en($labelKey) }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -332,6 +332,9 @@
                     relationship: '',
                 });
                 this.$nextTick(() => window.initHeroDatePickers?.(this.$root));
+            },
+            spouseTaken(index) {
+                return this.dependents.some((row, rowIndex) => rowIndex !== index && row.relationship === 'spouse');
             },
             removeDependent(index) {
                 if (this.dependents.length > 1) {

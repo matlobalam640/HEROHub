@@ -540,7 +540,7 @@
                 <p class="mt-2 text-sm text-slate-600">
                     Select one or more plans for your
                     <span x-text="segmentLabel().toLowerCase()"></span> enrollment, then enter seat quantities.
-                    For Manager/Executive Family plans, choose quantities for Family of up to 4, Family of 5, and Family of 6.
+                    Executive Family of 5 and Family of 6 are separate plans. The Family up to 4 plan is only for families of up to 4. Manager Family plans can include Family of up to 4, Family of 5, and Family of 6.
                     Company size from step 1: <strong x-text="employeeCount"></strong> employees.
                     Seats assigned so far: <strong x-text="assignedSeats()"></strong>.
                 </p>
@@ -608,7 +608,8 @@
                             <template x-if="plan.is_family">
                                 <div class="space-y-3">
                                     <div class="enroll-label">Family membership quantities <span class="req">*</span></div>
-                                    <p class="text-xs text-slate-500">Enter how many packages of each family size you need. You can use more than one size.</p>
+                                    <p class="text-xs text-slate-500" x-show="(plan.family_options || []).length > 1">Enter how many packages of each family size you need. You can use more than one size.</p>
+                                    <p class="text-xs text-slate-500" x-show="(plan.family_options || []).length === 1">Enter how many Family of up to 4 packages you need.</p>
                                     <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                                         <table class="min-w-full text-left text-sm">
                                             <thead class="bg-[#f4f6fa] text-[0.68rem] uppercase tracking-wide text-slate-500">

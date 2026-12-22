@@ -81,7 +81,7 @@ final class CoverageFormTranslations
         'country' => ['en' => 'Country', 'fr' => 'Pays'],
         'emergency_contact' => ['en' => 'Emergency contact', 'fr' => 'Contact d’urgence'],
         'dependents' => ['en' => 'Dependents', 'fr' => 'Personnes à charge'],
-        'dependents_help' => ['en' => 'Add spouse and children covered under this family plan', 'fr' => 'Ajoutez le conjoint et les enfants couverts par ce forfait famille'],
+        'dependents_help' => ['en' => 'One spouse, then children under 21. Step and foster children follow the same age rule.', 'fr' => 'Un seul conjoint, puis des enfants de moins de 21 ans. Les beaux-enfants et enfants en famille d’accueil suivent la même règle d’âge.'],
         'dependent_n' => ['en' => 'Dependent', 'fr' => 'Personne à charge'],
         'relationship' => ['en' => 'Relationship', 'fr' => 'Lien de parenté'],
         'add_more' => ['en' => '+ Add more', 'fr' => '+ Ajouter'],

@@ -82,6 +82,7 @@ Route::prefix('pay/walk-in')->name('walk-in.pay.')->group(function () {
 // Guest household package payment links
 Route::prefix('pay/household')->name('household.pay.')->group(function () {
     Route::get('/success/{reference}', [GuestHouseholdPaymentController::class, 'success'])->name('success');
+    Route::get('/{token}/invoice.pdf', [GuestHouseholdPaymentController::class, 'invoice'])->name('invoice');
     Route::get('/{token}', [GuestHouseholdPaymentController::class, 'show'])->name('show');
     Route::post('/{token}', [GuestHouseholdPaymentController::class, 'submit'])->name('submit');
 });
@@ -357,6 +358,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/drafts/{householdOrder}', [HouseholdEnrollmentController::class, 'destroyDraft'])->name('draft.destroy');
         Route::get('/checkout/{token}', [HouseholdEnrollmentController::class, 'checkout'])->name('checkout');
         Route::post('/checkout', [HouseholdEnrollmentController::class, 'submitCheckout'])->name('checkout.submit');
+        Route::get('/{householdOrder}/invoice.pdf', [HouseholdEnrollmentController::class, 'downloadInvoice'])->name('invoice');
         Route::post('/{householdOrder}/resend-payment-link', [HouseholdEnrollmentController::class, 'resendPaymentLink'])->name('resend-payment-link');
     });
 

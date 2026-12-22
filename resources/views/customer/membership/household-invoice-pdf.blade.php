@@ -83,20 +83,50 @@
     </div>
 
     <div class="content">
-        <p class="intro">Combined invoice for all memberships in this household package.</p>
+        @php
+            $isPaid = $order->isPaid();
+            $statusLabel = $isPaid ? 'Paid' : ($order->isDraft() ? 'Draft' : 'Unpaid');
+        @endphp
+        <p class="intro">
+            @if ($isPaid)
+                Combined invoice for all memberships in this household package.
+            @else
+                Invoice for this household package. Coverage activates after payment.
+            @endif
+        </p>
 
         <table class="meta">
             <tr>
                 <td class="label">Bill to</td>
-                <td><strong>{{ $payerName }}</strong><br>{{ $order->payer_email }}</td>
+                <td>
+                    <strong>{{ $payerName }}</strong>
+                    @if ($order->isCompanyPayer() && $order->payer_company_name)
+                        <br>{{ $order->payer_company_name }}
+                    @endif
+                    <br>{{ $order->payer_email }}
+                </td>
             </tr>
             <tr>
-                <td class="label">Paid</td>
-                <td>{{ optional($order->paid_at)->format('M j, Y g:i A') ?? '—' }}</td>
+                <td class="label">Invoice date</td>
+                <td>{{ optional($order->created_at)->format('M j, Y') ?? '—' }}</td>
+            </tr>
+            <tr>
+                <td class="label">Status</td>
+                <td>{{ $statusLabel }}</td>
+            </tr>
+            <tr>
+                <td class="label">{{ $isPaid ? 'Paid' : 'Amount due' }}</td>
+                <td>
+                    @if ($isPaid)
+                        {{ optional($order->paid_at)->format('M j, Y g:i A') ?? '—' }}
+                    @else
+                        ${{ number_format((float) $order->total_amount, 2) }}
+                    @endif
+                </td>
             </tr>
             <tr>
                 <td class="label">Method</td>
-                <td>{{ $order->payment_method ?: '—' }}</td>
+                <td>{{ $order->payment_method ? str_replace('_', ' ', $order->payment_method) : '—' }}</td>
             </tr>
         </table>
 
@@ -139,6 +169,12 @@
                 <td>Subtotal</td>
                 <td class="right">${{ number_format((float) $order->subtotal, 2) }}</td>
             </tr>
+            @if ((float) $order->discount_amount > 0)
+                <tr>
+                    <td>Discount</td>
+                    <td class="right">-${{ number_format((float) $order->discount_amount, 2) }}</td>
+                </tr>
+            @endif
             <tr>
                 <td>{{ $order->tax_exempt ? 'Tax exempt' : 'TCA' }}</td>
                 <td class="right">${{ number_format((float) $order->tax_amount, 2) }}</td>
