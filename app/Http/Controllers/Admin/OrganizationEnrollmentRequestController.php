@@ -84,7 +84,6 @@ class OrganizationEnrollmentRequestController extends Controller
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get($planColumns)
-            ->reject(fn (Plan $plan) => $plan->isOrganizationFamilySizeVariant())
             ->values();
 
         // Keep any plans already on the lead even if they later become inactive / renamed.
