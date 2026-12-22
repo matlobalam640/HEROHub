@@ -62,5 +62,10 @@ class ExecutiveFamilyPlanVariantsTest extends TestCase
         $this->assertTrue($upTo4->isOrganizationFamilyPlan());
         $this->assertFalse($of5->isOrganizationFamilyPlan());
         $this->assertFalse($of6->isOrganizationFamilyPlan());
+
+        $this->assertFalse($upTo4->isOrganizationFamilySizeVariant());
+        $this->assertTrue($of5->isOrganizationFamilySizeVariant());
+        $this->assertTrue($of6->isOrganizationFamilySizeVariant());
+        $this->assertFalse($individual->isOrganizationFamilySizeVariant());
     }
 }

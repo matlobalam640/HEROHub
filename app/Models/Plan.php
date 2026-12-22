@@ -266,6 +266,21 @@ class Plan extends Model
     }
 
     /**
+     * Separate Family of 5 / Family of 6 catalog rows (HB-04B-5, HC-04B-6, …).
+     * Org enrollment already offers those sizes on the base Family up to 4 plan.
+     */
+    public function isOrganizationFamilySizeVariant(): bool
+    {
+        if (! $this->isBusinessCategory()) {
+            return false;
+        }
+
+        $code = strtoupper((string) ($this->code ?? ''));
+
+        return (bool) preg_match('/^H[BC]-04B-[56]$/', $code);
+    }
+
+    /**
      * Supported family seat sizes for organization enrollment (typically 4, 5, 6).
      *
      * @return list<int>

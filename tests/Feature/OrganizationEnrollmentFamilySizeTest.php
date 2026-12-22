@@ -128,15 +128,42 @@ class OrganizationEnrollmentFamilySizeTest extends TestCase
             'sort_order' => 40,
         ]);
         $this->createFamilyPlan();
+        $this->createFamilyPlan([
+            'code' => 'HB-04B-5',
+            'name' => 'Executive Plan - Family of 5',
+            'price' => 747.00,
+            'price_monthly' => 75.17,
+            'included_members' => 5,
+            'max_members' => 5,
+            'addon_price_yearly' => null,
+            'sort_order' => 61,
+        ]);
+        $this->createFamilyPlan([
+            'code' => 'HB-04B-6',
+            'name' => 'Executive Plan - Family of 6',
+            'price' => 869.00,
+            'price_monthly' => 85.34,
+            'included_members' => 6,
+            'max_members' => 6,
+            'addon_price_yearly' => null,
+            'sort_order' => 62,
+        ]);
 
         $html = $this->get(route('public.organization-enrollment.create'))
             ->assertOk()
             ->assertSee('Select Coverage Plans', false)
+            ->assertSee('HB-04B', false)
+            ->assertDontSee('HB-04B-5', false)
+            ->assertDontSee('HB-04B-6', false)
+            ->assertDontSee('Executive Plan - Family of 5', false)
+            ->assertDontSee('Executive Plan - Family of 6', false)
             ->getContent();
 
         $this->assertStringContainsString('Family of up to 4', $html);
         $this->assertStringContainsString('is_family', $html);
         $this->assertStringContainsString('family_options', $html);
+        $this->assertStringContainsString('Family of 5', $html);
+        $this->assertStringContainsString('Family of 6', $html);
     }
 
     public function test_public_enrollment_accepts_family_size_quantities(): void
