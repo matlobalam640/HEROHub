@@ -586,6 +586,18 @@ class CompanyController extends Controller
         return back()->with('status', 'Payment summary emailed to '.$owner->email.'.');
     }
 
+    public function issueCartInvoice(Request $request, Company $company): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $payment = $this->draftService->issueCartInvoice($company);
+        $this->invoicePayments->ensurePaymentLink($payment);
+
+        return redirect()
+            ->route('admin.companies.show', ['company' => $company, 'panel' => 'invoices'])
+            ->with('status', 'Invoice '.$payment->invoice_number.' is ready for $'.number_format((float) $payment->amount, 2).'.');
+    }
+
     public function updateTaxExempt(Request $request, Company $company): RedirectResponse
     {
         abort_unless($request->user()?->hasRole('admin'), 403);

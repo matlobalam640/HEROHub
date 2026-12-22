@@ -312,6 +312,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{company}/drafts/activate-paid', [CompanyController::class, 'activatePendingPaid'])->name('drafts.activate-paid');
         Route::delete('/{company}/drafts/{draft}', [CompanyController::class, 'destroyDraft'])->name('drafts.destroy');
         Route::post('/{company}/notify-hr', [CompanyController::class, 'notifyHr'])->name('notify-hr');
+        Route::post('/{company}/cart-invoice', [CompanyController::class, 'issueCartInvoice'])->name('cart-invoice');
         Route::post('/{company}/cart-discount', [CompanyController::class, 'updateCartDiscount'])->name('cart-discount');
     });
 
