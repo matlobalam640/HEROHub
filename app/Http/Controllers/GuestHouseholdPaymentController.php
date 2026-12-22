@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Services\HouseholdEnrollmentService;
 use App\Services\UsaPaymentsMembershipCheckoutService;
+use App\Support\HouseholdInvoicePdf;
 use App\Support\TcaTax;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class GuestHouseholdPaymentController extends Controller
@@ -43,6 +45,16 @@ class GuestHouseholdPaymentController extends Controller
             'taxExempt' => (bool) $order->tax_exempt,
             'prefillEmail' => $order->payer_email,
         ]);
+    }
+
+    public function invoice(string $token): Response|RedirectResponse
+    {
+        $order = $this->enrollmentService->findPayableByToken($token);
+        if (! $order) {
+            return redirect()->route('household.pay.show', ['token' => $token]);
+        }
+
+        return HouseholdInvoicePdf::download($order);
     }
 
     public function submit(Request $request, string $token): RedirectResponse

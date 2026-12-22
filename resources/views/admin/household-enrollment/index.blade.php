@@ -63,6 +63,14 @@
                             <div class="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold"><span>Total</span><span>${{ number_format((float) $enrollmentResult['amounts']['total'], 2) }}</span></div>
                         </div>
                     @endif
+                    @if (!empty($enrollmentResult['order_id']))
+                        <a href="{{ route('admin.household-enrollment.invoice', $enrollmentResult['order_id']) }}"
+                           data-no-page-loader
+                           class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-hero-primary hover:text-hero-primary">
+                            <i class="fa-solid fa-file-pdf text-red-600" aria-hidden="true"></i>
+                            Download invoice PDF
+                        </a>
+                    @endif
                     @if (($enrollmentResult['payment_method'] ?? '') === 'email_link' && !empty($enrollmentResult['order_id']))
                         <form method="POST" action="{{ route('admin.household-enrollment.resend-payment-link', $enrollmentResult['order_id']) }}" class="pt-1">
                             @csrf
@@ -132,6 +140,11 @@
                                     </td>
                                     <td class="px-4 py-3 sm:px-6">
                                         <div class="flex flex-wrap items-center justify-end gap-2">
+                                            <a href="{{ route('admin.household-enrollment.invoice', $draft) }}"
+                                               data-no-page-loader
+                                               class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-hero-primary hover:text-hero-primary">
+                                                Invoice PDF
+                                            </a>
                                             <a href="{{ route('admin.household-enrollment.edit', $draft) }}"
                                                class="rounded-lg bg-[color:var(--hero-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95">
                                                 Edit

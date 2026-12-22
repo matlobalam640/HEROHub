@@ -7,6 +7,12 @@
                 Package <span class="font-mono">{{ $order->reference }}</span> activates when payment succeeds.
                 A portal invite email will follow so you can create your password and manage every membership in one login.
             </p>
+            <a href="{{ route('household.pay.invoice', ['token' => $token]) }}"
+               data-no-page-loader
+               class="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-hero-primary hover:text-hero-primary">
+                <i class="fa-solid fa-file-pdf text-red-600" aria-hidden="true"></i>
+                Download invoice PDF
+            </a>
         </div>
 
         @if ($errors->any())
