@@ -252,6 +252,16 @@ class MembershipController extends Controller
 
         $validated = $request->validate(HouseholdDependentFormOptions::singleDependentValidationRules());
 
+        $existingRelationships = $membership->dependents()
+            ->where(function ($query) {
+                $query->whereNull('relationship')
+                    ->orWhere('relationship', '!=', 'visitor');
+            })
+            ->pluck('relationship')
+            ->all();
+        $existingRelationships[] = $validated['relationship'];
+        HouseholdDependentFormOptions::assertFamilyDependents($existingRelationships, 'relationship');
+
         DependentAgePolicy::assertChildEligible(
             $validated['relationship'] ?? null,
             $validated['date_of_birth'] ?? null,
@@ -447,6 +457,7 @@ class MembershipController extends Controller
             'canAddMoreDependents' => $dependentCount < $dependentLimit,
             'genderOptionKeys' => HouseholdDependentFormOptions::genderOptionKeys(),
             'relationshipOptionKeys' => HouseholdDependentFormOptions::relationshipOptionKeys(),
+            'spouseAlreadyAdded' => $familyDependents->contains(fn ($dep) => strtolower((string) $dep->relationship) === 'spouse'),
         ]);
     }
 

@@ -11,6 +11,7 @@ use App\Services\MembershipLifecycleService;
 use App\Support\CoverageFormTranslations;
 use App\Support\CoverageProfileRequirement;
 use App\Support\DependentAgePolicy;
+use App\Support\HouseholdDependentFormOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ class CoverageInformationController extends Controller
             'dependents' => CoverageProfileRequirement::householdDependents($membership),
             'missingFields' => CoverageProfileRequirement::missingFieldLabels($membership, $primary),
             'genderOptionKeys' => $this->genderOptionKeys(),
-            'relationshipOptionKeys' => $this->relationshipOptionKeys(),
+            'relationshipOptionKeys' => HouseholdDependentFormOptions::relationshipOptionKeys(),
             'bloodTypeOptions' => $this->bloodTypeOptions(),
             'medicalConditionFlags' => CoverageFormTranslations::MEDICAL_CONDITIONS,
             'individualMedicalConditions' => CoverageFormTranslations::INDIVIDUAL_MEDICAL_CONDITIONS,
@@ -143,7 +144,7 @@ class CoverageInformationController extends Controller
             'dependents.*.date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01'],
             'dependents.*.gender' => ['required', 'string', 'in:female,male,other,prefer_not_to_say'],
             'dependents.*.phone' => ['required', 'string', 'max:30'],
-            'dependents.*.relationship' => ['required', 'string', 'max:40'],
+            'dependents.*.relationship' => ['required', 'string', 'in:'.implode(',', HouseholdDependentFormOptions::dependentRelationshipValues())],
             'insurance_company' => ['required', 'string', 'max:120'],
             'insurance_policy_number' => ['required', 'string', 'max:80'],
             'insurance_effective_start' => ['nullable', 'date'],
@@ -165,6 +166,11 @@ class CoverageInformationController extends Controller
             'other_medical_info' => ['nullable', 'string', 'max:5000'],
             'terms_accepted' => ['accepted'],
         ]);
+
+        HouseholdDependentFormOptions::assertFamilyDependents(
+            collect($validated['dependents'])->pluck('relationship')->all(),
+            'dependents',
+        );
 
         $photoPath = $existingProfile?->photo_id_path;
         $passportPath = $existingProfile?->passport_path;
@@ -659,20 +665,6 @@ class CoverageInformationController extends Controller
     /**
      * @return array<string, string>
      */
-    private function relationshipOptionKeys(): array
-    {
-        return [
-            'spouse' => 'relationship_spouse',
-            'child' => 'relationship_child',
-            'step_child' => 'relationship_step_child',
-            'foster_child' => 'relationship_foster_child',
-            'other' => 'relationship_other',
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
     private function genderOptions(): array
     {
         return [
@@ -680,20 +672,6 @@ class CoverageInformationController extends Controller
             'male' => 'Male',
             'other' => 'Other',
             'prefer_not_to_say' => 'Prefer not to say',
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function relationshipOptions(): array
-    {
-        return [
-            'spouse' => 'Spouse',
-            'child' => 'Child',
-            'step_child' => 'Step child',
-            'foster_child' => 'Foster child',
-            'other' => 'Other',
         ];
     }
 
