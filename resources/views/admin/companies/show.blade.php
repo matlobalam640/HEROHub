@@ -244,7 +244,7 @@
                                 @foreach ($duePayments as $payment)
                                     <tr>
                                         <td class="px-4 py-3 tabular-nums text-slate-500">{{ $loop->iteration }}</td>
-                                        <td class="px-4 py-3 font-mono text-xs">{{ $payment->invoice_number }}</td>
+                                        <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">{{ $payment->invoice_number }}</td>
                                         <td class="px-4 py-3">
                                             <div class="text-slate-900">{{ $payment->description ?: 'Company invoice' }}</div>
                                             @if ($payment->employee_count)
