@@ -1,0 +1,71 @@
+name: Inspect membership activation
+
+on:
+  push:
+    branches:
+      - cursor/inspect-membership-activation-bab8
+    paths:
+      - .github/workflows/inspect-membership-activation.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    name: Inspect membership activation without personal details
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize activation fields
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /var/www/herohub
+            php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+            use Illuminate\Support\Facades\DB;
+            use Illuminate\Support\Facades\Schema;
+
+            $number = 'HERO-SUB-C44787CBC6FC';
+            $membership = DB::table('memberships')->where('membership_number', $number)->first();
+            if (! $membership) {
+                echo "MEMBERSHIP_NOT_FOUND\n";
+                exit(0);
+            }
+
+            $plan = DB::table('plans')->where('id', $membership->plan_id)->first();
+            $profile = Schema::hasTable('membership_coverage_profiles')
+                ? DB::table('membership_coverage_profiles')->where('membership_id', $membership->id)->first()
+                : null;
+
+            echo json_encode([
+                'id' => $membership->id,
+                'number' => $membership->membership_number,
+                'account_user_id' => $membership->account_user_id,
+                'status' => $membership->status,
+                'plan_code' => $plan->code ?? null,
+                'plan_billing_interval' => $plan->billing_interval ?? null,
+                'payment_billing_interval' => $membership->payment_billing_interval ?? null,
+                'billing_provider' => $membership->billing_provider ?? null,
+                'enrollment_payment_method' => $membership->enrollment_payment_method ?? null,
+                'billing_subscription_id_set' => filled($membership->billing_subscription_id ?? null),
+                'auto_renew' => $membership->auto_renew ?? null,
+                'company_id' => $membership->company_id,
+                'household_order_id' => $membership->household_order_id ?? null,
+                'created_at' => $membership->created_at ?? null,
+                'paid_at' => $membership->paid_at ?? null,
+                'enrollment_submitted_at' => $membership->enrollment_submitted_at ?? null,
+                'activation_scheduled_at' => $membership->activation_scheduled_at ?? null,
+                'activated_at' => $membership->activated_at ?? null,
+                'coverage_starts_on' => $membership->coverage_starts_on ?? null,
+                'coverage_ends_on' => $membership->coverage_ends_on ?? null,
+                'has_coverage_profile' => $profile !== null,
+            ], JSON_UNESCAPED_SLASHES)."\n";
+            PHP
