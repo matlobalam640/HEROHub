@@ -19,6 +19,13 @@
             </div>
         </div>
 
+        @if (! empty($prefill))
+            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+                Adding a membership for this existing customer. Cancel any active membership first. Walk-in enrollment stays blocked while this customer still has an active membership.
+                <a href="{{ route('portal.customers.show', $prefill['customer_id']) }}" class="font-semibold text-hero-primary hover:underline">Back to customer</a>
+            </div>
+        @endif
+
         @if (session('status'))
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
                 {{ session('status') }}
@@ -28,7 +35,7 @@
         @if ($enrollmentResult)
             <div class="hero-portal-panel overflow-hidden">
                 <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
-                    <div class="text-sm font-semibold text-slate-900">Enrollment complete</div>
+                    <div class="text-sm font-semibold text-slate-900">Payment recorded</div>
                 </div>
                 <div class="space-y-3 p-6 text-sm text-slate-700">
                     <p><strong>{{ $enrollmentResult['member_name'] }}</strong> — {{ $enrollmentResult['email'] }}</p>
@@ -336,23 +343,23 @@
 
                     <div>
                         <label for="first_name" class="block text-sm font-medium text-slate-700">First name</label>
-                        <input id="first_name" name="first_name" value="{{ old('first_name') }}" required
+                        <input id="first_name" name="first_name" value="{{ old('first_name', $prefill['first_name'] ?? '') }}" required
                                class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary">
                     </div>
                     <div>
                         <label for="last_name" class="block text-sm font-medium text-slate-700">Last name</label>
-                        <input id="last_name" name="last_name" value="{{ old('last_name') }}" required
+                        <input id="last_name" name="last_name" value="{{ old('last_name', $prefill['last_name'] ?? '') }}" required
                                class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary">
                     </div>
                     <div class="sm:col-span-2">
                         <label for="email" class="block text-sm font-medium text-slate-700">Email (portal login)</label>
-                        <input id="email" name="email" type="email" value="{{ old('email') }}" required
+                        <input id="email" name="email" type="email" value="{{ old('email', $prefill['email'] ?? '') }}" required
                                class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary">
                         <p class="mt-1 text-xs text-slate-500">Used for payment and portal login. Invite is sent after payment (or immediately for cash/check).</p>
                     </div>
                     <div class="sm:col-span-2">
                         <label for="phone" class="block text-sm font-medium text-slate-700">Phone (optional)</label>
-                        <input id="phone" name="phone" value="{{ old('phone') }}"
+                        <input id="phone" name="phone" value="{{ old('phone', $prefill['phone'] ?? '') }}"
                                class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-hero-primary focus:ring-hero-primary">
                     </div>
 
@@ -384,7 +391,7 @@
                                            class="mt-1 text-hero-primary focus:ring-hero-primary">
                                     <span>
                                         <span class="block text-sm font-semibold text-slate-900">Manual / cash / check</span>
-                                        <span class="block text-xs text-slate-500">Activates coverage now (tax still recorded). Portal invite is sent immediately.</span>
+                                        <span class="block text-xs text-slate-500">Records payment now (tax still recorded). Coverage starts after the coverage form and waiting period. Portal invite is sent immediately.</span>
                                     </span>
                                 </label>
                             </div>

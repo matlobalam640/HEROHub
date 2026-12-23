@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
 use App\Models\Plan;
+use App\Models\User;
 use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Services\WalkInEnrollmentService;
 use App\Support\TcaTax;
@@ -58,6 +59,7 @@ class WalkInEnrollmentController extends Controller
             'plans' => $plans,
             'usaPaymentsEnabled' => UsaPaymentsMembershipCheckoutService::isEnabled(),
             'enrollmentResult' => $request->session()->get('walk_in_enrollment_result'),
+            'prefill' => $this->customerPrefill($request),
             'taxRate' => TcaTax::configuredRate(),
             'planPricing' => $planPricing,
         ]);
@@ -168,7 +170,7 @@ class WalkInEnrollmentController extends Controller
                 'amounts' => $enrolled['amounts'],
                 'tax_exempt' => $validated['tax_exempt'],
             ])
-            ->with('status', 'Walk-in membership activated for cash/check ('.$taxNote.'). Portal invite email sent.');
+            ->with('status', 'Walk-in payment recorded for cash/check ('.$taxNote.'). The membership stays pending enrollment until the coverage form is submitted. Portal invite email sent.');
     }
 
     public function activateManual(Request $request, Membership $membership): RedirectResponse
@@ -380,5 +382,35 @@ class WalkInEnrollmentController extends Controller
             'onetime' => 'One-time',
             default => 'Annual',
         };
+    }
+
+    /**
+     * @return array{first_name: string, last_name: string, email: string, phone: string, customer_id: int}|null
+     */
+    private function customerPrefill(Request $request): ?array
+    {
+        $customerId = (int) $request->query('customer');
+        if ($customerId < 1) {
+            return null;
+        }
+
+        $customer = User::query()->with(['memberships.primaryMember'])->find($customerId);
+        if (! $customer || ! $customer->hasRole('customer')) {
+            return null;
+        }
+
+        $parts = preg_split('/\s+/', trim((string) $customer->name), 2) ?: [];
+        $phone = $customer->memberships
+            ->map(fn (Membership $membership) => $membership->primaryMember?->phone)
+            ->filter()
+            ->first();
+
+        return [
+            'customer_id' => $customer->id,
+            'first_name' => (string) ($parts[0] ?? ''),
+            'last_name' => (string) ($parts[1] ?? ''),
+            'email' => (string) $customer->email,
+            'phone' => (string) ($phone ?? ''),
+        ];
     }
 }

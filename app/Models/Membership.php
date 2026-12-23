@@ -118,6 +118,20 @@ class Membership extends Model
         return (bool) $this->auto_renew || filled($this->billing_subscription_id);
     }
 
+    public function canCancelMembership(): bool
+    {
+        return ! in_array($this->status, [self::STATUS_CANCELLED, self::STATUS_EXPIRED], true);
+    }
+
+    public function planIsEditable(): bool
+    {
+        return ! in_array($this->status, [
+            self::STATUS_ACTIVE,
+            self::STATUS_CANCELLED,
+            self::STATUS_EXPIRED,
+        ], true);
+    }
+
     protected function membershipNumber(): Attribute
     {
         return Attribute::make(

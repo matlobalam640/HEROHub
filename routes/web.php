@@ -385,6 +385,14 @@ Route::middleware('auth')->group(function () {
         ->middleware(['verified', 'role:admin|dispatch'])
         ->name('portal.membership.cancel-subscription');
 
+    Route::post('/portal/memberships/{membership}/plan', [StaffMembershipController::class, 'updatePlan'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('portal.membership.update-plan');
+
+    Route::post('/portal/memberships/{membership}/cancel', [StaffMembershipController::class, 'cancelMembership'])
+        ->middleware(['verified', 'role:admin|dispatch'])
+        ->name('portal.membership.cancel');
+
     Route::post('/portal/memberships/{membership}/activate-manual', [WalkInEnrollmentController::class, 'activateManual'])
         ->middleware(['verified', 'role:admin|dispatch'])
         ->name('portal.membership.activate-manual');
