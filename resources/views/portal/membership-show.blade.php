@@ -52,7 +52,7 @@
 
         @include('portal.partials.membership-activation-status-notice', ['membership' => $membership])
 
-        @if($membership->accountUser || $membership->status === 'active' || $membership->canCancelSubscription())
+        @if($membership->accountUser || $membership->status === 'active' || $membership->canCancelSubscription() || $membership->canCancelMembership())
             <div class="flex flex-wrap items-center justify-between gap-3">
                 @if($membership->accountUser)
                     <p class="text-sm text-slate-700">
@@ -96,6 +96,22 @@
                             <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50">
                                 <i class="fa-solid fa-envelope text-hero-primary" aria-hidden="true"></i>
                                 Send activation email
+                            </button>
+                        </form>
+                    @endif
+                    @if ($membership->canCancelMembership())
+                        <form
+                            method="POST"
+                            action="{{ route('portal.membership.cancel', $membership) }}"
+                            data-swal-title="Cancel this membership?"
+                            data-swal-confirm="This ends coverage now and stops recurring billing. It does not refund past payments. After it is cancelled, add a new membership for this customer."
+                            data-swal-confirm-text="Cancel membership"
+                            data-swal-cancel-text="Keep membership"
+                        >
+                            @csrf
+                            <input type="hidden" name="return_to" value="membership">
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-50">
+                                Cancel membership
                             </button>
                         </form>
                     @endif
@@ -147,6 +163,7 @@
                         'membership' => $membership,
                         'planChoices' => $planChoices ?? collect(),
                         'returnTo' => 'membership',
+                        'showCancel' => false,
                     ])
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">

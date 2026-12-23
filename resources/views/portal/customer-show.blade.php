@@ -146,9 +146,25 @@
 
         {{-- Memberships --}}
         <div x-show="panel === 'memberships'" x-cloak class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
-                <div class="text-sm font-semibold text-slate-900">Memberships</div>
-                <div class="mt-1 text-xs text-slate-500">Every membership on this portal login, with covered people</div>
+            <div class="hero-panel-header flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+                <div>
+                    <div class="text-sm font-semibold text-slate-900">Memberships</div>
+                    <div class="mt-1 text-xs text-slate-500">Every membership on this portal login, with covered people</div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <a
+                        href="{{ route('admin.enrollment.index', ['customer' => $customer->id]) }}"
+                        class="rounded-lg bg-hero-primary px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-hero-primary-hover"
+                    >
+                        Add membership
+                    </a>
+                    <a
+                        href="{{ route('admin.household-enrollment.index', ['customer' => $customer->id]) }}"
+                        class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
+                    >
+                        Add household package
+                    </a>
+                </div>
             </div>
 
             <div class="divide-y divide-slate-100">

@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\HouseholdOrder;
+use App\Models\Membership;
 use App\Models\Plan;
+use App\Models\User;
 use App\Services\HouseholdEnrollmentService;
 use App\Services\UsaPaymentsMembershipCheckoutService;
 use App\Support\DependentAgePolicy;
@@ -105,7 +107,7 @@ class HouseholdEnrollmentController extends Controller
             'enrollmentResult' => $editingOrder ? null : $request->session()->get('household_enrollment_result'),
             'drafts' => $drafts,
             'editingOrder' => $editingOrder,
-            'initialForm' => $editingOrder ? $this->formStateFromOrder($editingOrder) : null,
+            'initialForm' => $editingOrder ? $this->formStateFromOrder($editingOrder) : $this->customerPrefillForm($request),
             'listingSort' => $listingSort,
         ]);
     }
@@ -449,5 +451,35 @@ class HouseholdEnrollmentController extends Controller
         );
 
         return back()->with('status', 'Payment link emailed again to '.$householdOrder->payer_email.'.');
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function customerPrefillForm(Request $request): ?array
+    {
+        $customerId = (int) $request->query('customer');
+        if ($customerId < 1) {
+            return null;
+        }
+
+        $customer = User::query()->with(['memberships.primaryMember'])->find($customerId);
+        if (! $customer || ! $customer->hasRole('customer')) {
+            return null;
+        }
+
+        $parts = preg_split('/\s+/', trim((string) $customer->name), 2) ?: [];
+        $phone = $customer->memberships
+            ->map(fn (Membership $membership) => $membership->primaryMember?->phone)
+            ->filter()
+            ->first();
+
+        return [
+            'payer_type' => 'individual',
+            'payer_first_name' => (string) ($parts[0] ?? ''),
+            'payer_last_name' => (string) ($parts[1] ?? ''),
+            'payer_email' => (string) $customer->email,
+            'payer_phone' => (string) ($phone ?? ''),
+        ];
     }
 }

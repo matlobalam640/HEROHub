@@ -87,6 +87,11 @@ class StaffMembershipController extends Controller
             'return_to' => ['nullable', 'in:customer,membership'],
         ]);
 
+        if (! $membership->planIsEditable()) {
+            return $this->planChangeRedirect($request, $membership)
+                ->withErrors(['plan_id' => 'This plan is locked. Cancel the membership, then add a new membership for this customer.']);
+        }
+
         $plan = Plan::query()->findOrFail((int) $validated['plan_id']);
         $choices = self::planChoicesFor($membership);
         $allowed = $choices->contains(fn (Plan $choice) => (int) $choice->id === (int) $plan->id)
@@ -152,6 +157,25 @@ class StaffMembershipController extends Controller
         $lifecycle->sendActivationEmail($membership);
 
         return back()->with('status', 'Activation email sent to '.$this->activationRecipientEmail($membership).'.');
+    }
+
+    public function cancelMembership(Request $request, Membership $membership, MembershipSubscriptionCancellation $cancellation): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $request->validate([
+            'return_to' => ['nullable', 'in:customer,membership'],
+        ]);
+
+        try {
+            $cancellation->cancelMembership($membership);
+        } catch (ValidationException $exception) {
+            return $this->planChangeRedirect($request, $membership)->withErrors($exception->errors());
+        }
+
+        $message = 'Membership cancelled. Coverage has ended. Add a new membership for this customer to start a different plan.';
+
+        return $this->planChangeRedirect($request, $membership)->with('status', $message);
     }
 
     public function cancelSubscription(Request $request, Membership $membership, MembershipSubscriptionCancellation $cancellation): RedirectResponse
