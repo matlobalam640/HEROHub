@@ -389,6 +389,15 @@
                             <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>Org enrollment leads</span>
                         </a>
                     </li>
+                    <li class="sidebar-menu-item">
+                        <a href="{{ route('admin.organization-enrollment-requests.create') }}"
+                           class="sidebar-link group {{ request()->routeIs('admin.organization-enrollment-requests.create') ? 'sidebar-link-active' : '' }}"
+                           @if(request()->routeIs('admin.organization-enrollment-requests.create')) aria-current="page" data-nav-active @endif
+                           title="Create an organization enrollment lead">
+                            <span class="sidebar-icon shrink-0"><i class="fa-solid fa-file-circle-plus fa-fw" aria-hidden="true"></i></span>
+                            <span class="min-w-0 flex-1 truncate" @unless($mobile) x-show="!sidebarCollapsed" x-cloak @endunless>New org lead</span>
+                        </a>
+                    </li>
                     @endif
                 </ul>
             </li>

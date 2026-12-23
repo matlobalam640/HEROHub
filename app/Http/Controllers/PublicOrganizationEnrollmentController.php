@@ -22,12 +22,79 @@ class PublicOrganizationEnrollmentController extends Controller
             'smallBusinessPlans' => $this->plansFor('business'),
             'corporatePlans' => $this->plansFor('corporate'),
             'industries' => $this->industries(),
+            'formAction' => route('public.organization-enrollment.store'),
+            'portalMode' => false,
+        ]);
+    }
+
+    public function portalCreate(Request $request): View
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $segment = $request->query('type') === 'corporate'
+            ? OrganizationEnrollmentRequest::SEGMENT_CORPORATE
+            : OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS;
+
+        return view('public.organization-enrollment', [
+            'initialSegment' => $segment,
+            'smallBusinessPlans' => $this->plansFor('business'),
+            'corporatePlans' => $this->plansFor('corporate'),
+            'industries' => $this->industries(),
+            'formAction' => route('admin.organization-enrollment-requests.store'),
+            'portalMode' => true,
         ]);
     }
 
     public function store(Request $request, OrganizationEnrollmentRequestService $service)
     {
-        $validated = $request->validate([
+        $validated = $this->validatedEnrollment($request);
+
+        $record = $service->submit([
+            ...$validated,
+            'authorized' => true,
+            'source' => 'website',
+            'ip_address' => $request->ip(),
+            'user_agent' => (string) $request->userAgent(),
+        ]);
+
+        if ($record->isWireLead()) {
+            return redirect()
+                ->route('public.organization-enrollment.inquiry-thanks', ['reference' => $record->reference]);
+        }
+
+        return redirect()
+            ->route('public.organization-enrollment.pay.show', ['token' => $record->payment_token])
+            ->with('status', 'Review payment to activate your company portal.');
+    }
+
+    public function portalStore(Request $request, OrganizationEnrollmentRequestService $service)
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $validated = $this->validatedEnrollment($request);
+
+        $record = $service->submit([
+            ...$validated,
+            'authorized' => true,
+            'source' => 'portal',
+            'ip_address' => $request->ip(),
+            'user_agent' => (string) $request->userAgent(),
+        ]);
+
+        $partner = $service->partnerForUser($request->user());
+        $service->assignPartner($record, $partner, $request->user());
+
+        return redirect()
+            ->route('admin.organization-enrollment-requests.show', $record)
+            ->with('status', 'Lead created. You are assigned for commission.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedEnrollment(Request $request): array
+    {
+        return $request->validate([
             'segment' => ['nullable', Rule::in([
                 OrganizationEnrollmentRequest::SEGMENT_SMALL_BUSINESS,
                 OrganizationEnrollmentRequest::SEGMENT_CORPORATE,
@@ -52,23 +119,6 @@ class PublicOrganizationEnrollmentController extends Controller
             ])],
             'authorized' => ['accepted'],
         ]);
-
-        $record = $service->submit([
-            ...$validated,
-            'authorized' => true,
-            'source' => 'website',
-            'ip_address' => $request->ip(),
-            'user_agent' => (string) $request->userAgent(),
-        ]);
-
-        if ($record->isWireLead()) {
-            return redirect()
-                ->route('public.organization-enrollment.inquiry-thanks', ['reference' => $record->reference]);
-        }
-
-        return redirect()
-            ->route('public.organization-enrollment.pay.show', ['token' => $record->payment_token])
-            ->with('status', 'Review payment to activate your company portal.');
     }
 
     public function thanks(string $reference): View

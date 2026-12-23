@@ -334,6 +334,10 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/org-enrollment-leads')->name('admin.organization-enrollment-requests.')->group(function () {
         Route::get('/', [OrganizationEnrollmentRequestController::class, 'index'])->name('index');
+        Route::get('/create', [PublicOrganizationEnrollmentController::class, 'portalCreate'])->name('create');
+        Route::post('/', [PublicOrganizationEnrollmentController::class, 'portalStore'])
+            ->middleware('throttle:20,1')
+            ->name('store');
         Route::get('/{organizationEnrollmentRequest}', [OrganizationEnrollmentRequestController::class, 'show'])->name('show');
         Route::post('/{organizationEnrollmentRequest}/assign-partner', [OrganizationEnrollmentRequestController::class, 'assignPartner'])->name('assign-partner');
         Route::post('/{organizationEnrollmentRequest}/status', [OrganizationEnrollmentRequestController::class, 'updateStatus'])->name('status');

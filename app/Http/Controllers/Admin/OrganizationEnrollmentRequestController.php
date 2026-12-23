@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\OrganizationEnrollmentRequest;
 use App\Models\Partner;
 use App\Models\Plan;
+use App\Models\User;
 use App\Services\OrganizationEnrollmentRequestService;
 use App\Support\ListingPerPage;
 use App\Support\ListingSort;
@@ -25,7 +26,8 @@ class OrganizationEnrollmentRequestController extends Controller
             ->with('partner')
             ->where(function ($q) {
                 $q->where('payment_preference', OrganizationEnrollmentRequest::PAYMENT_PREFERENCE_WIRE)
-                    ->orWhereNull('payment_preference');
+                    ->orWhereNull('payment_preference')
+                    ->orWhere('source', 'portal');
             })
             ->when($status, fn ($q) => $q->where('status', $status))
             ->when($segment, fn ($q) => $q->where('segment', $segment))
@@ -110,9 +112,19 @@ class OrganizationEnrollmentRequestController extends Controller
             && collect($organizationEnrollmentRequest->plan_quantities ?? [])
                 ->sum(fn ($line) => (int) ($line['qty'] ?? 0)) > 0;
 
+        $salespeople = User::role('admin')->orderBy('name')->get(['id', 'name', 'email']);
+        $assignedUserId = $organizationEnrollmentRequest->partner?->user_id;
+        if ($assignedUserId && ! $salespeople->contains('id', $assignedUserId)) {
+            $assignedUser = User::query()->find($assignedUserId, ['id', 'name', 'email']);
+            if ($assignedUser) {
+                $salespeople->push($assignedUser);
+            }
+        }
+
         return view('admin.organization-enrollment-requests.show', [
             'request' => $organizationEnrollmentRequest,
-            'partners' => Partner::query()->where('active', true)->orderBy('name')->get(),
+            'salespeople' => $salespeople,
+            'selectedSalespersonUserId' => $assignedUserId,
             'plans' => $plans,
             'canEditPlans' => $canEditPlans,
             'canConvertInvoice' => $canConvertInvoice,
@@ -125,12 +137,20 @@ class OrganizationEnrollmentRequestController extends Controller
         OrganizationEnrollmentRequestService $service,
     ) {
         $validated = $httpRequest->validate([
-            'partner_id' => ['nullable', 'integer', 'exists:partners,id'],
+            'salesperson_user_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);
 
-        $partner = ! empty($validated['partner_id'])
-            ? Partner::query()->find($validated['partner_id'])
-            : null;
+        $partner = null;
+        if (! empty($validated['salesperson_user_id'])) {
+            $salesperson = User::query()->findOrFail($validated['salesperson_user_id']);
+            $currentUserId = $organizationEnrollmentRequest->partner?->user_id;
+            abort_unless(
+                $salesperson->hasRole('admin') || (int) $currentUserId === (int) $salesperson->id,
+                422,
+                'Choose an admin user as the salesperson.'
+            );
+            $partner = $service->partnerForUser($salesperson);
+        }
 
         $service->assignPartner($organizationEnrollmentRequest, $partner, $httpRequest->user());
 
