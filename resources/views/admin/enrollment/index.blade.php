@@ -35,7 +35,7 @@
         @if ($enrollmentResult)
             <div class="hero-portal-panel overflow-hidden">
                 <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
-                    <div class="text-sm font-semibold text-slate-900">Enrollment complete</div>
+                    <div class="text-sm font-semibold text-slate-900">Payment recorded</div>
                 </div>
                 <div class="space-y-3 p-6 text-sm text-slate-700">
                     <p><strong>{{ $enrollmentResult['member_name'] }}</strong> — {{ $enrollmentResult['email'] }}</p>
@@ -391,7 +391,7 @@
                                            class="mt-1 text-hero-primary focus:ring-hero-primary">
                                     <span>
                                         <span class="block text-sm font-semibold text-slate-900">Manual / cash / check</span>
-                                        <span class="block text-xs text-slate-500">Activates coverage now (tax still recorded). Portal invite is sent immediately.</span>
+                                        <span class="block text-xs text-slate-500">Records payment now (tax still recorded). Coverage starts after the coverage form and waiting period. Portal invite is sent immediately.</span>
                                     </span>
                                 </label>
                             </div>

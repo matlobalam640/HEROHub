@@ -209,7 +209,7 @@ class HouseholdEnrollmentController extends Controller
                 'membership_ids' => $order->memberships->pluck('id')->all(),
                 'tax_exempt' => $validated['tax_exempt'],
             ])
-            ->with('status', 'Household package activated for cash/check ('.$taxNote.'). Portal invite emailed.');
+            ->with('status', 'Household payment recorded for cash/check ('.$taxNote.'). Memberships stay pending enrollment until each coverage form is submitted. Portal invite emailed.');
     }
 
     /**

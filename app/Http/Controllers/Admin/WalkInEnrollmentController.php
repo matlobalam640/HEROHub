@@ -170,7 +170,7 @@ class WalkInEnrollmentController extends Controller
                 'amounts' => $enrolled['amounts'],
                 'tax_exempt' => $validated['tax_exempt'],
             ])
-            ->with('status', 'Walk-in membership activated for cash/check ('.$taxNote.'). Portal invite email sent.');
+            ->with('status', 'Walk-in payment recorded for cash/check ('.$taxNote.'). The membership stays pending enrollment until the coverage form is submitted. Portal invite email sent.');
     }
 
     public function activateManual(Request $request, Membership $membership): RedirectResponse
