@@ -33,22 +33,27 @@ jobs:
             use Illuminate\Support\Facades\DB;
             use Illuminate\Support\Facades\Schema;
 
-            $needle = 'c44787cbc6fc';
+            $planIds = DB::table('plans')->where('code', 'HR-02C')->pluck('id');
             $matches = DB::table('memberships')
-                ->whereRaw('LOWER(membership_number) like ?', ['%'.$needle.'%'])
+                ->whereIn('plan_id', $planIds)
+                ->whereDate('coverage_starts_on', '2026-08-06')
+                ->whereDate('coverage_ends_on', '2026-09-06')
                 ->orderBy('id')
-                ->get(['id', 'membership_number', 'status']);
+                ->get(['id', 'membership_number', 'status', 'account_user_id']);
             echo 'matches='.$matches->count()."\n";
             foreach ($matches as $match) {
                 echo json_encode([
                     'id' => $match->id,
                     'number' => $match->membership_number,
                     'status' => $match->status,
+                    'account_user_id' => $match->account_user_id,
                 ], JSON_UNESCAPED_SLASHES)."\n";
             }
 
             $membership = DB::table('memberships')
-                ->whereRaw('LOWER(membership_number) like ?', ['%'.$needle.'%'])
+                ->whereIn('plan_id', $planIds)
+                ->whereDate('coverage_starts_on', '2026-08-06')
+                ->whereDate('coverage_ends_on', '2026-09-06')
                 ->orderBy('id')
                 ->first();
             if (! $membership) {
