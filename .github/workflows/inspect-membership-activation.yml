@@ -33,8 +33,25 @@ jobs:
             use Illuminate\Support\Facades\DB;
             use Illuminate\Support\Facades\Schema;
 
-            $number = 'HERO-SUB-C44787CBC6FC';
-            $membership = DB::table('memberships')->where('membership_number', $number)->first();
+            $needle = 'C44787CBC6FC';
+            $matches = DB::table('memberships')
+                ->where('membership_number', 'like', '%'.$needle.'%')
+                ->orderBy('id')
+                ->get(['id', 'membership_number', 'status', 'account_user_id']);
+            echo 'matches='.$matches->count()."\n";
+            foreach ($matches as $match) {
+                echo json_encode([
+                    'id' => $match->id,
+                    'number' => $match->membership_number,
+                    'status' => $match->status,
+                    'account_user_id' => $match->account_user_id,
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+
+            $membership = DB::table('memberships')
+                ->where('membership_number', 'like', '%'.$needle.'%')
+                ->orderBy('id')
+                ->first();
             if (! $membership) {
                 echo "MEMBERSHIP_NOT_FOUND\n";
                 exit(0);
