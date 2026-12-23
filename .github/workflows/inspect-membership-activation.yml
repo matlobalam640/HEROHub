@@ -33,23 +33,22 @@ jobs:
             use Illuminate\Support\Facades\DB;
             use Illuminate\Support\Facades\Schema;
 
-            $needle = 'C44787CBC6FC';
+            $needle = 'c44787cbc6fc';
             $matches = DB::table('memberships')
-                ->where('membership_number', 'like', '%'.$needle.'%')
+                ->whereRaw('LOWER(membership_number) like ?', ['%'.$needle.'%'])
                 ->orderBy('id')
-                ->get(['id', 'membership_number', 'status', 'account_user_id']);
+                ->get(['id', 'membership_number', 'status']);
             echo 'matches='.$matches->count()."\n";
             foreach ($matches as $match) {
                 echo json_encode([
                     'id' => $match->id,
                     'number' => $match->membership_number,
                     'status' => $match->status,
-                    'account_user_id' => $match->account_user_id,
                 ], JSON_UNESCAPED_SLASHES)."\n";
             }
 
             $membership = DB::table('memberships')
-                ->where('membership_number', 'like', '%'.$needle.'%')
+                ->whereRaw('LOWER(membership_number) like ?', ['%'.$needle.'%'])
                 ->orderBy('id')
                 ->first();
             if (! $membership) {
