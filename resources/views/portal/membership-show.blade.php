@@ -142,6 +142,13 @@
                     <dt class="membership-show-label text-sm">Plan</dt>
                     <dd class="membership-show-value text-sm font-medium">{{ $membership->plan?->name ?? '—' }}</dd>
                 </div>
+                <div class="px-6 py-4" id="change-plan">
+                    @include('portal.partials.staff-membership-plan-form', [
+                        'membership' => $membership,
+                        'planChoices' => $planChoices ?? collect(),
+                        'returnTo' => 'membership',
+                    ])
+                </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
                     <dt class="membership-show-label text-sm">Company</dt>
                     <dd class="membership-show-value text-sm font-medium">{{ $membership->company?->name ?? '—' }}</dd>

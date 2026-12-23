@@ -10,8 +10,9 @@
         $submittedForms = $memberships->filter(fn ($m) => $m->enrollment_submitted_at || $m->coverageProfile)->count();
         $awaitingHousehold = $householdOrders->filter(fn ($o) => $o->isAwaitingPayment() || $o->status === \App\Models\HouseholdOrder::STATUS_DRAFT)->count();
 
+        $accountErrors = $errors->hasAny(['name', 'email', 'phone']);
         $initialPanel = 'memberships';
-        if ($errors->any()) {
+        if ($accountErrors) {
             $initialPanel = 'account';
         } elseif (request()->query('panel') === 'account') {
             $initialPanel = 'account';
@@ -28,7 +29,7 @@
         class="space-y-4"
         x-data="{
             panel: @js($initialPanel),
-            editingAccount: {{ $errors->any() ? 'true' : 'false' }},
+            editingAccount: {{ $accountErrors ? 'true' : 'false' }},
             openPanel(name) {
                 this.panel = name || 'memberships';
                 if (name !== 'account') {
@@ -222,6 +223,13 @@
                                 @endif
                             </div>
                         </div>
+
+                        @include('portal.partials.staff-membership-plan-form', [
+                            'membership' => $membership,
+                            'planChoices' => $planChoicesByMembership[$membership->id] ?? collect(),
+                            'returnTo' => 'customer',
+                            'compact' => true,
+                        ])
 
                         @if ($membership->isAwaitingEmailPayment() && $membership->paymentUrl())
                             <x-copyable-link

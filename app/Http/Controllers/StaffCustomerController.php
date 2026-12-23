@@ -38,10 +38,15 @@ class StaffCustomerController extends Controller
                 ->orderByDesc('id'),
         ]);
 
+        $planChoicesByMembership = $user->memberships->mapWithKeys(
+            fn ($membership) => [$membership->id => StaffMembershipController::planChoicesFor($membership)]
+        );
+
         return view('portal.customer-show', [
             'customer' => $user,
             'memberships' => $user->memberships,
             'householdOrders' => $user->householdOrders,
+            'planChoicesByMembership' => $planChoicesByMembership,
         ]);
     }
 

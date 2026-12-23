@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\HouseholdOrderLine;
 use App\Models\Membership;
+use App\Models\Plan;
 use App\Services\MembershipLifecycleService;
 use App\Services\MembershipSubscriptionCancellation;
 use App\Support\MembershipPaymentHistory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -43,7 +46,95 @@ class StaffMembershipController extends Controller
             'coveredPeople' => $coveredPeople,
             'paymentHistory' => MembershipPaymentHistory::for($membership),
             'coverageProfile' => $membership->coverageProfile,
+            'planChoices' => self::planChoicesFor($membership),
         ]);
+    }
+
+    /**
+     * Active plans staff can assign to this membership.
+     *
+     * @return Collection<int, Plan>
+     */
+    public static function planChoicesFor(Membership $membership): Collection
+    {
+        $membership->loadMissing('plan');
+
+        $query = Plan::query()->where('active', true);
+        if ($membership->company_id || $membership->plan?->isBusinessCategory()) {
+            $query->whereIn('category', ['business', 'corporate']);
+        } else {
+            $query->where('category', 'retail');
+        }
+
+        $plans = $query
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        if ($membership->plan && ! $plans->contains('id', $membership->plan->id)) {
+            $plans->prepend($membership->plan);
+        }
+
+        return $plans->values();
+    }
+
+    public function updatePlan(Request $request, Membership $membership): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $validated = $request->validate([
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'return_to' => ['nullable', 'in:customer,membership'],
+        ]);
+
+        $plan = Plan::query()->findOrFail((int) $validated['plan_id']);
+        $choices = self::planChoicesFor($membership);
+        $allowed = $choices->contains(fn (Plan $choice) => (int) $choice->id === (int) $plan->id)
+            && ($plan->active || (int) $plan->id === (int) $membership->plan_id);
+
+        if (! $allowed) {
+            return $this->planChangeRedirect($request, $membership)
+                ->withErrors(['plan_id' => 'Choose an active plan that matches this membership.']);
+        }
+
+        if ((int) $plan->id === (int) $membership->plan_id) {
+            return $this->planChangeRedirect($request, $membership)
+                ->with('status', 'This membership is already on '.$plan->name.'.');
+        }
+
+        $interval = in_array($plan->billing_interval, ['monthly', 'yearly'], true)
+            ? $plan->billing_interval
+            : $membership->payment_billing_interval;
+
+        $membership->forceFill([
+            'plan_id' => $plan->id,
+            'payment_billing_interval' => $interval,
+        ])->save();
+
+        HouseholdOrderLine::query()
+            ->where('membership_id', $membership->id)
+            ->update([
+                'plan_id' => $plan->id,
+                'billing_interval' => $interval,
+            ]);
+
+        $membership->load(['members', 'dependents']);
+        $covered = $membership->members->count() + $membership->dependents->count();
+        $status = 'Plan updated to '.$plan->name.'. Card subscription and past payments were not changed.';
+        if ($plan->max_members && $covered > (int) $plan->max_members) {
+            $status .= ' This membership covers '.$covered.' people, and '.$plan->name.' allows up to '.$plan->max_members.'.';
+        }
+
+        return $this->planChangeRedirect($request, $membership)->with('status', $status);
+    }
+
+    private function planChangeRedirect(Request $request, Membership $membership): RedirectResponse
+    {
+        if ($request->input('return_to') === 'customer' && $membership->account_user_id) {
+            return redirect()->route('portal.customers.show', $membership->account_user_id);
+        }
+
+        return redirect()->route('portal.membership.show', $membership);
     }
 
     public function resendActivationEmail(Request $request, Membership $membership, MembershipLifecycleService $lifecycle): RedirectResponse
