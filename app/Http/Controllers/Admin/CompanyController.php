@@ -192,6 +192,7 @@ class CompanyController extends Controller
             'enrollmentPlans' => $enrollmentPlans,
             'canEditCompanyEnrollment' => $canEditCompanyEnrollment,
             'unpaidEnrollmentInvoice' => $unpaidEnrollmentInvoice,
+            'planEmployeeCsvs' => app(\App\Services\CompanyPlanEmployeeCsvService::class)->filesFor($company),
         ]);
     }
 
@@ -494,6 +495,34 @@ class CompanyController extends Controller
         );
     }
 
+    public function downloadPlanCsvZip(Request $request, Company $company, \App\Services\CompanyPlanEmployeeCsvService $planCsvService): BinaryFileResponse|RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $zip = $planCsvService->zipFor($company);
+        if (! $zip) {
+            return back()->withErrors(['file' => 'This company has no plan seats to build employee CSV files.']);
+        }
+
+        return response()->download($zip['path'], $zip['filename'], [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
+    public function downloadPlanCsv(Request $request, Company $company, string $key, \App\Services\CompanyPlanEmployeeCsvService $planCsvService): StreamedResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $file = $planCsvService->csvContents($company, $key);
+        abort_unless($file !== null, 404);
+
+        return response()->streamDownload(
+            static fn () => print ($file['contents']),
+            $file['filename'],
+            ['Content-Type' => 'text/csv; charset=UTF-8']
+        );
+    }
+
     public function importDraftsCsv(Request $request, Company $company, CompanyEmployeeDraftCsvService $csvService): RedirectResponse
     {
         abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
@@ -536,6 +565,7 @@ class CompanyController extends Controller
             }
 
             $rows[] = [
+                'line' => $row['line'] ?? null,
                 'first_name' => $row['first_name'],
                 'last_name' => $row['last_name'],
                 'email' => $row['email'],
@@ -546,41 +576,43 @@ class CompanyController extends Controller
                 'arrival_date' => $row['arrival_date'] ?? null,
                 'plan_id' => $row['plan_id'],
                 'billing_interval' => $row['billing_interval'],
-                'payment_decision' => $paymentDecision,
-                'invoice_reference' => $paymentDecision === 'already_paid' ? $invoiceReference : null,
-                'payment_source' => $paymentDecision === 'already_paid' ? $paymentSource : null,
             ];
         }
-
-        $skipped = (int) ($analysis['summary']['error'] ?? 0);
 
         if ($rows === []) {
             $detail = $analysis['messages'] !== []
                 ? ' '.implode(' ', array_slice($analysis['messages'], 0, 5))
-                : '';
+                : ' Fill at least one employee row.';
 
             return back()->withErrors(['file' => 'No valid employee rows found in the CSV.'.$detail]);
         }
 
-        try {
-            $created = $this->draftService->createDraftsFromRows($company, $rows, $request->user());
-        } catch (ValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
+        $imported = app(\App\Services\CompanyPlanEmployeeCsvService::class)->importRows(
+            $company,
+            $rows,
+            $request->user(),
+            $paymentDecision === 'already_paid' ? 'already_paid' : 'draft',
+            $paymentDecision === 'already_paid' ? $invoiceReference : null,
+            $paymentDecision === 'already_paid' ? $paymentSource : null,
+        );
 
-        if (count($created) < 1) {
-            return back()->withErrors(['file' => 'No employee drafts were created from the CSV.']);
-        }
-
+        $skipped = (int) ($analysis['summary']['error'] ?? 0) + $imported['skipped'];
         $skipNote = $skipped > 0 ? " {$skipped} row(s) skipped due to errors." : '';
+        $prepaidNote = $imported['activated'] > 0
+            ? $imported['activated'].' employee(s) reserved on prepaid seats.'
+            : '';
+
+        if ($imported['activated'] < 1 && $imported['drafted'] < 1 && $imported['paid'] < 1) {
+            return back()->withErrors(['file' => 'No employees were added from the CSV.'.$skipNote]);
+        }
 
         if ($paymentDecision === 'already_paid') {
-            $existingPending = $this->draftService->pendingDrafts($company)->all();
-            $toActivate = collect($existingPending)
-                ->merge($created)
-                ->unique('id')
-                ->values()
-                ->all();
+            $toActivate = $this->draftService->pendingDrafts($company)->all();
+            if ($toActivate === []) {
+                return redirect()
+                    ->route('admin.companies.show', $company)
+                    ->with('status', trim($prepaidNote.' '.$skipNote));
+            }
 
             $result = $this->draftService->activateAlreadyPaidDrafts(
                 company: $company,
@@ -593,9 +625,9 @@ class CompanyController extends Controller
                 discountAmount: (float) ($company->cart_discount_amount ?? 0),
             );
 
-            $status = $result['provisioned'].' employee(s) activated from CSV (already-paid invoice '.$invoiceReference
+            $status = trim($prepaidNote.' '.$result['provisioned'].' employee(s) activated from CSV (already-paid invoice '.$invoiceReference
                 .' / '.$paymentSource.'). Total recorded: $'.number_format($result['amounts']['total'], 2).'.'
-                .' Membership cards are available from the company employee roster.'.$skipNote;
+                .' Membership cards are available from the company employee roster.'.$skipNote);
 
             if ($company->ownerUser) {
                 $owner = $this->enrollmentService->notifyHrEmployeesActivatedExternally(
@@ -612,12 +644,19 @@ class CompanyController extends Controller
                 ->with('status', $status);
         }
 
-        $this->draftService->refreshOpenCartInvoice($company);
-        $status = count($created).' employee draft(s) imported from CSV for HR collection.'.$skipNote;
+        if ($imported['drafted'] > 0) {
+            $this->draftService->refreshOpenCartInvoice($company);
+        }
 
-        $cart = $this->draftService->cartSummary($company->fresh());
-        $owner = $this->enrollmentService->notifyHrPendingEmployeeInvoice($company, $cart);
-        $status .= ' HR notified at '.$owner->email.' to pay the cart.';
+        $status = trim($prepaidNote.' '.($imported['drafted'] > 0
+            ? $imported['drafted'].' employee draft(s) imported from CSV for HR collection.'
+            : '').$skipNote);
+
+        if ($imported['drafted'] > 0) {
+            $cart = $this->draftService->cartSummary($company->fresh());
+            $owner = $this->enrollmentService->notifyHrPendingEmployeeInvoice($company, $cart);
+            $status .= ' HR notified at '.$owner->email.' to pay the cart.';
+        }
 
         return redirect()
             ->route('admin.companies.show', $company)

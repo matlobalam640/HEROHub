@@ -7,8 +7,10 @@ use App\Models\CompanyEmployeeDraft;
 use App\Models\Member;
 use App\Models\Membership;
 use App\Models\MembershipCoverageProfile;
+use App\Models\Plan;
 use App\Support\MembershipNumberGenerator;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CompanyEmployeeProvisionService
@@ -17,7 +19,68 @@ class CompanyEmployeeProvisionService
         private readonly MembershipNumberGenerator $membershipNumberGenerator = new MembershipNumberGenerator(),
         private readonly CompanyBillingService $billingService = new CompanyBillingService(),
         private readonly MembershipLifecycleService $lifecycle = new MembershipLifecycleService(),
+        private readonly CompanyPlanSeatService $seatService = new CompanyPlanSeatService(),
     ) {}
+
+    /**
+     * Reserve one prepaid seat and create a pending-enrollment membership.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function activateFromPrepaid(Company $company, array $data): Membership
+    {
+        $plan = Plan::query()->whereKey((int) $data['plan_id'])->where('active', true)->firstOrFail();
+        $interval = strtolower((string) ($data['billing_interval'] ?? 'yearly'));
+        $email = strtolower(trim((string) ($data['email'] ?? '')));
+        $isShortTerm = (int) ($plan->coverage_days ?? 0) > 0
+            || in_array($interval, ['onetime', 'one_time'], true);
+
+        $membership = DB::transaction(function () use ($company, $plan, $interval, $email, $data, $isShortTerm) {
+            $this->seatService->consume($company, (int) $plan->id, $interval, 1);
+
+            $membership = Membership::create([
+                'membership_number' => $this->membershipNumberGenerator->nextImportNumber(),
+                'plan_id' => $plan->id,
+                'account_user_id' => null,
+                'company_id' => $company->id,
+                'partner_id' => null,
+                'coverage_starts_on' => null,
+                'coverage_ends_on' => null,
+                'auto_renew' => ! $isShortTerm,
+                'status' => Membership::STATUS_PENDING_ENROLLMENT,
+                'billing_provider' => 'company',
+                'payment_billing_interval' => $interval,
+            ]);
+
+            $this->lifecycle->markPaid($membership);
+
+            Member::create([
+                'membership_id' => $membership->id,
+                'is_primary' => true,
+                'first_name' => $data['first_name'],
+                'last_name' => $data['last_name'],
+                'date_of_birth' => $data['date_of_birth'] ?? null,
+                'phone' => $data['phone'] ?? null,
+                'email' => $email !== '' ? $email : null,
+                'position' => isset($data['position']) ? (trim((string) $data['position']) ?: null) : null,
+                'duty_station' => isset($data['duty_station']) ? (trim((string) $data['duty_station']) ?: null) : null,
+                'qr_token' => (string) Str::uuid(),
+            ]);
+
+            if (! empty($data['arrival_date'])) {
+                MembershipCoverageProfile::query()->updateOrCreate(
+                    ['membership_id' => $membership->id],
+                    ['preferred_coverage_start_date' => Carbon::parse($data['arrival_date'])->toDateString()]
+                );
+            }
+
+            return $membership->fresh(['members', 'plan']);
+        });
+
+        $this->billingService->recalculate($company->fresh());
+
+        return $membership;
+    }
 
     /**
      * Create loginless memberships for pending drafts.

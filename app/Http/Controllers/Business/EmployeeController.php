@@ -10,18 +10,19 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Services\BusinessPlanCheckoutService;
 use App\Services\CompanyBillingService;
+use App\Services\CompanyEmployeeDraftCsvService;
 use App\Services\CompanyEmployeeDraftService;
+use App\Services\CompanyEmployeeProvisionService;
+use App\Services\CompanyPlanEmployeeCsvService;
 use App\Services\CompanyPlanSeatService;
 use App\Services\EmployeeEnrollmentInvitationService;
 use App\Services\MembershipLifecycleService;
 use App\Support\ListingSort;
 use App\Support\MembershipCardPresenter;
-use App\Support\MembershipNumberGenerator;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -33,10 +34,12 @@ class EmployeeController extends Controller
     public function __construct(
         private CompanyBillingService $billingService,
         private CompanyEmployeeDraftService $draftService,
-        private MembershipNumberGenerator $membershipNumberGenerator,
         private CompanyPlanSeatService $seatService,
         private EmployeeEnrollmentInvitationService $enrollmentInvitations,
         private MembershipLifecycleService $lifecycle,
+        private CompanyEmployeeProvisionService $provisionService,
+        private CompanyPlanEmployeeCsvService $planCsvService,
+        private CompanyEmployeeDraftCsvService $draftCsvService,
     ) {}
 
     /**
@@ -103,6 +106,7 @@ class EmployeeController extends Controller
             'filter' => $filter,
             'search' => $search,
             'listingSort' => $listingSort,
+            'planEmployeeCsvs' => $this->planCsvService->filesFor($company),
         ]);
     }
 
@@ -137,7 +141,103 @@ class EmployeeController extends Controller
             'prepaidInventory' => $prepaidInventory,
             'preferredPlanId' => $preferredPlanId,
             'preferredInterval' => $preferredInterval,
+            'planEmployeeCsvs' => $this->planCsvService->filesFor($company),
         ]);
+    }
+
+    public function downloadPlanCsvZip(Request $request): StreamedResponse|\Symfony\Component\HttpFoundation\BinaryFileResponse|RedirectResponse
+    {
+        $company = $this->currentCompany($request);
+        if (! $company) {
+            return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
+        }
+
+        $zip = $this->planCsvService->zipFor($company);
+        if (! $zip) {
+            return back()->withErrors(['csv' => 'This company has no plan seats to build employee CSV files.']);
+        }
+
+        return response()->download($zip['path'], $zip['filename'], [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
+    public function downloadPlanCsv(Request $request, string $key): StreamedResponse|RedirectResponse
+    {
+        $company = $this->currentCompany($request);
+        if (! $company) {
+            return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
+        }
+
+        $file = $this->planCsvService->csvContents($company, $key);
+        abort_unless($file !== null, 404);
+
+        return response()->streamDownload(
+            static fn () => print ($file['contents']),
+            $file['filename'],
+            ['Content-Type' => 'text/csv; charset=UTF-8']
+        );
+    }
+
+    public function importPlanCsv(Request $request): RedirectResponse
+    {
+        $company = $this->currentCompany($request);
+        if (! $company) {
+            return redirect()->route('business.portal')->withErrors(['company' => 'No company selected.']);
+        }
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+        ], [
+            'file.required' => 'Choose a filled employee CSV file to upload.',
+        ]);
+
+        $path = $request->file('file')?->getRealPath();
+        if (! is_string($path) || $path === '') {
+            return back()->withErrors(['file' => 'Could not read the uploaded CSV file.']);
+        }
+
+        try {
+            $analysis = $this->draftCsvService->analyzeFile($company, $path, requirePhone: true);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        $rows = [];
+        foreach ($analysis['rows'] as $row) {
+            if (($row['level'] ?? '') === 'error' || empty($row['plan_id'])) {
+                continue;
+            }
+            $rows[] = $row;
+        }
+
+        if ($rows === []) {
+            $detail = $analysis['messages'] !== []
+                ? ' '.implode(' ', array_slice($analysis['messages'], 0, 5))
+                : ' Fill at least one employee row, including phone.';
+
+            return back()->withErrors(['file' => 'No valid employee rows found in the CSV.'.$detail]);
+        }
+
+        $result = $this->planCsvService->importRows($company, $rows, $request->user());
+        if ($result['drafted'] > 0) {
+            $this->draftService->refreshOpenCartInvoice($company);
+        }
+
+        $parts = [];
+        if ($result['activated'] > 0) {
+            $parts[] = $result['activated'].' employee(s) reserved on prepaid seats';
+        }
+        if ($result['drafted'] > 0) {
+            $parts[] = $result['drafted'].' employee(s) added to the cart';
+        }
+        $skipped = (int) ($analysis['summary']['error'] ?? 0) + $result['skipped'];
+        $status = ($parts !== [] ? implode('. ', $parts).'.' : 'No employees were added.')
+            .($skipped > 0 ? " {$skipped} row(s) skipped." : '');
+
+        return redirect()
+            ->route($result['drafted'] > 0 ? 'business.employees.create' : 'business.employees.index')
+            ->with('status', $status);
     }
 
     public function storeDraft(Request $request): RedirectResponse
@@ -165,7 +265,7 @@ class EmployeeController extends Controller
 
         // Use website/prepaid inventory first — seat is consumed; employee still must submit enrollment form.
         if ($this->seatService->remaining($company, $planId, $interval) > 0) {
-            $membership = $this->activateEmployeeFromPrepaid($company, $validated);
+            $membership = $this->provisionService->activateFromPrepaid($company, $validated);
 
             return redirect()->route('business.employees.index')
                 ->with('status', 'Employee seat reserved (Pending Enrollment). Send them their private enrollment form from the employee list. Membership #'.$membership->membership_number.'.');
@@ -218,7 +318,7 @@ class EmployeeController extends Controller
         $interval = strtolower((string) ($validated['billing_interval'] ?? $this->seatService->preferredInterval($company)));
 
         if ($this->seatService->remaining($company, $planId, $interval) > 0) {
-            $membership = $this->activateEmployeeFromPrepaid($company, [
+            $membership = $this->provisionService->activateFromPrepaid($company, [
                 ...$validated,
                 'billing_interval' => $interval,
             ]);
@@ -236,64 +336,6 @@ class EmployeeController extends Controller
         }
 
         return $this->storeDraft($request);
-    }
-
-    /**
-     * @param  array<string, mixed>  $validated
-     */
-    private function activateEmployeeFromPrepaid($company, array $validated): Membership
-    {
-        $plan = Plan::query()->whereKey((int) $validated['plan_id'])->where('active', true)->firstOrFail();
-        $interval = strtolower((string) ($validated['billing_interval'] ?? 'yearly'));
-        $email = strtolower(trim((string) ($validated['email'] ?? '')));
-        $isShortTerm = (int) ($plan->coverage_days ?? 0) > 0
-            || in_array($interval, ['onetime', 'one_time'], true);
-
-        $membership = DB::transaction(function () use ($company, $plan, $interval, $email, $validated, $isShortTerm) {
-            $this->seatService->consume($company, (int) $plan->id, $interval, 1);
-
-            $membership = Membership::create([
-                'membership_number' => $this->membershipNumberGenerator->nextImportNumber(),
-                'plan_id' => $plan->id,
-                'account_user_id' => null,
-                'company_id' => $company->id,
-                'partner_id' => null,
-                'coverage_starts_on' => null,
-                'coverage_ends_on' => null,
-                'auto_renew' => ! $isShortTerm,
-                'status' => Membership::STATUS_PENDING_ENROLLMENT,
-                'billing_provider' => 'company',
-                'payment_billing_interval' => $interval,
-            ]);
-
-            $this->lifecycle->markPaid($membership);
-
-            Member::create([
-                'membership_id' => $membership->id,
-                'is_primary' => true,
-                'first_name' => $validated['first_name'],
-                'last_name' => $validated['last_name'],
-                'date_of_birth' => $validated['date_of_birth'] ?? null,
-                'phone' => $validated['phone'] ?? null,
-                'email' => $email !== '' ? $email : null,
-                'position' => isset($validated['position']) ? (trim((string) $validated['position']) ?: null) : null,
-                'duty_station' => isset($validated['duty_station']) ? (trim((string) $validated['duty_station']) ?: null) : null,
-                'qr_token' => (string) Str::uuid(),
-            ]);
-
-            if (! empty($validated['arrival_date'])) {
-                \App\Models\MembershipCoverageProfile::query()->updateOrCreate(
-                    ['membership_id' => $membership->id],
-                    ['preferred_coverage_start_date' => \Carbon\Carbon::parse($validated['arrival_date'])->toDateString()]
-                );
-            }
-
-            return $membership->fresh(['members', 'plan']);
-        });
-
-        $this->billingService->recalculate($company->fresh());
-
-        return $membership;
     }
 
     public function sendEnrollmentForm(Request $request, Membership $membership): RedirectResponse

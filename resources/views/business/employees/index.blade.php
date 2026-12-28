@@ -20,6 +20,13 @@
             <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ $errors->first() }}</div>
         @endif
 
+        @include('companies.partials.plan-employee-csvs', [
+            'planEmployeeCsvs' => $planEmployeeCsvs ?? [],
+            'downloadZipRoute' => route('business.employees.plan-csvs.zip'),
+            'downloadRoute' => fn (string $key) => route('business.employees.plan-csvs.show', $key),
+            'uploadRoute' => route('business.employees.plan-csvs.import'),
+        ])
+
         <style>
             .hero-coverage-filter a {
                 display: inline-flex;

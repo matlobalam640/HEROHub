@@ -33,7 +33,7 @@ class CompanyEmployeeDraftCsvService
      *     messages: list<string>
      * }
      */
-    public function analyzeFile(Company $company, string $csvPath): array
+    public function analyzeFile(Company $company, string $csvPath, bool $requirePhone = false): array
     {
         [$headers, $rawRows] = $this->readCsv($csvPath);
         $map = array_flip($headers);
@@ -85,6 +85,11 @@ class CompanyEmployeeDraftCsvService
                 ? trim((string) ($csvRow[$map['duty_station']] ?? ''))
                 : (isset($map['duty station']) ? trim((string) ($csvRow[$map['duty station']] ?? '')) : '');
 
+            // Plan CSV templates prefill plan columns and leave employee cells blank.
+            if ($first === '' && $last === '') {
+                continue;
+            }
+
             $issues = [];
             $level = 'valid';
 
@@ -94,6 +99,10 @@ class CompanyEmployeeDraftCsvService
             }
             if ($last === '') {
                 $issues[] = 'last_name is required.';
+                $level = 'error';
+            }
+            if ($requirePhone && $phone === '') {
+                $issues[] = 'phone is required.';
                 $level = 'error';
             }
             if ($email !== '') {
@@ -239,7 +248,11 @@ class CompanyEmployeeDraftCsvService
             throw ValidationException::withMessages(['file' => 'The CSV file is empty.']);
         }
 
-        $headers = array_map(fn ($h) => strtolower(trim((string) $h)), $headerRow);
+        $headers = array_map(function ($h) {
+            $header = strtolower(trim((string) $h));
+
+            return preg_replace('/^\xEF\xBB\xBF/', '', $header) ?? $header;
+        }, $headerRow);
         $rows = [];
         while (($row = fgetcsv($handle)) !== false) {
             if (count(array_filter($row, fn ($v) => trim((string) $v) !== '')) === 0) {
