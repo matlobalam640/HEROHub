@@ -1,20 +1,20 @@
-name: Inspect company 13 employees
+name: Remove company 13 wrong employees
 
 on:
   push:
     branches: [cursor/inspect-company-13-employees-bab8]
     paths:
-      - '.github/inspect-company-13.txt'
+      - '.github/remove-company-13-employees.txt'
 
 permissions:
   contents: read
 
 jobs:
-  inspect:
-    name: Inspect Lightsail company 13
+  remove:
+    name: Remove Lightsail company 13 employees
     runs-on: ubuntu-latest
     steps:
-      - name: Dump company 13 employees
+      - name: Remove the 15 company 13 employee drafts
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
@@ -31,71 +31,112 @@ jobs:
 
             use App\Models\Company;
             use App\Models\CompanyEmployeeDraft;
-            use App\Models\CompanyPlanSeat;
+            use App\Models\CompanyPayment;
             use App\Models\Membership;
+            use App\Services\CompanyEmployeeDraftService;
+            use Illuminate\Support\Facades\DB;
 
-            $company = Company::query()->with('ownerUser')->find(13);
-            if (! $company) {
-                echo "COMPANY_NOT_FOUND\n";
-                exit(0);
+            $expectedIds = range(40, 54);
+            $company = Company::query()->find(13);
+            if (! $company || $company->name !== 'International Committee of the Red Cross') {
+                fwrite(STDERR, "ABORT company mismatch\n");
+                exit(1);
             }
 
-            echo 'company_id='.$company->id."\n";
-            echo 'name='.$company->name."\n";
-            echo 'enrollment_status='.$company->enrollment_status."\n";
-            echo 'seat_limit='.$company->seat_limit."\n";
-            echo 'owner_email='.($company->ownerUser?->email ?: 'null')."\n";
+            $membershipCount = Membership::query()->where('company_id', 13)->count();
+            $drafts = CompanyEmployeeDraft::query()->where('company_id', 13)->orderBy('id')->get();
+            $draftIds = $drafts->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-            $memberships = Membership::query()
-                ->with(['plan', 'members'])
-                ->where('company_id', 13)
-                ->orderBy('id')
-                ->get();
-
-            echo 'membership_count='.$memberships->count()."\n";
-            foreach ($memberships as $membership) {
-                $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
-                echo json_encode([
-                    'id' => $membership->id,
-                    'number' => $membership->membership_number,
-                    'status' => $membership->status,
-                    'plan' => $membership->plan?->code,
-                    'interval' => $membership->payment_billing_interval,
-                    'name' => trim(($primary?->first_name ?? '').' '.($primary?->last_name ?? '')),
-                    'email' => $primary?->email,
-                    'phone' => $primary?->phone,
-                    'members' => $membership->members->count(),
-                    'created_at' => optional($membership->created_at)->toDateTimeString(),
-                    'enrollment_submitted_at' => optional($membership->enrollment_submitted_at)->toDateTimeString(),
-                ], JSON_UNESCAPED_SLASHES)."\n";
-            }
-
-            $drafts = CompanyEmployeeDraft::query()
-                ->with('plan')
-                ->where('company_id', 13)
-                ->orderBy('id')
-                ->get();
-            echo 'draft_count='.$drafts->count()."\n";
+            echo "before_membership_count={$membershipCount}\n";
+            echo 'before_draft_ids='.implode(',', $draftIds)."\n";
             foreach ($drafts as $draft) {
                 echo json_encode([
                     'id' => $draft->id,
                     'status' => $draft->status,
-                    'name' => trim($draft->first_name.' '.$draft->last_name),
-                    'email' => $draft->email,
-                    'plan' => $draft->plan?->code,
+                    'name' => $draft->fullName(),
+                    'membership_id' => $draft->membership_id,
                     'payment_decision' => $draft->payment_decision,
-                    'created_at' => optional($draft->created_at)->toDateTimeString(),
+                    'updated_at' => optional($draft->updated_at)->toDateTimeString(),
                 ], JSON_UNESCAPED_SLASHES)."\n";
             }
 
-            $seats = CompanyPlanSeat::query()->with('plan')->where('company_id', 13)->orderBy('id')->get();
-            echo 'seat_rows='.$seats->count()."\n";
-            foreach ($seats as $seat) {
+            $payments = CompanyPayment::query()->where('company_id', 13)->orderBy('id')->get();
+            echo 'payment_count='.$payments->count()."\n";
+            foreach ($payments as $payment) {
                 echo json_encode([
-                    'plan' => $seat->plan?->code,
-                    'interval' => $seat->billing_interval,
-                    'purchased' => $seat->purchased_qty,
-                    'used' => $seat->used_qty,
+                    'id' => $payment->id,
+                    'invoice' => $payment->invoice_number,
+                    'status' => $payment->status,
+                    'amount' => $payment->amount,
+                    'provider' => $payment->provider,
+                    'cart' => method_exists($payment, 'isCartInvoice') ? $payment->isCartInvoice() : null,
+                    'notes' => $payment->payment_notes,
                 ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+
+            if ($membershipCount !== 0) {
+                fwrite(STDERR, "ABORT unexpected memberships\n");
+                exit(1);
+            }
+            if ($draftIds !== $expectedIds) {
+                fwrite(STDERR, "ABORT unexpected draft set\n");
+                exit(1);
+            }
+            if ($drafts->contains(fn ($draft) => $draft->membership_id)) {
+                fwrite(STDERR, "ABORT draft already linked to a membership\n");
+                exit(1);
+            }
+
+            foreach ($payments as $payment) {
+                $notes = (string) ($payment->payment_notes ?? '');
+                $mentionsDraft = false;
+                foreach ($expectedIds as $id) {
+                    if (preg_match('/\b'.$id.'\b/', $notes) && str_contains($notes, 'cart_draft_ids:')) {
+                        $mentionsDraft = true;
+                        break;
+                    }
+                }
+                if ($mentionsDraft && ! in_array($payment->status, [CompanyPayment::STATUS_DUE, CompanyPayment::STATUS_CANCELLED, 'cancelled'], true)) {
+                    fwrite(STDERR, "ABORT paid or settled invoice references these drafts: {$payment->invoice_number} status={$payment->status}\n");
+                    exit(1);
+                }
+            }
+
+            $service = app(CompanyEmployeeDraftService::class);
+            DB::transaction(function () use ($service, $company, $expectedIds) {
+                $pending = CompanyEmployeeDraft::query()
+                    ->where('company_id', 13)
+                    ->whereIn('id', $expectedIds)
+                    ->where('status', CompanyEmployeeDraft::STATUS_PENDING)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($pending as $draft) {
+                    $service->cancelDraft($draft);
+                    echo 'cancelled_draft='.$draft->id.' '.$draft->fullName()."\n";
+                }
+
+                $refreshed = $service->refreshOpenCartInvoice($company->fresh());
+                echo 'cart_invoice_after='.($refreshed?->invoice_number ?: 'none')."\n";
+            });
+
+            $afterDrafts = CompanyEmployeeDraft::query()->where('company_id', 13)->orderBy('id')->get();
+            echo 'after_pending_count='.$afterDrafts->where('status', CompanyEmployeeDraft::STATUS_PENDING)->count()."\n";
+            echo 'after_cancelled_count='.$afterDrafts->where('status', CompanyEmployeeDraft::STATUS_CANCELLED)->count()."\n";
+            echo 'after_membership_count='.Membership::query()->where('company_id', 13)->count()."\n";
+            echo 'after_pending_cart_count='.$service->pendingDrafts($company->fresh())->count()."\n";
+            foreach (CompanyPayment::query()->where('company_id', 13)->orderBy('id')->get() as $payment) {
+                echo json_encode([
+                    'after_payment_id' => $payment->id,
+                    'invoice' => $payment->invoice_number,
+                    'status' => $payment->status,
+                    'amount' => $payment->amount,
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+
+            if ($service->pendingDrafts($company->fresh())->isNotEmpty()) {
+                fwrite(STDERR, "ABORT pending drafts remain\n");
+                exit(1);
             }
             PHP
