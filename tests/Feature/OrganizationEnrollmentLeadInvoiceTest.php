@@ -230,17 +230,117 @@ class OrganizationEnrollmentLeadInvoiceTest extends TestCase
         });
     }
 
-    public function test_cannot_edit_plans_after_convert(): void
+    public function test_admin_can_edit_unpaid_converted_invoice_plans(): void
     {
         $plan = $this->createBusinessPlan();
         $lead = $this->makeLead($plan, 8);
+        $admin = $this->admin();
 
-        $this->actingAs($this->admin())
+        $this->actingAs($admin)
             ->post(route('admin.organization-enrollment-requests.convert-invoice', $lead))
             ->assertRedirect();
 
-        $this->actingAs($this->admin())
-            ->post(route('admin.organization-enrollment-requests.plans', $lead), [
+        $lead->refresh();
+        $company = Company::query()->findOrFail($lead->converted_company_id);
+        $payment = CompanyPayment::query()
+            ->where('invoice_number', $lead->invoice_number)
+            ->firstOrFail();
+        $token = $payment->payment_link_token;
+        $dueAt = optional($payment->due_at)?->toDateTimeString();
+        $invoiceNumber = $payment->invoice_number;
+
+        $this->actingAs($admin)
+            ->get(route('admin.organization-enrollment-requests.show', $lead))
+            ->assertOk()
+            ->assertSee('Save enrollment', false)
+            ->assertDontSee('Convert lead to invoice', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.companies.payments.preview', [$company, $invoiceNumber]))
+            ->assertOk()
+            ->assertSee('Edit enrollment', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.companies.show', ['company' => $company, 'panel' => 'enrollment']))
+            ->assertOk()
+            ->assertSee('Edit enrollment', false)
+            ->assertSee('Save enrollment', false)
+            ->assertSee('Plans and employee counts', false)
+            ->assertSee('Employees', false);
+
+        $this->actingAs($admin)
+            ->post(route('admin.companies.enrollment.update', $company), [
+                'billing_cycle' => 'yearly',
+                'plan_quantities' => [
+                    [
+                        'plan_id' => $plan->id,
+                        'qty' => 5,
+                        'billing_interval' => 'yearly',
+                        'auto_renew' => '1',
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('admin.companies.show', ['company' => $company, 'panel' => 'enrollment']))
+            ->assertSessionHas('status');
+
+        $lead->refresh();
+        $payment->refresh();
+        $expected = TcaTax::split(round(32.00 * 5, 2), $company->fresh());
+
+        $this->assertSame(5, (int) ($lead->plan_quantities[0]['qty'] ?? 0));
+        $this->assertSame(5, (int) $lead->employee_count);
+        $this->assertEquals($expected['total'], (float) $lead->total_amount);
+        $this->assertSame($invoiceNumber, $payment->invoice_number);
+        $this->assertSame($token, $payment->payment_link_token);
+        $this->assertSame($dueAt, optional($payment->due_at)?->toDateTimeString());
+        $this->assertEquals($expected['total'], (float) $payment->amount);
+        $this->assertSame(5, (int) $payment->employee_count);
+        $this->assertTrue($payment->isDue());
+
+        $seat = CompanyPlanSeat::query()
+            ->where('company_id', $company->id)
+            ->where('plan_id', $plan->id)
+            ->first();
+        $this->assertNotNull($seat);
+        $this->assertSame(5, (int) $seat->purchased_qty);
+        $this->assertSame(5, (int) $company->fresh()->seat_limit);
+
+        config([
+            'usa_payments.security_key' => 'test-security-key',
+            'usa_payments.tokenization_key' => 'test-tokenization-key',
+        ]);
+        $this->get(route('company.pay.show', ['token' => $token]))
+            ->assertOk()
+            ->assertSee(number_format((float) $expected['total'], 2), false);
+    }
+
+    public function test_cannot_edit_plans_after_invoice_is_paid(): void
+    {
+        Storage::fake('local');
+
+        $plan = $this->createBusinessPlan();
+        $lead = $this->makeLead($plan, 8);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->post(route('admin.organization-enrollment-requests.convert-invoice', $lead))
+            ->assertRedirect();
+
+        $lead->refresh();
+        $company = Company::query()->findOrFail($lead->converted_company_id);
+        $payment = CompanyPayment::query()
+            ->where('invoice_number', $lead->invoice_number)
+            ->firstOrFail();
+
+        app(\App\Services\CompanyInvoicePaymentService::class)->markPaidWithReceipt(
+            $company,
+            $payment,
+            UploadedFile::fake()->create('wire-receipt.pdf', 40, 'application/pdf'),
+            'WIRE-PAID-EDIT',
+        );
+
+        $this->actingAs($admin)
+            ->post(route('admin.companies.enrollment.update', $company), [
                 'billing_cycle' => 'yearly',
                 'plan_quantities' => [
                     ['plan_id' => $plan->id, 'qty' => 99],
@@ -248,8 +348,14 @@ class OrganizationEnrollmentLeadInvoiceTest extends TestCase
             ])
             ->assertSessionHasErrors('plan_quantities');
 
+        $this->actingAs($admin)
+            ->get(route('admin.companies.show', ['company' => $company, 'panel' => 'enrollment']))
+            ->assertOk()
+            ->assertDontSee('Save enrollment', false);
+
         $lead->refresh();
         $this->assertSame(8, (int) ($lead->plan_quantities[0]['qty'] ?? 0));
+        $this->assertSame(8, (int) CompanyPlanSeat::query()->where('company_id', $company->id)->value('purchased_qty'));
     }
 
     public function test_marking_invoice_paid_syncs_lead_payment_status(): void

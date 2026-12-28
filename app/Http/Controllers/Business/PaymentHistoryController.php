@@ -70,7 +70,7 @@ class PaymentHistoryController extends Controller
         $payments = $paymentsQuery->get();
 
         $duePayments = $payments->filter(fn (CompanyPayment $p) => $p->isDue())->values();
-        $historyPayments = $payments->reject(fn (CompanyPayment $p) => $p->isDue())->values();
+        $historyPayments = $payments->reject(fn (CompanyPayment $p) => $p->isDue() || $p->isCancelled())->values();
         $upcoming = $duePayments->isEmpty() && $search === ''
             ? $this->recurringInvoices->previewNextInvoice($company)
             : null;

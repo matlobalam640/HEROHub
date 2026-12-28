@@ -79,6 +79,18 @@
                     </div>
                 </div>
             @endif
+
+            @if (! empty($canEditEnrollmentInvoice) && $enrollment)
+                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                    This enrollment is unpaid, so plans and employee counts can still be changed.
+                    <a href="{{ route('admin.companies.show', ['company' => $company, 'panel' => 'enrollment']) }}" class="font-semibold text-[color:var(--hero-primary)] hover:underline">Edit enrollment</a>
+                </div>
+            @elseif (! empty($canEditCartInvoice))
+                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                    This cart invoice is unpaid. Change employee plans on the pending drafts list and this invoice updates automatically.
+                    <a href="{{ route('admin.companies.show', [$company, 'panel' => 'pending']) }}" class="font-semibold text-[color:var(--hero-primary)] hover:underline">Edit employee plans</a>
+                </div>
+            @endif
         </div>
 
         <div class="hero-portal-panel space-y-4 p-6">

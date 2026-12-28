@@ -168,6 +168,106 @@ class CompanyPlanSeatService
         ])->save();
     }
 
+    /**
+     * Replace the unpaid organization-enrollment seat quantities without touching later cart seats.
+     *
+     * @param  list<array{plan_id?:int, qty?:int, billing_interval?:string}>  $previousLines
+     * @param  list<array{plan_id?:int, qty?:int, billing_interval?:string}>  $nextLines
+     */
+    public function syncUnpaidEnrollmentSeats(
+        Company $company,
+        array $previousLines,
+        array $nextLines,
+        string $defaultInterval,
+        OrganizationEnrollmentRequest $enrollment,
+        CompanyPayment $payment,
+    ): void {
+        DB::transaction(function () use ($company, $previousLines, $nextLines, $defaultInterval, $enrollment, $payment) {
+            $this->applyEnrollmentSeatDelta($company, $previousLines, $defaultInterval, -1);
+            $this->applyEnrollmentSeatDelta($company, $nextLines, $defaultInterval, 1, $enrollment, $payment);
+
+            $purchased = (int) CompanyPlanSeat::query()
+                ->where('company_id', $company->id)
+                ->sum('purchased_qty');
+
+            $company->forceFill([
+                'seat_limit' => max($purchased, $company->memberships()->count()),
+            ])->save();
+        });
+    }
+
+    /**
+     * @param  list<array{plan_id?:int, qty?:int, billing_interval?:string}>  $lines
+     */
+    private function applyEnrollmentSeatDelta(
+        Company $company,
+        array $lines,
+        string $defaultInterval,
+        int $direction,
+        ?OrganizationEnrollmentRequest $enrollment = null,
+        ?CompanyPayment $payment = null,
+    ): void {
+        foreach ($lines as $line) {
+            $planId = (int) ($line['plan_id'] ?? 0);
+            $qty = (int) ($line['qty'] ?? 0);
+            if ($planId < 1 || $qty < 1) {
+                continue;
+            }
+
+            $interval = strtolower((string) ($line['billing_interval'] ?? $defaultInterval));
+            if (! in_array($interval, ['yearly', 'monthly', 'onetime'], true)) {
+                $interval = 'yearly';
+            }
+
+            $seat = CompanyPlanSeat::query()
+                ->where('company_id', $company->id)
+                ->where('plan_id', $planId)
+                ->where('billing_interval', $interval)
+                ->lockForUpdate()
+                ->first();
+
+            if ($direction < 0) {
+                if (! $seat) {
+                    continue;
+                }
+
+                $seat->purchased_qty = max(0, (int) $seat->purchased_qty - $qty);
+                if ((int) $seat->purchased_qty < (int) $seat->used_qty) {
+                    throw ValidationException::withMessages([
+                        'plan_quantities' => 'This invoice already has employees assigned to a plan. Keep at least '.$seat->used_qty.' seat(s) on that plan, or remove those employees first.',
+                    ]);
+                }
+
+                if ((int) $seat->purchased_qty === 0 && (int) $seat->used_qty === 0) {
+                    $seat->delete();
+                } else {
+                    $seat->save();
+                }
+
+                continue;
+            }
+
+            if (! $seat) {
+                $seat = new CompanyPlanSeat([
+                    'company_id' => $company->id,
+                    'plan_id' => $planId,
+                    'billing_interval' => $interval,
+                    'purchased_qty' => 0,
+                    'used_qty' => 0,
+                ]);
+            }
+
+            $seat->purchased_qty = (int) $seat->purchased_qty + $qty;
+            if ($enrollment && ! $seat->source_enrollment_request_id) {
+                $seat->source_enrollment_request_id = $enrollment->id;
+            }
+            if ($payment) {
+                $seat->source_payment_id = $payment->id;
+            }
+            $seat->save();
+        }
+    }
+
     public function preferredPlanId(Company $company): ?int
     {
         if ($company->default_plan_id) {

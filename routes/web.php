@@ -303,6 +303,7 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(['verified', 'role:admin|dispatch'])->prefix('admin/companies')->name('admin.companies.')->group(function () {
         Route::get('/{company}', [CompanyController::class, 'show'])->name('show');
+        Route::post('/{company}/enrollment', [CompanyController::class, 'updateEnrollment'])->name('enrollment.update');
         Route::get('/{company}/tax-exempt-confirmation.pdf', [CompanyController::class, 'downloadTaxExemptConfirmation'])->name('tax-exempt-confirmation');
         Route::get('/{company}/payments/{invoiceNumber}', [CompanyController::class, 'previewInvoice'])->name('payments.preview');
         Route::post('/{company}/payments/{invoiceNumber}/send', [CompanyController::class, 'sendInvoice'])->name('payments.send');
@@ -314,6 +315,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{company}/drafts/csv', [CompanyController::class, 'importDraftsCsv'])->name('drafts.csv');
         Route::post('/{company}/drafts/activate-paid', [CompanyController::class, 'activatePendingPaid'])->name('drafts.activate-paid');
         Route::delete('/{company}/drafts/{draft}', [CompanyController::class, 'destroyDraft'])->name('drafts.destroy');
+        Route::post('/{company}/drafts/{draft}/plan', [CompanyController::class, 'updateDraftPlan'])->name('drafts.plan');
         Route::post('/{company}/notify-hr', [CompanyController::class, 'notifyHr'])->name('notify-hr');
         Route::post('/{company}/cart-invoice', [CompanyController::class, 'issueCartInvoice'])->name('cart-invoice');
         Route::post('/{company}/cart-discount', [CompanyController::class, 'updateCartDiscount'])->name('cart-discount');

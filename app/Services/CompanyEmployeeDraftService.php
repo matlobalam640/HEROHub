@@ -338,6 +338,61 @@ class CompanyEmployeeDraftService
         return $trimmed !== '' ? $trimmed : null;
     }
 
+    public function updatePendingDraftPlan(Company $company, CompanyEmployeeDraft $draft, int $planId, string $interval): CompanyEmployeeDraft
+    {
+        if ((int) $draft->company_id !== (int) $company->id || ! $draft->isPending()) {
+            throw ValidationException::withMessages([
+                'draft' => 'Only pending employee drafts can change plan before payment.',
+            ]);
+        }
+
+        $interval = strtolower(trim($interval));
+        $plan = $this->assertCheckoutablePlan($planId, $interval, $company);
+        $this->assertCompatibleInterval($company, $interval, $draft->id);
+
+        $draft->forceFill([
+            'plan_id' => $plan->id,
+            'billing_interval' => $interval,
+        ])->save();
+
+        return $draft->fresh(['plan']);
+    }
+
+    public function refreshOpenCartInvoice(Company $company): ?CompanyPayment
+    {
+        $companyId = (int) $company->id;
+        $existing = CompanyPayment::query()
+            ->where('company_id', $companyId)
+            ->where('status', CompanyPayment::STATUS_DUE)
+            ->orderByDesc('id')
+            ->get()
+            ->first(fn (CompanyPayment $payment) => $payment->isCartInvoice());
+
+        if (! $existing) {
+            return null;
+        }
+
+        if ($this->pendingDrafts($company)->isEmpty()) {
+            $existing->forceFill([
+                'status' => CompanyPayment::STATUS_CANCELLED,
+                'payment_link_token' => null,
+                'payment_link_expires_at' => null,
+                'payment_notes' => trim(($existing->payment_notes ? $existing->payment_notes.' · ' : '').'Closed because the unpaid employee cart was emptied.'),
+            ])->save();
+
+            return null;
+        }
+
+        $dueAt = $existing->due_at;
+        $payment = $this->issueCartInvoice($company->fresh());
+        if ($dueAt) {
+            $payment->forceFill(['due_at' => $dueAt])->save();
+        }
+        app(CompanyInvoicePaymentService::class)->ensurePaymentLink($payment);
+
+        return $payment->fresh();
+    }
+
     public function cancelDraft(CompanyEmployeeDraft $draft): void
     {
         if (! $draft->isPending()) {
