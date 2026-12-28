@@ -31,6 +31,8 @@
                 $initialPanel = 'add';
             } elseif ($errors->hasAny(['invoice_reference', 'payment_source', 'receipt', 'payment_notes'])) {
                 $initialPanel = 'markPaid';
+            } elseif ($errors->has('plan_quantities') || $errors->has('billing_cycle') || $errors->has('plan_quantities.*')) {
+                $initialPanel = 'enrollment';
             }
         } elseif (filled($employeeSearch ?? null)) {
             $initialPanel = 'pending';
@@ -62,6 +64,9 @@
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
+                @if (! empty($canEditCompanyEnrollment))
+                    <a href="{{ route('admin.companies.show', ['company' => $company, 'panel' => 'enrollment']) }}" class="rounded-xl bg-[color:var(--hero-primary)] px-3 py-2 text-xs font-semibold text-white">Edit enrollment</a>
+                @endif
                 <a href="{{ route('admin.companies.index') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">← Companies</a>
             </div>
         </div>
@@ -226,7 +231,7 @@
                 <div class="hero-portal-panel overflow-hidden">
                     <div class="hero-panel-header border-b border-amber-100 px-6 py-4">
                         <div class="text-sm font-semibold text-slate-900">Unpaid invoices</div>
-                        <p class="mt-1 text-xs text-slate-500">Due company invoices visible to HR in the business portal.</p>
+                        <p class="mt-1 text-xs text-slate-500">Due company invoices visible to HR in the business portal. While an organization enrollment is unpaid, plans and employee counts can still be edited.</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-slate-200 text-sm">
@@ -241,7 +246,11 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
+                                @php
+                                    $orgLeadByInvoice = ($orgLeads ?? collect())->keyBy('invoice_number');
+                                @endphp
                                 @foreach ($duePayments as $payment)
+                                    @php $dueOrgLead = $orgLeadByInvoice->get($payment->invoice_number); @endphp
                                     <tr>
                                         <td class="px-4 py-3 tabular-nums text-slate-500">{{ $loop->iteration }}</td>
                                         <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">{{ $payment->invoice_number }}</td>
@@ -260,6 +269,13 @@
                                             <div class="flex flex-wrap gap-2">
                                                 <a href="{{ route('admin.companies.payments.preview', [$company, $payment->invoice_number]) }}"
                                                    class="text-xs font-semibold text-hero-primary hover:underline">Open / send</a>
+                                                @if ($dueOrgLead && ! $dueOrgLead->isPaid())
+                                                    <a href="{{ route('admin.companies.show', ['company' => $company, 'panel' => 'enrollment']) }}"
+                                                       class="text-xs font-semibold text-hero-primary hover:underline">Edit enrollment</a>
+                                                @elseif ($payment->isCartInvoice())
+                                                    <a href="{{ route('admin.companies.show', [$company, 'panel' => 'pending']) }}"
+                                                       class="text-xs font-semibold text-hero-primary hover:underline">Edit plans</a>
+                                                @endif
                                                 <a href="{{ route('admin.companies.payments.invoice', [$company, $payment->invoice_number]) }}"
                                                    download="HERO-company-invoice-{{ $payment->invoice_number }}.pdf"
                                                    data-no-page-loader
@@ -401,6 +417,11 @@
             @include('admin.companies.partials.enrollment-form', [
                 'enrollmentProfile' => $enrollmentProfile ?? $company->enrollmentProfile,
                 'orgLeads' => $orgLeads ?? collect(),
+                'company' => $company,
+                'enrollmentLead' => $enrollmentLead ?? null,
+                'enrollmentPlans' => $enrollmentPlans ?? collect(),
+                'canEditCompanyEnrollment' => $canEditCompanyEnrollment ?? false,
+                'unpaidEnrollmentInvoice' => $unpaidEnrollmentInvoice ?? null,
             ])
         </div>
 
@@ -462,7 +483,7 @@
             <div class="hero-panel-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
                 <div>
                     <div class="text-sm font-semibold text-slate-900">Pending employee drafts (awaiting HR payment)</div>
-                    <p class="mt-1 text-xs text-slate-500">Only drafts marked “needs to collect” appear here. Already-paid batches are activated immediately with an invoice reference.</p>
+                    <p class="mt-1 text-xs text-slate-500">Only drafts marked “needs to collect” appear here. Already-paid batches are activated immediately with an invoice reference. Plans can be changed until the cart invoice is paid; an open unpaid invoice updates automatically.</p>
                 </div>
                 @if ($cart['count'] > 0)
                     <form
@@ -535,6 +556,22 @@
                                 <td class="px-4 py-3 text-slate-600">{{ $draft->billing_interval }}</td>
                                 <td class="px-4 py-3 font-mono text-xs">${{ number_format($line['total'], 2) }}</td>
                                 <td class="px-4 py-3">
+                                    <form method="POST"
+                                          action="{{ route('admin.companies.drafts.plan', [$company, $draft]) }}"
+                                          class="mb-2 flex flex-col gap-1">
+                                        @csrf
+                                        <select name="plan_id" class="rounded-lg border-slate-200 text-xs">
+                                            @foreach ($plans as $planOption)
+                                                <option value="{{ $planOption->id }}" @selected((int) $draft->plan_id === (int) $planOption->id)>{{ $planOption->code }} — {{ $planOption->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <select name="billing_interval" class="rounded-lg border-slate-200 text-xs">
+                                            @foreach (['yearly', 'monthly', 'onetime'] as $intervalOption)
+                                                <option value="{{ $intervalOption }}" @selected($draft->billing_interval === $intervalOption)>{{ ucfirst($intervalOption) }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="text-left text-xs font-semibold text-hero-primary hover:underline">Update plan</button>
+                                    </form>
                                     <form method="POST"
                                           action="{{ route('admin.companies.drafts.destroy', [$company, $draft]) }}"
                                           data-swal-confirm="Remove {{ $draft->fullName() }} from the pending employee drafts list? This cannot be undone."

@@ -15,6 +15,7 @@ use App\Services\CompanyEmployeeDraftCsvService;
 use App\Services\CompanyEmployeeDraftService;
 use App\Services\CompanyInvoiceDeliveryService;
 use App\Services\CompanyInvoicePaymentService;
+use App\Services\OrganizationEnrollmentRequestService;
 use App\Services\RecurringCompanyInvoiceService;
 use App\Support\InvoicePdfPresenter;
 use App\Support\ListingPerPage;
@@ -26,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -94,6 +96,17 @@ class CompanyController extends Controller
             ->where('converted_company_id', $company->id)
             ->orderByDesc('updated_at')
             ->get();
+        $enrollmentLead = $orgLeads->first();
+        $unpaidEnrollmentInvoice = $enrollmentLead
+            ? app(OrganizationEnrollmentRequestService::class)->unpaidInvoiceFor($enrollmentLead)
+            : null;
+        $canEditCompanyEnrollment = $enrollmentLead
+            && $unpaidEnrollmentInvoice
+            && $enrollmentLead->status !== OrganizationEnrollmentRequest::STATUS_DECLINED
+            && ! $enrollmentLead->isPaid();
+        $enrollmentPlans = $enrollmentLead
+            ? $this->enrollmentCatalogPlans($enrollmentLead)
+            : collect();
         $cart = $this->draftService->cartSummary($company);
 
         $plans = Plan::query()
@@ -155,7 +168,9 @@ class CompanyController extends Controller
         foreach ($duePayments as $duePayment) {
             $this->invoicePayments->ensurePaymentLink($duePayment);
         }
-        $historyPayments = $companyPayments->reject(fn (CompanyPayment $payment) => $payment->isDue())->values();
+        $historyPayments = $companyPayments
+            ->reject(fn (CompanyPayment $payment) => $payment->isDue() || $payment->isCancelled())
+            ->values();
         $upcomingInvoice = $duePayments->isEmpty()
             ? $this->recurringInvoices->previewNextInvoice($company)
             : null;
@@ -173,7 +188,87 @@ class CompanyController extends Controller
             'upcomingInvoice' => $upcomingInvoice,
             'enrollmentProfile' => $company->enrollmentProfile,
             'orgLeads' => $orgLeads,
+            'enrollmentLead' => $enrollmentLead,
+            'enrollmentPlans' => $enrollmentPlans,
+            'canEditCompanyEnrollment' => $canEditCompanyEnrollment,
+            'unpaidEnrollmentInvoice' => $unpaidEnrollmentInvoice,
         ]);
+    }
+
+    public function updateEnrollment(Request $request, Company $company, OrganizationEnrollmentRequestService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+
+        $lead = OrganizationEnrollmentRequest::query()
+            ->where('converted_company_id', $company->id)
+            ->orderByDesc('updated_at')
+            ->firstOrFail();
+
+        $validated = $request->validate([
+            'billing_cycle' => ['required', Rule::in(['yearly', 'monthly', 'onetime'])],
+            'plan_quantities' => ['required', 'array', 'min:1'],
+            'plan_quantities.*.plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'plan_quantities.*.qty' => ['required', 'integer', 'min:0', 'max:100000'],
+            'plan_quantities.*.billing_interval' => ['nullable', Rule::in(['yearly', 'monthly', 'onetime'])],
+            'plan_quantities.*.family_size' => ['nullable', 'integer', 'min:4', 'max:6'],
+            'plan_quantities.*.auto_renew' => ['nullable'],
+        ]);
+
+        foreach ($validated['plan_quantities'] as $index => $row) {
+            $interval = strtolower((string) ($row['billing_interval'] ?? $validated['billing_cycle']));
+            if (! in_array($interval, ['yearly', 'monthly', 'onetime'], true)) {
+                $interval = $validated['billing_cycle'];
+            }
+            $validated['plan_quantities'][$index]['billing_interval'] = $interval;
+            if (isset($row['family_size']) && (int) $row['family_size'] > 0) {
+                $validated['plan_quantities'][$index]['family_size'] = (int) $row['family_size'];
+            }
+            $validated['plan_quantities'][$index]['auto_renew'] = $interval === 'onetime'
+                ? false
+                : $request->boolean("plan_quantities.$index.auto_renew");
+        }
+
+        $updated = $service->updatePlanQuantities($lead, $validated);
+
+        return redirect()
+            ->route('admin.companies.show', ['company' => $company, 'panel' => 'enrollment'])
+            ->with('status', 'Enrollment updated: plans and employee counts saved. Unpaid invoice '.$updated->invoice_number.' was updated to match. Send the invoice again if the company already received the previous one.');
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Plan>
+     */
+    private function enrollmentCatalogPlans(OrganizationEnrollmentRequest $lead)
+    {
+        $catalogPrefix = $lead->planCategory() === 'corporate' ? 'HC-' : 'HB-';
+        $planColumns = [
+            'id', 'code', 'name', 'category', 'price', 'price_monthly',
+            'included_members', 'max_members', 'addon_price_yearly',
+        ];
+        $plans = Plan::query()
+            ->where('category', $lead->planCategory())
+            ->where('active', true)
+            ->where('code', 'like', $catalogPrefix.'%')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get($planColumns)
+            ->values();
+
+        $selectedPlanIds = collect($lead->plan_quantities ?? [])
+            ->pluck('plan_id')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values();
+        $missingPlanIds = $selectedPlanIds->diff($plans->pluck('id'));
+        if ($missingPlanIds->isNotEmpty()) {
+            $extra = Plan::query()
+                ->whereIn('id', $missingPlanIds->all())
+                ->get($planColumns);
+            $plans = $plans->concat($extra)->unique('id')->values();
+        }
+
+        return $plans;
     }
 
     public function previewInvoice(Request $request, Company $company, string $invoiceNumber): View
@@ -196,11 +291,17 @@ class CompanyController extends Controller
             ->where('invoice_number', $payment->invoice_number)
             ->first();
 
+        $canEditEnrollmentInvoice = $payment->isDue()
+            && $enrollment
+            && app(OrganizationEnrollmentRequestService::class)->unpaidInvoiceFor($enrollment) !== null;
+
         return view('admin.companies.invoice-preview', [
             'company' => $company,
             'payment' => $payment,
             'enrollment' => $enrollment,
             'recipientEmail' => $company->billing_email ?: $company->ownerUser?->email,
+            'canEditEnrollmentInvoice' => $canEditEnrollmentInvoice,
+            'canEditCartInvoice' => $payment->isDue() && $payment->isCartInvoice(),
         ]);
     }
 
@@ -269,8 +370,11 @@ class CompanyController extends Controller
         ]);
 
         $this->draftService->createDraft($company, $validated, $request->user());
+        $refreshed = $this->draftService->refreshOpenCartInvoice($company);
 
-        return back()->with('status', 'Employee draft added. Notify HR when the cart is ready so they can pay from the portal.');
+        return back()->with('status', $refreshed
+            ? 'Employee draft added. Unpaid invoice '.$refreshed->invoice_number.' was updated.'
+            : 'Employee draft added. Notify HR when the cart is ready so they can pay from the portal.');
     }
 
     public function storeDraftsBulk(Request $request, Company $company): RedirectResponse
@@ -367,6 +471,7 @@ class CompanyController extends Controller
                 ->with('status', $status);
         }
 
+        $this->draftService->refreshOpenCartInvoice($company);
         $status = count($created).' employee draft(s) added for HR collection.';
 
         $cart = $this->draftService->cartSummary($company->fresh());
@@ -507,6 +612,7 @@ class CompanyController extends Controller
                 ->with('status', $status);
         }
 
+        $this->draftService->refreshOpenCartInvoice($company);
         $status = count($created).' employee draft(s) imported from CSV for HR collection.'.$skipNote;
 
         $cart = $this->draftService->cartSummary($company->fresh());
@@ -524,8 +630,34 @@ class CompanyController extends Controller
         abort_unless($draft->company_id === $company->id, 404);
 
         $this->draftService->cancelDraft($draft);
+        $refreshed = $this->draftService->refreshOpenCartInvoice($company);
 
-        return back()->with('status', 'Employee draft removed.');
+        return back()->with('status', $refreshed
+            ? 'Employee draft removed. Unpaid invoice '.$refreshed->invoice_number.' was updated.'
+            : 'Employee draft removed.');
+    }
+
+    public function updateDraftPlan(Request $request, Company $company, CompanyEmployeeDraft $draft): RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['admin', 'dispatch']), 403);
+        abort_unless($draft->company_id === $company->id, 404);
+
+        $validated = $request->validate([
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'billing_interval' => ['required', 'in:yearly,monthly,onetime'],
+        ]);
+
+        $this->draftService->updatePendingDraftPlan(
+            $company,
+            $draft,
+            (int) $validated['plan_id'],
+            (string) $validated['billing_interval'],
+        );
+        $refreshed = $this->draftService->refreshOpenCartInvoice($company);
+
+        return back()->with('status', $refreshed
+            ? 'Employee plan updated. Unpaid invoice '.$refreshed->invoice_number.' was updated.'
+            : 'Employee plan updated.');
     }
 
     /**
@@ -639,6 +771,7 @@ class CompanyController extends Controller
         $company->forceFill([
             'cart_discount_amount' => $discount > 0 ? $discount : null,
         ])->save();
+        $this->draftService->refreshOpenCartInvoice($company);
 
         return back()->with(
             'status',

@@ -101,12 +101,20 @@ class OrganizationEnrollmentRequestController extends Controller
             $plans = $plans->concat($extra)->unique('id')->values();
         }
 
-        $canEditPlans = ! $organizationEnrollmentRequest->converted_company_id
-            && $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_CONVERTED
-            && $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_DECLINED
-            && ! $organizationEnrollmentRequest->isPaid();
+        $unpaidInvoice = app(OrganizationEnrollmentRequestService::class)
+            ->unpaidInvoiceFor($organizationEnrollmentRequest);
+
+        $canEditPlans = $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_DECLINED
+            && ! $organizationEnrollmentRequest->isPaid()
+            && (
+                (! $organizationEnrollmentRequest->converted_company_id
+                    && $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_CONVERTED)
+                || $unpaidInvoice !== null
+            );
 
         $canConvertInvoice = $canEditPlans
+            && ! $organizationEnrollmentRequest->converted_company_id
+            && $organizationEnrollmentRequest->status !== OrganizationEnrollmentRequest::STATUS_CONVERTED
             && collect($organizationEnrollmentRequest->plan_quantities ?? [])
                 ->sum(fn ($line) => (int) ($line['qty'] ?? 0)) > 0;
 
@@ -116,6 +124,7 @@ class OrganizationEnrollmentRequestController extends Controller
             'plans' => $plans,
             'canEditPlans' => $canEditPlans,
             'canConvertInvoice' => $canConvertInvoice,
+            'unpaidInvoice' => $unpaidInvoice,
         ]);
     }
 
@@ -190,7 +199,16 @@ class OrganizationEnrollmentRequestController extends Controller
                 : $httpRequest->boolean("plan_quantities.$index.auto_renew");
         }
 
-        $service->updatePlanQuantities($organizationEnrollmentRequest, $validated);
+        $updated = $service->updatePlanQuantities($organizationEnrollmentRequest, $validated);
+
+        if ($updated->converted_company_id && filled($updated->invoice_number) && ! $updated->isPaid()) {
+            return redirect()
+                ->route('admin.companies.show', [
+                    'company' => $updated->converted_company_id,
+                    'panel' => 'enrollment',
+                ])
+                ->with('status', 'Enrollment updated: plans and employee counts saved. Unpaid invoice '.$updated->invoice_number.' was updated to match. Send the invoice again if the company already received the previous one.');
+        }
 
         return back()->with('status', 'Plans and employee counts updated.');
     }

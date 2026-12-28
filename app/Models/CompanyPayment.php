@@ -11,6 +11,8 @@ class CompanyPayment extends Model
 
     public const STATUS_DUE = 'due';
 
+    public const STATUS_CANCELLED = 'cancelled';
+
     public const PROVIDER_USA_PAYMENTS = 'usa_payments';
 
     public const PROVIDER_WIRE = 'wire';
@@ -73,6 +75,11 @@ class CompanyPayment extends Model
     public function isPaid(): bool
     {
         return $this->status === self::STATUS_PAID;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === self::STATUS_CANCELLED;
     }
 
     public function hasReceipt(): bool

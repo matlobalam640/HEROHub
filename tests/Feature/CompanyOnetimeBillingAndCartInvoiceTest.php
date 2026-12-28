@@ -108,6 +108,87 @@ class CompanyOnetimeBillingAndCartInvoiceTest extends TestCase
         $this->assertSame(0, $service->generateForCompany($company->fresh())['created']);
     }
 
+    public function test_admin_can_change_pending_draft_plan_and_refresh_unpaid_cart_invoice(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $plan = $this->executivePlan();
+        $cheaper = Plan::create([
+            'code' => 'HB-01',
+            'name' => 'Workplace Coverage - On-Site',
+            'category' => 'business',
+            'tier' => 'workplace',
+            'sort_order' => 10,
+            'billing_interval' => 'yearly',
+            'price' => 32.00,
+            'price_monthly' => 3.33,
+            'currency' => 'USD',
+            'active' => true,
+        ]);
+        $owner = User::factory()->create(['email' => 'hr.cart-edit@example.test']);
+        $owner->assignRole('business');
+
+        $company = Company::create([
+            'name' => 'Cart Edit Co',
+            'billing_email' => 'hr.cart-edit@example.test',
+            'owner_user_id' => $owner->id,
+            'enrollment_status' => BusinessEnrollmentService::STATUS_ACTIVE,
+            'activated_at' => now(),
+            'subscribed_interval' => 'onetime',
+        ]);
+        $company->forceFill(['tax_exempt' => true])->save();
+
+        $draft = CompanyEmployeeDraft::create([
+            'company_id' => $company->id,
+            'plan_id' => $plan->id,
+            'billing_interval' => 'onetime',
+            'first_name' => 'Mario',
+            'last_name' => 'Hausammann',
+            'email' => 'mario@example.test',
+            'payment_decision' => CompanyEmployeeDraft::PAYMENT_NEEDS_COLLECT,
+            'status' => CompanyEmployeeDraft::STATUS_PENDING,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.companies.cart-invoice', $company))
+            ->assertRedirect();
+
+        $payment = CompanyPayment::query()->where('company_id', $company->id)->firstOrFail();
+        $invoiceNumber = $payment->invoice_number;
+        $token = $payment->payment_link_token;
+        $this->assertSame('385.00', number_format((float) $payment->amount, 2, '.', ''));
+
+        $this->actingAs($admin)
+            ->get(route('admin.companies.payments.preview', [$company, $invoiceNumber]))
+            ->assertOk()
+            ->assertSee('Edit employee plans', false);
+
+        $this->actingAs($admin)
+            ->post(route('admin.companies.drafts.plan', [$company, $draft]), [
+                'plan_id' => $cheaper->id,
+                'billing_interval' => 'onetime',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $draft->refresh();
+        $payment->refresh();
+        $this->assertSame($cheaper->id, (int) $draft->plan_id);
+        $this->assertSame($invoiceNumber, $payment->invoice_number);
+        $this->assertSame($token, $payment->payment_link_token);
+        $this->assertTrue($payment->isDue());
+        $this->assertSame('32.00', number_format((float) $payment->amount, 2, '.', ''));
+        $this->assertStringContainsString('Workplace Coverage - On-Site', (string) $payment->description);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.companies.drafts.destroy', [$company, $draft]))
+            ->assertRedirect();
+
+        $payment->refresh();
+        $this->assertTrue($payment->isCancelled());
+        $this->assertNull($payment->payment_link_token);
+    }
+
     public function test_admin_can_issue_and_settle_a_cart_invoice_for_a_pending_employee(): void
     {
         Storage::fake('local');

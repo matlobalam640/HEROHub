@@ -344,12 +344,6 @@ class OrganizationEnrollmentRequestService
      */
     public function updatePlanQuantities(OrganizationEnrollmentRequest $request, array $data): OrganizationEnrollmentRequest
     {
-        if ($request->converted_company_id || $request->status === OrganizationEnrollmentRequest::STATUS_CONVERTED) {
-            throw ValidationException::withMessages([
-                'plan_quantities' => 'Plans cannot be changed after this lead has been converted to an invoice.',
-            ]);
-        }
-
         if ($request->isPaid()) {
             throw ValidationException::withMessages([
                 'plan_quantities' => 'Plans cannot be changed after payment.',
@@ -362,11 +356,24 @@ class OrganizationEnrollmentRequestService
             ]);
         }
 
+        $payment = $this->unpaidInvoiceFor($request);
+        $converted = (bool) ($request->converted_company_id || $request->status === OrganizationEnrollmentRequest::STATUS_CONVERTED);
+        if ($converted && ! $payment) {
+            throw ValidationException::withMessages([
+                'plan_quantities' => 'Plans can be changed only while this company invoice is unpaid.',
+            ]);
+        }
+
+        $company = $payment?->company ?: ($request->converted_company_id
+            ? Company::query()->find($request->converted_company_id)
+            : null);
+
         $billingCycle = $this->normalizeInterval((string) ($data['billing_cycle'] ?? $request->billing_cycle ?? 'yearly'));
         $priced = $this->pricePlanQuantities(
             planQuantities: $data['plan_quantities'] ?? [],
             category: $request->planCategory(),
             billingCycle: $billingCycle,
+            company: $company,
         );
 
         // Prefer the first priced line's interval as the company-level billing cycle.
@@ -374,19 +381,67 @@ class OrganizationEnrollmentRequestService
             (string) ($priced['lines'][0]['billing_interval'] ?? $billingCycle)
         );
 
-        $request->forceFill([
-            'billing_cycle' => $primaryInterval,
-            'plan_quantities' => $priced['lines'],
-            'employee_count' => $priced['seat_count'],
-            'subtotal' => $priced['tax_split']['base'],
-            'tax_amount' => $priced['tax_split']['tax'],
-            'total_amount' => $priced['tax_split']['total'],
-            'status' => $request->status === OrganizationEnrollmentRequest::STATUS_SUBMITTED
-                ? OrganizationEnrollmentRequest::STATUS_IN_REVIEW
-                : $request->status,
-        ])->save();
+        $previousLines = $request->plan_quantities ?? [];
+        $previousInterval = $this->normalizeInterval((string) ($request->billing_cycle ?: 'yearly'));
 
-        return $request->fresh();
+        return DB::transaction(function () use ($request, $priced, $primaryInterval, $payment, $company, $previousLines, $previousInterval) {
+            $request->forceFill([
+                'billing_cycle' => $primaryInterval,
+                'plan_quantities' => $priced['lines'],
+                'employee_count' => $priced['seat_count'],
+                'subtotal' => $priced['tax_split']['base'],
+                'tax_amount' => $priced['tax_split']['tax'],
+                'total_amount' => $priced['tax_split']['total'],
+                'status' => $request->status === OrganizationEnrollmentRequest::STATUS_SUBMITTED
+                    ? OrganizationEnrollmentRequest::STATUS_IN_REVIEW
+                    : $request->status,
+            ])->save();
+
+            if ($payment && $company) {
+                $seatCount = max(1, (int) $priced['seat_count']);
+                $payment->forceFill([
+                    'description' => 'Organization enrollment '.$request->reference.' ('.$seatCount.' seat'.($seatCount === 1 ? '' : 's').')',
+                    'employee_count' => $seatCount,
+                    'billing_interval' => $primaryInterval,
+                    'subtotal' => $priced['tax_split']['base'],
+                    'tax' => $priced['tax_split']['tax'],
+                    'amount' => $priced['tax_split']['total'],
+                ])->save();
+
+                app(CompanyPlanSeatService::class)->syncUnpaidEnrollmentSeats(
+                    $company->fresh(),
+                    $previousLines,
+                    $priced['lines'],
+                    $previousInterval,
+                    $request->fresh(),
+                    $payment->fresh(),
+                );
+
+                $firstPlanId = (int) ($priced['lines'][0]['plan_id'] ?? 0);
+                $company->forceFill([
+                    'subscribed_interval' => $primaryInterval,
+                    'default_plan_id' => $firstPlanId > 0 ? $firstPlanId : $company->default_plan_id,
+                ])->save();
+
+                app(CompanyInvoicePaymentService::class)->ensurePaymentLink($payment->fresh());
+            }
+
+            return $request->fresh();
+        });
+    }
+
+    public function unpaidInvoiceFor(OrganizationEnrollmentRequest $request): ?CompanyPayment
+    {
+        if ($request->isPaid() || ! filled($request->invoice_number) || ! $request->converted_company_id) {
+            return null;
+        }
+
+        $payment = CompanyPayment::query()
+            ->where('company_id', $request->converted_company_id)
+            ->where('invoice_number', $request->invoice_number)
+            ->first();
+
+        return $payment && $payment->isDue() ? $payment : null;
     }
 
     /**
@@ -694,7 +749,7 @@ class OrganizationEnrollmentRequestService
      *     seat_count: int
      * }
      */
-    private function pricePlanQuantities(array $planQuantities, string $category, string $billingCycle): array
+    private function pricePlanQuantities(array $planQuantities, string $category, string $billingCycle, ?Company $company = null): array
     {
         $defaultInterval = $this->normalizeInterval($billingCycle);
         $quantities = collect($planQuantities)
@@ -774,7 +829,7 @@ class OrganizationEnrollmentRequestService
 
         return [
             'lines' => $lines,
-            'tax_split' => TcaTax::split($subtotal),
+            'tax_split' => TcaTax::split($subtotal, $company),
             'seat_count' => (int) collect($lines)->sum('qty'),
         ];
     }

@@ -16,6 +16,21 @@
 @endphp
 
 <div id="enrollment-form" class="space-y-4">
+    @if (! empty($enrollmentLead) && ! empty($enrollmentPlans))
+        @include('admin.organization-enrollment-requests.partials.plan-editor', [
+            'enrollmentLead' => $enrollmentLead,
+            'plans' => $enrollmentPlans,
+            'canEditPlans' => ! empty($canEditCompanyEnrollment),
+            'unpaidInvoice' => $unpaidEnrollmentInvoice ?? null,
+            'formAction' => route('admin.companies.enrollment.update', $company),
+            'saveLabel' => 'Save enrollment',
+            'editorHint' => ! empty($canEditCompanyEnrollment)
+                ? 'This enrollment is unpaid. Change the plans and employee counts here, then save. The unpaid invoice updates to match.'
+                : 'Plans and employee counts lock after this enrollment is paid.',
+            'taxRate' => \App\Support\TcaTax::rate($company),
+        ])
+    @endif
+
     @if ($orgLeads->isNotEmpty())
         <div class="hero-portal-panel overflow-hidden">
             <div class="hero-panel-header border-b border-slate-100 px-6 py-4">
