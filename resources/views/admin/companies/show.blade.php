@@ -732,10 +732,17 @@
                         data-no-page-loader
                         class="inline-flex shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                     >
-                        Download template
+                        Download blank template
                     </a>
                     <button type="button" @click="openPanel('pending')" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Close</button>
                 </div>
+            </div>
+            <div class="px-6 pt-4">
+                @include('companies.partials.plan-employee-csvs', [
+                    'planEmployeeCsvs' => $planEmployeeCsvs ?? [],
+                    'downloadZipRoute' => route('admin.companies.drafts.plan-csvs.zip', $company),
+                    'downloadRoute' => fn (string $key) => route('admin.companies.drafts.plan-csvs.show', [$company, $key]),
+                ])
             </div>
             <form
                 method="POST"

@@ -31,6 +31,12 @@
         ])
     @endif
 
+    @include('companies.partials.plan-employee-csvs', [
+        'planEmployeeCsvs' => $planEmployeeCsvs ?? [],
+        'downloadZipRoute' => route('admin.companies.drafts.plan-csvs.zip', $company),
+        'downloadRoute' => fn (string $key) => route('admin.companies.drafts.plan-csvs.show', [$company, $key]),
+    ])
+
     @if ($orgLeads->isNotEmpty())
         <div class="hero-portal-panel overflow-hidden">
             <div class="hero-panel-header border-b border-slate-100 px-6 py-4">

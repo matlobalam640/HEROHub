@@ -232,6 +232,9 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
         Route::get('/employees/add', [EmployeeController::class, 'create'])->name('employees.create');
+        Route::get('/employees/plan-csvs.zip', [EmployeeController::class, 'downloadPlanCsvZip'])->name('employees.plan-csvs.zip');
+        Route::get('/employees/plan-csvs/{key}', [EmployeeController::class, 'downloadPlanCsv'])->name('employees.plan-csvs.show');
+        Route::post('/employees/plan-csvs', [EmployeeController::class, 'importPlanCsv'])->name('employees.plan-csvs.import');
         Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
         Route::post('/employees/drafts', [EmployeeController::class, 'storeDraft'])->name('employees.drafts.store');
         Route::delete('/employees/drafts/{draft}', [EmployeeController::class, 'destroyDraft'])->name('employees.drafts.destroy');
@@ -310,6 +313,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/{company}/payments/{invoiceNumber}/invoice.pdf', [CompanyController::class, 'downloadInvoice'])->name('payments.invoice');
         Route::get('/{company}/payments/{invoiceNumber}/receipt', [CompanyController::class, 'downloadReceipt'])->name('payments.receipt');
         Route::get('/{company}/drafts/csv-template', [CompanyController::class, 'downloadDraftCsvTemplate'])->name('drafts.csv-template');
+        Route::get('/{company}/drafts/plan-csvs.zip', [CompanyController::class, 'downloadPlanCsvZip'])->name('drafts.plan-csvs.zip');
+        Route::get('/{company}/drafts/plan-csvs/{key}', [CompanyController::class, 'downloadPlanCsv'])->name('drafts.plan-csvs.show');
         Route::post('/{company}/drafts', [CompanyController::class, 'storeDraft'])->name('drafts.store');
         Route::post('/{company}/drafts/bulk', [CompanyController::class, 'storeDraftsBulk'])->name('drafts.bulk');
         Route::post('/{company}/drafts/csv', [CompanyController::class, 'importDraftsCsv'])->name('drafts.csv');
