@@ -1,25 +1,26 @@
-name: Inspect company 13 before legacy migration
+name: Migrate company 13 legacy employees
 
 on:
   push:
     branches: [cursor/inspect-company-13-employees-bab8]
     paths:
-      - '.github/inspect-company-13-legacy.txt'
+      - '.github/migrate-company-13-legacy.txt'
 
 permissions:
   contents: read
 
 jobs:
-  inspect:
-    name: Inspect Lightsail company 13 legacy state
+  migrate:
+    name: Migrate Lightsail company 13 legacy roster
     runs-on: ubuntu-latest
     steps:
-      - name: Dump company 13 billing and plans
+      - name: Load paid legacy employees for company 13
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
           username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          command_timeout: 10m
           script: |
             set -euo pipefail
             cd /var/www/herohub
@@ -30,71 +31,210 @@ jobs:
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
             use App\Models\Company;
-            use App\Models\CompanyEmployeeDraft;
             use App\Models\CompanyPayment;
             use App\Models\CompanyPlanSeat;
+            use App\Models\Member;
             use App\Models\Membership;
-            use App\Models\OrganizationEnrollmentRequest;
+            use App\Models\MembershipCoverageProfile;
             use App\Models\Plan;
+            use App\Services\CompanyBillingService;
+            use App\Support\MembershipNumberGenerator;
+            use Illuminate\Support\Facades\DB;
+            use Illuminate\Support\Str;
 
-            $company = Company::query()->with(['ownerUser', 'enrollmentProfile'])->find(13);
-            if (! $company) {
-                echo "COMPANY_NOT_FOUND\n";
+            $people = json_decode(<<<'JSON'
+            [{"first_name":"Marisela","last_name":"Silva Chau","full_name":"Marisela Silva Chau","position":"Head of Delegation","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Khoder","last_name":"El-Tari","full_name":"Khoder El-Tari","position":"Head of Operations","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Silvia","last_name":"Todaro","full_name":"Silvia Todaro","position":"FSCM-Co","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Alice","last_name":"Benimana Masika","full_name":"Alice Benimana Masika","position":"Field Team Leader","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Tandjama","last_name":"Adama Coulibaly","full_name":"Tandjama Adama Coulibaly","position":"Field Team Leader","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Leonel","last_name":"Celestin","full_name":"Leonel Celestin","position":"Generalist Field Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Evens","last_name":"Jean Pierre","full_name":"Evens Jean Pierre","position":"Generalist Field Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Nika","last_name":"Massillon","full_name":"Nika Massillon","position":"Generalist Field Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Sophie","last_name":"Marongiu","full_name":"Sophie Marongiu","position":"Créole interpreter","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Dan","last_name":"Rukeba","full_name":"Dan Rukeba","position":"Protection Coordinator","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Ismaïla","last_name":"Sangare","full_name":"Ismaïla Sangare","position":"PLF Delegate","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Vilbruna","last_name":"Pierre Louis","full_name":"Vilbruna Pierre Louis","position":"Protection Field Off.","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Sebastien","last_name":"Hander Jean-Louis","full_name":"Sebastien Hander Jean-Louis","position":"Protection FO / Data","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Theophile","last_name":"Bigirimana","full_name":"Theophile Bigirimana","position":"Health Program Manag.","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Remy","last_name":"Nsenge Bagajoje","full_name":"Remy Nsenge Bagajoje","position":"First Aid & Pre-hosp Care Delegate","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Yabutu","last_name":"Mamie Meniko","full_name":"Yabutu Mamie Meniko","position":"MHPSS Delegate","plan_code":"HR-02C","billing_interval":"monthly","legacy_price":33.0},{"first_name":"Nathalie","last_name":"Cadet","full_name":"Nathalie Cadet","position":"Pyschologist","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Luneda","last_name":"Annemont Neptune","full_name":"Luneda Annemont Neptune","position":"Health Field Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Sadrac","last_name":"Jacques","full_name":"Sadrac Jacques","position":"First Aid Field Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Tathiana","last_name":"Estenio","full_name":"Tathiana Estenio","position":"Health Field Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Rodrigue","last_name":"Bisimwa Lemba","full_name":"Rodrigue Bisimwa Lemba","position":"WatHab Operation Mger","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Pierre","last_name":"Roody Medard","full_name":"Pierre Roody Medard","position":"Wt. Em. Resp. Proj. Off","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Loubens","last_name":"Athelus","full_name":"Loubens Athelus","position":"Wt. Generalist. Technit","plan_code":"HR-02","billing_interval":"monthly","legacy_price":17.0},{"first_name":"Georgette","last_name":"Cynthia Bastien Figaro","full_name":"Georgette Cynthia Bastien Figaro","position":"Wt. Generalist. Technit","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Marc","last_name":"Anderson Louis Jeune","full_name":"Marc Anderson Louis Jeune","position":"Wt. Generalist. Technit","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Johanna","last_name":"Klinge","full_name":"Johanna Klinge","position":"Mvmt. Coop. Coord.","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Elisabeth","last_name":"Plaisius","full_name":"Elisabeth Plaisius","position":"Gestionnaire de Coopération","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Esaïe","last_name":"Eugène","full_name":"Esaïe Eugène","position":"Gestionnaire de Coopération","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Paulin","last_name":"Bashengezi Mushamuka","full_name":"Paulin Bashengezi Mushamuka","position":"Com & Prev. Manager","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"James","last_name":"Peterson Joachim","full_name":"James Peterson Joachim","position":"Communication Off.","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Senakpon","last_name":"Gouchola Lewis","full_name":"Senakpon Gouchola Lewis","position":"FAS Delegate","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Geraldine","last_name":"Lucea","full_name":"Geraldine Lucea","position":"FAS Program Assistant","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Sarah","last_name":"Menard April","full_name":"Sarah Menard April","position":"Operational Legal Adviser","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Rafaella","last_name":"Karenine Jean","full_name":"Rafaella Karenine Jean","position":"Legal Adviser","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Mohamed","last_name":"Mehdi Ziam","full_name":"Mohamed Mehdi Ziam","position":"Log Country Manager","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Jean","last_name":"Acces Descollines","full_name":"Jean Acces Descollines","position":"Log Assistant","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Marie","last_name":"Sherley Villefranche","full_name":"Marie Sherley Villefranche","position":"Supply Chain Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Arthur","last_name":"Martin Pompee","full_name":"Arthur Martin Pompee","position":"Buyer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Jimmy","last_name":"Amazan","full_name":"Jimmy Amazan","position":"Storekeeper","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Inoker","last_name":"Oxius","full_name":"Inoker Oxius","position":"Car Dispatcher","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Ricardo","last_name":"Dalestin","full_name":"Ricardo Dalestin","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Davidson","last_name":"Abraham","full_name":"Davidson Abraham","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Marcelin","last_name":"Augustin","full_name":"Marcelin Augustin","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"André","last_name":"Paul Baptiste","full_name":"André Paul Baptiste","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Jean","last_name":"Robert Cadet","full_name":"Jean Robert Cadet","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Ony","last_name":"Cadet","full_name":"Ony Cadet","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Abner","last_name":"Fils-Aimé","full_name":"Abner Fils-Aimé","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Stephen","last_name":"Marc-Endy Lauraque","full_name":"Stephen Marc-Endy Lauraque","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Michel","last_name":"Louis","full_name":"Michel Louis","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Jean","last_name":"David Martin","full_name":"Jean David Martin","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Jackson","last_name":"Nelson","full_name":"Jackson Nelson","position":"Driver Light Vehicles","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Chedly","last_name":"Chetmi","full_name":"Chedly Chetmi","position":"F&A Manager","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Nicodeme","last_name":"Pierre","full_name":"Nicodeme Pierre","position":"Accountant","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Nehemie","last_name":"Lena","full_name":"Nehemie Lena","position":"Adm. Assistant/Acc.","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Jenny","last_name":"Bruno","full_name":"Jenny Bruno","position":"Welcome Assisstant","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Isabelle","last_name":"Dominique Bertrand","full_name":"Isabelle Dominique Bertrand","position":"IM & Assistant","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Auguste","last_name":"Succes","full_name":"Auguste Succes","position":"ICT Specialist","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Gilberson","last_name":"Camille","full_name":"Gilberson Camille","position":"ICT Specialist","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Herby","last_name":"Almonor","full_name":"Herby Almonor","position":"Premises Maintenance Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Calixte","last_name":"Tyghtis","full_name":"Calixte Tyghtis","position":"Technical Helper","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Orvelie","last_name":"Israel","full_name":"Orvelie Israel","position":"Housekeeper Team Leader","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Murlene","last_name":"Jean-Baptiste","full_name":"Murlene Jean-Baptiste","position":"Housekeeper","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Jocelyne","last_name":"Michel","full_name":"Jocelyne Michel","position":"Housekeeper","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Darline","last_name":"Mortimé","full_name":"Darline Mortimé","position":"Housekeeper","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Nechemy","last_name":"Mortimé","full_name":"Nechemy Mortimé","position":"Housekeeper","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Farah","last_name":"Bouarrouj","full_name":"Farah Bouarrouj","position":"HR Manager","plan_code":"HR-02C","billing_interval":"yearly","legacy_price":398.98},{"first_name":"Mivline","last_name":"Francelle Mondesir","full_name":"Mivline Francelle Mondesir","position":"HR Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Rodin","last_name":"Ferdinand","full_name":"Rodin Ferdinand","position":"HRH Staff Health Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"James","last_name":"Merrinvil","full_name":"James Merrinvil","position":"Security & Safety Officer","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Alexandry","last_name":"B Jean Cenatus","full_name":"Alexandry B Jean Cenatus","position":"Radio Operator","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Souerette","last_name":"Beauge Lovinsky","full_name":"Souerette Beauge Lovinsky","position":"Radio Operator","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99},{"first_name":"Marcso","last_name":"Jean","full_name":"Marcso Jean","position":"Radio Operator","plan_code":"HR-02","billing_interval":"yearly","legacy_price":199.99}]
+            JSON, true);
+
+            $company = Company::query()->find(13);
+            if (! $company || $company->name !== 'International Committee of the Red Cross') {
+                fwrite(STDERR, "ABORT company mismatch\n");
+                exit(1);
+            }
+            if (Membership::query()->where('company_id', 13)->exists()) {
+                fwrite(STDERR, "ABORT company 13 already has memberships\n");
+                exit(1);
+            }
+            if (CompanyPayment::query()->where('company_id', 13)->exists()) {
+                fwrite(STDERR, "ABORT company 13 already has payments\n");
+                exit(1);
+            }
+            if (CompanyPlanSeat::query()->where('company_id', 13)->exists()) {
+                fwrite(STDERR, "ABORT company 13 already has seats\n");
+                exit(1);
+            }
+            if (! is_array($people) || count($people) !== 72) {
+                fwrite(STDERR, "ABORT roster count\n");
                 exit(1);
             }
 
-            echo json_encode([
-                'id' => $company->id,
-                'name' => $company->name,
-                'enrollment_status' => $company->enrollment_status,
-                'activated_at' => optional($company->activated_at)->toDateTimeString(),
-                'seat_limit' => $company->seat_limit,
-                'subscribed_interval' => $company->subscribed_interval,
-                'billing_email' => $company->billing_email,
-                'billing_provider' => $company->billing_provider,
-                'tax_exempt' => $company->tax_exempt,
-                'owner_email' => $company->ownerUser?->email,
-                'owner_name' => $company->ownerUser?->name,
-                'default_plan_id' => $company->default_plan_id,
-                'billing_cached_active_employees' => $company->billing_cached_active_employees,
-            ], JSON_UNESCAPED_SLASHES)."\n";
-
-            $profile = $company->enrollmentProfile;
-            echo 'enrollment_profile='.json_encode($profile ? $profile->only([
-                'id', 'status', 'plan_quantities', 'billing_interval', 'employee_count',
-            ]) : null, JSON_UNESCAPED_SLASHES)."\n";
-
-            $lead = OrganizationEnrollmentRequest::query()
-                ->where('converted_company_id', 13)
-                ->orderByDesc('id')
-                ->first();
-            echo 'org_lead='.json_encode($lead ? [
-                'id' => $lead->id,
-                'status' => $lead->status,
-                'company_name' => $lead->company_name ?? null,
-            ] : null, JSON_UNESCAPED_SLASHES)."\n";
-
-            echo 'membership_count='.Membership::query()->where('company_id', 13)->count()."\n";
-            echo 'pending_draft_count='.CompanyEmployeeDraft::query()->where('company_id', 13)->where('status', 'pending')->count()."\n";
-            echo 'draft_count='.CompanyEmployeeDraft::query()->where('company_id', 13)->count()."\n";
-            echo 'payment_count='.CompanyPayment::query()->where('company_id', 13)->count()."\n";
-            echo 'seat_count='.CompanyPlanSeat::query()->where('company_id', 13)->count()."\n";
-
-            foreach (Plan::query()->whereIn('code', ['HR-02', 'HR-02C'])->orderBy('code')->get() as $plan) {
-                echo json_encode([
-                    'plan_id' => $plan->id,
-                    'code' => $plan->code,
-                    'name' => $plan->name,
-                    'active' => $plan->active,
-                    'price' => $plan->price,
-                    'price_monthly' => $plan->price_monthly,
-                    'billing_interval' => $plan->billing_interval,
-                    'category' => $plan->category,
-                    'family_size' => $plan->family_size ?? null,
-                ], JSON_UNESCAPED_SLASHES)."\n";
+            $plans = Plan::query()->whereIn('code', ['HR-02', 'HR-02C'])->get()->keyBy('code');
+            if (! $plans->has('HR-02') || ! $plans->has('HR-02C')) {
+                fwrite(STDERR, "ABORT missing plans\n");
+                exit(1);
             }
 
-            echo 'member_columns='.implode(',', Illuminate\Support\Facades\Schema::getColumnListing('members'))."\n";
-            echo 'membership_columns='.implode(',', Illuminate\Support\Facades\Schema::getColumnListing('memberships'))."\n";
-            echo 'payment_columns='.implode(',', Illuminate\Support\Facades\Schema::getColumnListing('company_payments'))."\n";
+            $contract = [
+                ['plan_code' => 'HR-02', 'billing_interval' => 'yearly', 'purchased_qty' => 53],
+                ['plan_code' => 'HR-02C', 'billing_interval' => 'yearly', 'purchased_qty' => 18],
+                ['plan_code' => 'HR-02', 'billing_interval' => 'monthly', 'purchased_qty' => 7],
+                ['plan_code' => 'HR-02C', 'billing_interval' => 'monthly', 'purchased_qty' => 4],
+            ];
+
+            $used = [];
+            foreach ($people as $person) {
+                $key = $person['plan_code'].'|'.$person['billing_interval'];
+                $used[$key] = ($used[$key] ?? 0) + 1;
+            }
+            $expectedUsed = [
+                'HR-02|yearly' => 52,
+                'HR-02C|yearly' => 18,
+                'HR-02|monthly' => 1,
+                'HR-02C|monthly' => 1,
+            ];
+            foreach ($expectedUsed as $key => $count) {
+                if ((int) ($used[$key] ?? 0) !== $count) {
+                    fwrite(STDERR, 'ABORT roster plan counts '.json_encode($used)."\n");
+                    exit(1);
+                }
+            }
+            if (count($used) !== count($expectedUsed)) {
+                fwrite(STDERR, 'ABORT unexpected roster plan keys '.json_encode($used)."\n");
+                exit(1);
+            }
+
+            $paidAt = '2026-06-01 00:00:00';
+
+            DB::transaction(function () use ($company, $people, $plans, $contract, $paidAt) {
+                $payment = CompanyPayment::query()->create([
+                    'company_id' => 13,
+                    'invoice_number' => 'LEGACY-ICRC-2026-06',
+                    'description' => 'Legacy prepaid contract June 2026. Staff registration marked paid.',
+                    'employee_count' => 82,
+                    'billing_interval' => 'yearly',
+                    'subtotal' => 18032.11,
+                    'discount' => 1803.21,
+                    'tax' => 0,
+                    'amount' => 16228.89,
+                    'currency' => 'USD',
+                    'status' => CompanyPayment::STATUS_PAID,
+                    'provider' => CompanyPayment::PROVIDER_EXTERNAL,
+                    'provider_reference' => 'Hero terms June 2026',
+                    'payment_notes' => 'Legacy June 2026 contract paid: HR-02 yearly 53, HR-02C yearly 18, HR-02 monthly 7, HR-02C monthly 4. 72 named employees loaded. 10 prepaid seats remain.',
+                    'paid_at' => $paidAt,
+                    'due_at' => '2026-06-01',
+                ]);
+
+                foreach ($contract as $line) {
+                    CompanyPlanSeat::query()->create([
+            'company_id' => 13,
+            'plan_id' => $plans[$line['plan_code']]->id,
+            'billing_interval' => $line['billing_interval'],
+            'purchased_qty' => $line['purchased_qty'],
+            'used_qty' => 0,
+            'source_payment_id' => $payment->id,
+                    ]);
+                }
+
+                $numbers = new MembershipNumberGenerator();
+                foreach ($people as $person) {
+                    $plan = $plans[$person['plan_code']];
+                    $interval = $person['billing_interval'];
+                    $base = (float) $person['legacy_price'];
+                    $discount = round($base * 0.10, 2);
+
+                    $membership = Membership::query()->create([
+            'membership_number' => $numbers->nextImportNumber(2026),
+            'plan_id' => $plan->id,
+            'account_user_id' => null,
+            'company_id' => 13,
+            'partner_id' => null,
+            'coverage_starts_on' => null,
+            'coverage_ends_on' => null,
+            'auto_renew' => true,
+            'status' => Membership::STATUS_PENDING_ENROLLMENT,
+            'paid_at' => $paidAt,
+            'billing_provider' => 'company',
+            'payment_billing_interval' => $interval,
+            'payment_base_amount' => $base,
+            'payment_discount_amount' => $discount,
+            'payment_tax_amount' => 0,
+            'payment_total_amount' => round($base - $discount, 2),
+            'tax_exempt' => true,
+                    ]);
+
+                    Member::query()->create([
+            'membership_id' => $membership->id,
+            'is_primary' => true,
+            'first_name' => $person['first_name'],
+            'last_name' => $person['last_name'],
+            'position' => $person['position'],
+            'qr_token' => (string) Str::uuid(),
+                    ]);
+
+                    MembershipCoverageProfile::query()->updateOrCreate(
+            ['membership_id' => $membership->id],
+            ['preferred_coverage_start_date' => '2026-06-01']
+                    );
+
+                    $seat = CompanyPlanSeat::query()
+            ->where('company_id', 13)
+            ->where('plan_id', $plan->id)
+            ->where('billing_interval', $interval)
+            ->lockForUpdate()
+            ->firstOrFail();
+                    $seat->used_qty = (int) $seat->used_qty + 1;
+                    $seat->save();
+                }
+
+                $company->forceFill([
+                    'enrollment_status' => 'active',
+                    'activated_at' => $company->activated_at ?? now(),
+                    'seat_limit' => 82,
+                ])->save();
+            });
+
+            app(CompanyBillingService::class)->recalculate($company->fresh());
+
+            $fresh = $company->fresh();
+            echo 'enrollment_status='.$fresh->enrollment_status."\n";
+            echo 'seat_limit='.$fresh->seat_limit."\n";
+            echo 'membership_count='.Membership::query()->where('company_id', 13)->count()."\n";
+            echo 'pending_enrollment='.Membership::query()->where('company_id', 13)->where('status', 'pending_enrollment')->count()."\n";
+            echo 'paid_count='.Membership::query()->where('company_id', 13)->whereNotNull('paid_at')->count()."\n";
+            foreach (CompanyPlanSeat::query()->with('plan')->where('company_id', 13)->orderBy('id')->get() as $seat) {
+                echo json_encode([
+                    'plan' => $seat->plan?->code,
+                    'interval' => $seat->billing_interval,
+                    'purchased' => $seat->purchased_qty,
+                    'used' => $seat->used_qty,
+                    'remaining' => (int) $seat->purchased_qty - (int) $seat->used_qty,
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+            $payment = CompanyPayment::query()->where('company_id', 13)->where('invoice_number', 'LEGACY-ICRC-2026-06')->first();
+            echo json_encode([
+                'invoice' => $payment?->invoice_number,
+                'status' => $payment?->status,
+                'amount' => $payment?->amount,
+                'employee_count' => $payment?->employee_count,
+            ], JSON_UNESCAPED_SLASHES)."\n";
+
+            $missing = 0;
+            foreach ($people as $person) {
+                $found = Member::query()
+                    ->where('first_name', $person['first_name'])
+                    ->where('last_name', $person['last_name'])
+                    ->whereHas('membership', fn ($q) => $q->where('company_id', 13))
+                    ->exists();
+                if (! $found) {
+                    $missing++;
+                    echo 'MISSING '.$person['full_name']."\n";
+                }
+            }
+            echo 'missing_names='.$missing."\n";
+            if ($missing !== 0 || Membership::query()->where('company_id', 13)->count() !== 72) {
+                fwrite(STDERR, "ABORT verification failed\n");
+                exit(1);
+            }
+
             PHP
