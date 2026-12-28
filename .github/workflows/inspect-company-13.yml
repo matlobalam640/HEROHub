@@ -1,0 +1,101 @@
+name: Inspect company 13 employees
+
+on:
+  push:
+    branches: [cursor/inspect-company-13-employees-bab8]
+    paths:
+      - '.github/inspect-company-13.txt'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    name: Inspect Lightsail company 13
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump company 13 employees
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LIGHTSAIL_SSH_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /var/www/herohub
+            php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+            use App\Models\Company;
+            use App\Models\CompanyEmployeeDraft;
+            use App\Models\CompanyPlanSeat;
+            use App\Models\Membership;
+
+            $company = Company::query()->with('ownerUser')->find(13);
+            if (! $company) {
+                echo "COMPANY_NOT_FOUND\n";
+                exit(0);
+            }
+
+            echo 'company_id='.$company->id."\n";
+            echo 'name='.$company->name."\n";
+            echo 'enrollment_status='.$company->enrollment_status."\n";
+            echo 'seat_limit='.$company->seat_limit."\n";
+            echo 'owner_email='.($company->ownerUser?->email ?: 'null')."\n";
+
+            $memberships = Membership::query()
+                ->with(['plan', 'members'])
+                ->where('company_id', 13)
+                ->orderBy('id')
+                ->get();
+
+            echo 'membership_count='.$memberships->count()."\n";
+            foreach ($memberships as $membership) {
+                $primary = $membership->members->firstWhere('is_primary', true) ?? $membership->members->first();
+                echo json_encode([
+                    'id' => $membership->id,
+                    'number' => $membership->membership_number,
+                    'status' => $membership->status,
+                    'plan' => $membership->plan?->code,
+                    'interval' => $membership->payment_billing_interval,
+                    'name' => trim(($primary?->first_name ?? '').' '.($primary?->last_name ?? '')),
+                    'email' => $primary?->email,
+                    'phone' => $primary?->phone,
+                    'members' => $membership->members->count(),
+                    'created_at' => optional($membership->created_at)->toDateTimeString(),
+                    'enrollment_submitted_at' => optional($membership->enrollment_submitted_at)->toDateTimeString(),
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+
+            $drafts = CompanyEmployeeDraft::query()
+                ->with('plan')
+                ->where('company_id', 13)
+                ->orderBy('id')
+                ->get();
+            echo 'draft_count='.$drafts->count()."\n";
+            foreach ($drafts as $draft) {
+                echo json_encode([
+                    'id' => $draft->id,
+                    'status' => $draft->status,
+                    'name' => trim($draft->first_name.' '.$draft->last_name),
+                    'email' => $draft->email,
+                    'plan' => $draft->plan?->code,
+                    'payment_decision' => $draft->payment_decision,
+                    'created_at' => optional($draft->created_at)->toDateTimeString(),
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+
+            $seats = CompanyPlanSeat::query()->with('plan')->where('company_id', 13)->orderBy('id')->get();
+            echo 'seat_rows='.$seats->count()."\n";
+            foreach ($seats as $seat) {
+                echo json_encode([
+                    'plan' => $seat->plan?->code,
+                    'interval' => $seat->billing_interval,
+                    'purchased' => $seat->purchased_qty,
+                    'used' => $seat->used_qty,
+                ], JSON_UNESCAPED_SLASHES)."\n";
+            }
+            PHP
