@@ -309,6 +309,19 @@ class OrganizationEnrollmentRequestService
         });
     }
 
+    public function partnerForUser(User $user): Partner
+    {
+        $partner = Partner::query()->firstOrNew(['user_id' => $user->id]);
+        $partner->name = $user->name;
+        $partner->active = true;
+        if (! $partner->exists || $partner->commission_percent === null) {
+            $partner->commission_percent = 8;
+        }
+        $partner->save();
+
+        return $partner;
+    }
+
     public function assignPartner(OrganizationEnrollmentRequest $request, ?Partner $partner, User $actor): OrganizationEnrollmentRequest
     {
         $request->forceFill([

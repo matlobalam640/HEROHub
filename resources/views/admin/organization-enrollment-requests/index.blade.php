@@ -3,8 +3,9 @@
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-semibold text-slate-900">Org enrollment leads</h1>
-                <p class="mt-1 text-sm text-slate-600">Website Small Business / Corporate enrollments. Assign a salesperson for commissions.</p>
+                <p class="mt-1 text-sm text-slate-600">Website and portal Small Business / Corporate enrollments. Assign a salesperson for commissions.</p>
             </div>
+            <a href="{{ route('admin.organization-enrollment-requests.create') }}" class="inline-flex items-center justify-center rounded-xl bg-[color:var(--hero-primary)] px-4 py-2.5 text-sm font-semibold text-white">Create lead</a>
             <x-listing-search
                 :action="route('admin.organization-enrollment-requests.index')"
                 :value="$search ?? ''"
